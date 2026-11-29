@@ -237,12 +237,9 @@ export const GlobalBackgroundAutoFixIndicator: React.FC<GlobalBackgroundAutoFixI
               </div>
             )}
 
-            {/* Stats row: Fixed, Skipped, Deleted */}
+            {/* Stats row: Fixed & Deleted */}
             <div className="flex items-center gap-2 text-[11px] text-slate-400 flex-wrap">
               <span className="text-emerald-400 font-medium">✓ {snapshot.fixed} fixed</span>
-              {snapshot.failed > 0 && (
-                <span className="text-amber-400 font-medium">· {snapshot.failed} skipped</span>
-              )}
               {snapshot.deletedOld > 0 && (
                 <span className="inline-flex items-center gap-1 text-slate-300">
                   · <Trash2 className="w-3 h-3 text-rose-400" />

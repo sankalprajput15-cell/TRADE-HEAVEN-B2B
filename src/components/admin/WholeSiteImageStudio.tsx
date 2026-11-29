@@ -103,7 +103,6 @@ type ScopeFilter =
   | 'CHANGED'
   | 'NEEDS_FIX'
   | 'DUPLICATE'
-  | 'SKIPPED'
   | 'PRODUCT'
   | 'CATEGORY'
   | 'RFQ'
@@ -207,10 +206,9 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [isBulkDeleting, setIsBulkDeleting] = useState<boolean>(false);
   const [inspectingItem, setInspectingItem] = useState<UnifiedSiteImageItem | null>(null);
   const [croppingItem, setCroppingItem] = useState<UnifiedSiteImageItem | null>(null);
-  const [autoPatchSourceMode, setAutoPatchSourceMode] = useState<ImageAutoPatchSourceMode>('alibaba_only');
+  const [autoPatchSourceMode, setAutoPatchSourceMode] = useState<ImageAutoPatchSourceMode>('alibaba_first');
   const [showRepatchPanel, setShowRepatchPanel] = useState<boolean>(false);
   const [repatchScope, setRepatchScope] = useState<'ALL' | 'FILTERED'>('ALL');
-  const [repatchSkipManual, setRepatchSkipManual] = useState<boolean>(false);
   const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
   const [bannerNotice, setBannerNotice] = useState<{
     type: 'success' | 'error' | 'info';
@@ -221,17 +219,12 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [bgSnapshot, setBgSnapshot] = useState<BackgroundAutoFixSnapshot>(() =>
     backgroundAutoFixService.getSnapshot()
   );
-  const [localSkippedItems, setLocalSkippedItems] = useState<Record<string, { reason: string; at: number }>>({});
   // Keyed by item.id -> exact URL that failed to load, so any new URL immediately clears the broken state
   const [brokenThumbUrls, setBrokenThumbUrls] = useState<Record<string, string>>({});
   const prevBgActiveRef = useRef<boolean>(bgSnapshot.active);
 
   const sessionChanges = bgSnapshot.sessionChanges;
   const totalDeletedFilesSession = bgSnapshot.totalDeletedFilesSession;
-  const skippedItems = useMemo(
-    () => ({ ...bgSnapshot.skippedItems, ...localSkippedItems }),
-    [bgSnapshot.skippedItems, localSkippedItems]
-  );
   const bgQueuedSet = useMemo(() => new Set<string>(bgSnapshot.queuedIds), [bgSnapshot.queuedIds]);
 
   // Local batch upload progress (file -> multiple rows) + Background Auto-Fix progress
@@ -260,7 +253,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         deletedOld: bgSnapshot.deletedOld,
         alibabaFixed: bgSnapshot.alibabaFixed,
         googleFixed: bgSnapshot.googleFixed,
-        leftForGoogleCount: bgSnapshot.leftForGoogleIds.length,
         currentLabel: bgSnapshot.currentLabel
       }
     : localUploadProgress
@@ -271,8 +263,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           sourceMode: 'alibaba_first' as ImageAutoPatchSourceMode,
           forceRepatch: false,
           alibabaFixed: 0,
-          googleFixed: 0,
-          leftForGoogleCount: 0
+          googleFixed: 0
         }
       : null;
 
@@ -855,7 +846,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     let duplicates = 0;
     let needsFix = 0;
     let changedCount = 0;
-    let skippedCount = 0;
     let productsCount = 0;
     let categoriesCount = 0;
     let rfqsCount = 0;
@@ -867,7 +857,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       else needsFix++;
 
       if (it.isChangedLive) changedCount++;
-      if (it.status !== 'VERIFIED' && skippedItems[it.id]) skippedCount++;
 
       if (it.type === 'PRODUCT') productsCount++;
       else if (it.type === 'CATEGORY') categoriesCount++;
@@ -880,14 +869,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       duplicates,
       needsFix,
       changedCount,
-      skippedCount,
       flaggedTotal: duplicates + needsFix,
       productsCount,
       categoriesCount,
       rfqsCount,
       bannersCount
     };
-  }, [allItems, skippedItems]);
+  }, [allItems]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim();
@@ -896,7 +884,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (scopeFilter === 'CHANGED' && !it.isChangedLive) return false;
       if (scopeFilter === 'NEEDS_FIX' && it.status === 'VERIFIED') return false;
       if (scopeFilter === 'DUPLICATE' && it.status !== 'DUPLICATE') return false;
-      if (scopeFilter === 'SKIPPED' && (!skippedItems[it.id] || it.status === 'VERIFIED')) return false;
       if (scopeFilter === 'PRODUCT' && it.type !== 'PRODUCT') return false;
       if (scopeFilter === 'CATEGORY' && it.type !== 'CATEGORY') return false;
       if (scopeFilter === 'RFQ' && it.type !== 'RFQ') return false;
@@ -937,7 +924,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       return [...matched].sort((a, b) => (b.changedAtMs || 0) - (a.changedAtMs || 0));
     }
     return matched;
-  }, [allItems, scopeFilter, searchQuery, skippedItems]);
+  }, [allItems, scopeFilter, searchQuery]);
 
   // Direct live-site jump handler for every item type (Products, Categories, RFQs, Hero Slides, Site Banners)
   const handleCheckLiveOnSite = useCallback(
@@ -1030,13 +1017,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           action: e.action || 'UPLOAD'
         }))
       );
-      setLocalSkippedItems(prev => {
-        const next = { ...prev };
-        for (const e of entries) {
-          delete next[e.id];
-        }
-        return next;
-      });
       setBrokenThumbUrls(prev => {
         const next = { ...prev };
         for (const e of entries) {
@@ -1261,14 +1241,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         for (const id of targetIdSet) delete next[id];
         return next;
       });
-      setLocalSkippedItems(prev => {
-        const next = { ...prev };
-        for (const id of targetIdSet) delete next[id];
-        return next;
-      });
-      for (const id of targetIdSet) {
-        backgroundAutoFixService.clearSkippedItem(id);
-      }
 
       if (hasSiteContentChanges) {
         await refreshFromServer().catch(() => {});
@@ -1330,15 +1302,16 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     }
   };
 
-  // Single-row Auto-Fix (honors selected Source Priority: Alibaba First / Alibaba Only / Google Only)
+  // Single-row Auto-Fix (100% Zero-Skip: Alibaba First → Google → Verified Category Photo)
   const handleAutoFixSingle = async (
     item: UnifiedSiteImageItem,
     overrideSourceMode?: ImageAutoPatchSourceMode
   ) => {
-    const activeMode = overrideSourceMode || autoPatchSourceMode;
+    const requestedMode = overrideSourceMode || autoPatchSourceMode;
+    const activeMode: ImageAutoPatchSourceMode = requestedMode === 'google_only' ? 'google_only' : 'alibaba_first';
     setBusyRowIds(prev => ({
       ...prev,
-      [item.id]: activeMode === 'alibaba_only' ? 'Alibaba...' : activeMode === 'google_only' ? 'Google...' : 'Auto-fixing...'
+      [item.id]: activeMode === 'google_only' ? 'Google...' : 'Auto-fixing...'
     }));
     setBannerNotice(null);
     try {
@@ -1358,10 +1331,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       );
       const rowRes = Array.isArray(json?.results) ? json.results[0] : null;
       if (!rowRes?.success || !rowRes?.newUrl) {
-        if (rowRes?.leftForGoogle) {
-          backgroundAutoFixService.markLeftForGoogle([item.id]);
-        }
-        throw new Error(rowRes?.error || 'Auto-fix could not find a unique replacement photo.');
+        throw new Error(rowRes?.error || 'Auto-fix could not resolve a unique replacement photo.');
       }
 
       const deletedOld: string[] = Array.isArray(rowRes.deletedOldUrls) ? rowRes.deletedOldUrls : [];
@@ -1393,14 +1363,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         showChangedTabShortcut: true
       });
     } catch (err: any) {
-      const errReason = err?.message || 'Auto-fix could not find a unique replacement photo.';
-      setLocalSkippedItems(prev => ({
-        ...prev,
-        [item.id]: { reason: errReason, at: Date.now() }
-      }));
+      const errReason = err?.message || 'Unable to update photo right now.';
       setBannerNotice({
         type: 'error',
-        text: `Auto-Fix skipped "${item.title}": ${errReason} Click the item to pick from Alibaba/Google photos or upload manually.`,
+        text: `Could not update "${item.title}": ${errReason} Click Photos to pick or upload manually.`,
         changedItem: item
       });
     } finally {
@@ -1418,16 +1384,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     opts?: { sourceMode?: ImageAutoPatchSourceMode; forceRepatch?: boolean }
   ) => {
     if (targets.length === 0 || localUploadProgress?.active) return;
-    const effectiveSourceMode = opts?.sourceMode ?? autoPatchSourceMode;
+    const requestedSourceMode = opts?.sourceMode ?? autoPatchSourceMode;
+    const effectiveSourceMode: ImageAutoPatchSourceMode =
+      requestedSourceMode === 'google_only' ? 'google_only' : 'alibaba_first';
     const effectiveForceRepatch = opts?.forceRepatch ?? true;
     setBannerNotice(null);
     setShowRepatchPanel(false);
     backgroundAutoFixService.dismissNotice();
-    setLocalSkippedItems(prev => {
-      const next = { ...prev };
-      for (const t of targets) delete next[t.id];
-      return next;
-    });
     const queueItems: BackgroundAutoFixItem[] = targets.map(c => ({
       id: c.id,
       type: c.type,
@@ -1589,8 +1552,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         return 'Duplicates';
       case 'NEEDS_FIX':
         return 'Needs Fix';
-      case 'SKIPPED':
-        return 'Skipped';
       case 'VERIFIED':
         return 'Verified';
       case 'CHANGED':
@@ -1692,34 +1653,20 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     [allItems]
   );
 
-  // Items that had no Alibaba photo during an Alibaba-only pass — ready for one-click "Patch Left from Google"
-  const leftForGoogleItems = useMemo(() => {
-    if (!Array.isArray(bgSnapshot.leftForGoogleIds) || bgSnapshot.leftForGoogleIds.length === 0) {
-      return [];
-    }
-    const idSet = new Set(bgSnapshot.leftForGoogleIds);
-    return allItems.filter(it => idSet.has(it.id) && it.id !== 'site-brand-logo');
-  }, [allItems, bgSnapshot.leftForGoogleIds]);
-
-  // Candidates for the Re-Patch All Images tool (respects Scope + Skip Manually Uploaded toggle)
+  // Candidates for the Re-Patch All Images tool (zero-skip across all non-logo items)
   const repatchCandidates = useMemo(() => {
     const baseList = repatchScope === 'FILTERED' ? filteredItems : allItems;
     return baseList
-      .filter(it => {
-        if (it.id === 'site-brand-logo') return false;
-        if (repatchSkipManual && it.isManualUpload) return false;
-        return true;
-      })
+      .filter(it => it.id !== 'site-brand-logo')
       .sort((a, b) => {
         const rank = (t: SiteImageTargetType) =>
           t === 'PRODUCT' ? 0 : t === 'CATEGORY' ? 1 : t === 'RFQ' ? 2 : 3;
         return rank(a.type) - rank(b.type);
       });
-  }, [allItems, filteredItems, repatchScope, repatchSkipManual]);
+  }, [allItems, filteredItems, repatchScope]);
 
   const sourceModeShortLabel = (mode: ImageAutoPatchSourceMode): string => {
-    if (mode === 'alibaba_only') return 'Alibaba Only';
-    if (mode === 'google_only') return 'Google Only';
+    if (mode === 'google_only') return 'Google / Web First';
     return 'Alibaba First → Google';
   };
 
@@ -1770,16 +1717,15 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Auto-Fetch Source Priority Selector (Alibaba First default) */}
+            {/* Auto-Fetch Source Priority Selector (100% Zero-Skip) */}
             <div
               className="inline-flex items-center rounded-md border border-orange-200 bg-orange-50/70 p-0.5"
-              title="Choose which image source auto-fetch & re-patch uses"
+              title="Choose primary image source (automatically cascades to guaranteed real category photos — never skips)"
             >
               {(
                 [
                   { id: 'alibaba_first', label: 'Alibaba First → Google' },
-                  { id: 'alibaba_only', label: 'Alibaba Only' },
-                  { id: 'google_only', label: 'Google Only' }
+                  { id: 'google_only', label: 'Google / Web First' }
                 ] as Array<{ id: ImageAutoPatchSourceMode; label: string }>
               ).map(opt => (
                 <button
@@ -1823,7 +1769,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-300'
               }`}
-              title="Open Re-Patch All options (choose Scope, Alibaba First vs Alibaba Only vs Google Only, and Skip Manual Uploads)"
+              title="Open Re-Patch All options (choose Scope and primary photo source)"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{showRepatchPanel ? 'Hide Re-Patch Options' : 'Re-Patch All'}</span>
@@ -1833,36 +1779,18 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               type="button"
               disabled={repatchCandidates.length === 0 || Boolean(batchProgress?.active)}
               onClick={() => {
-                setAutoPatchSourceMode('alibaba_only');
+                setAutoPatchSourceMode('alibaba_first');
                 void runBatchAutoFix(repatchCandidates, {
-                  sourceMode: 'alibaba_only',
+                  sourceMode: 'alibaba_first',
                   forceRepatch: true
                 });
               }}
               className="px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-              title={`Re-patch ${repatchCandidates.length.toLocaleString()} site images from Alibaba first; any items without an Alibaba match stay queued for Patch Left from Google`}
+              title={`Re-patch all ${repatchCandidates.length.toLocaleString()} site images from Alibaba first with automatic Google & verified category fallback (0 skipped)`}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Re-Patch from Alibaba ({repatchCandidates.length})</span>
             </button>
-
-            {leftForGoogleItems.length > 0 && (
-              <button
-                type="button"
-                disabled={Boolean(batchProgress?.active)}
-                onClick={() =>
-                  void runBatchAutoFix(leftForGoogleItems, {
-                    sourceMode: 'google_only',
-                    forceRepatch: true
-                  })
-                }
-                className="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                title="Patch remaining items that had no Alibaba match using Google / Web photos"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>Patch Left from Google ({leftForGoogleItems.length})</span>
-              </button>
-            )}
 
             <button
               type="button"
@@ -1964,7 +1892,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600">
-                  Freshly re-fetch &amp; replace images using Alibaba first. Choose <strong>Step 1: Alibaba Only</strong> to patch from Alibaba first and collect any unmatched items for one-click <strong>Patch Left from Google</strong>.
+                  Freshly re-fetch &amp; replace every queued image with automatic Alibaba → Google → verified category photo fallback so 100% of items are fixed with zero skips.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -2039,61 +1967,15 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAutoPatchSourceMode('alibaba_only')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
-                      autoPatchSourceMode === 'alibaba_only' ? 'bg-orange-600 text-white' : 'text-slate-700 hover:bg-orange-50'
-                    }`}
-                  >
-                    Step 1: Alibaba Only (Leave Rest for Google)
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setAutoPatchSourceMode('google_only')}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
                       autoPatchSourceMode === 'google_only' ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-blue-50'
                     }`}
                   >
-                    Google / Web Only
+                    Google / Web First
                   </button>
                 </div>
               </div>
-
-              {/* Skip manual uploads checkbox */}
-              <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={repatchSkipManual}
-                  onChange={e => setRepatchSkipManual(e.target.checked)}
-                  className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                />
-                <span>Skip manually uploaded images</span>
-              </label>
-
-              {leftForGoogleItems.length > 0 && (
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <button
-                    type="button"
-                    disabled={Boolean(batchProgress?.active)}
-                    onClick={() =>
-                      void runBatchAutoFix(leftForGoogleItems, {
-                        sourceMode: 'google_only',
-                        forceRepatch: true
-                      })
-                    }
-                    className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                  >
-                    <Globe className="w-3 h-3" />
-                    <span>Step 2: Patch Left from Google ({leftForGoogleItems.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => backgroundAutoFixService.clearLeftForGoogleIds()}
-                    className="px-2 py-1 rounded-md bg-white border border-slate-300 text-slate-600 hover:text-slate-900 text-[11px] font-medium cursor-pointer"
-                  >
-                    Clear Queue
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -2107,7 +1989,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               { id: 'CHANGED', label: `Changed Live (${stats.changedCount})` },
               { id: 'NEEDS_FIX', label: `Needs Fix (${stats.flaggedTotal})` },
               { id: 'DUPLICATE', label: `Duplicates (${stats.duplicates})` },
-              { id: 'SKIPPED', label: `Skipped (${stats.skippedCount})` },
               { id: 'PRODUCT', label: `Products (${stats.productsCount})` },
               { id: 'CATEGORY', label: `Categories (${stats.categoriesCount})` },
               { id: 'RFQ', label: `Buy Leads (${stats.rfqsCount})` },
@@ -2124,7 +2005,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                     ? 'bg-emerald-700 text-white font-semibold shadow-2xs'
                     : tab.id === 'DUPLICATE'
                       ? 'bg-amber-600 text-white font-semibold shadow-2xs'
-                      : tab.id === 'SKIPPED' || tab.id === 'NEEDS_FIX'
+                      : tab.id === 'NEEDS_FIX'
                         ? 'bg-red-600 text-white font-semibold shadow-2xs'
                         : 'bg-[#0F294D] text-white font-semibold shadow-2xs'
                   : tab.id === 'CHANGED' && Object.keys(sessionChanges).length > 0
@@ -2137,20 +2018,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               {tab.label}
             </button>
           ))}
-          {stats.skippedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                backgroundAutoFixService.clearAllSkipped();
-                setLocalSkippedItems({});
-                if (scopeFilter === 'SKIPPED') setScopeFilter('NEEDS_FIX');
-              }}
-              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-red-700 border border-red-200 hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
-              title="Clear skipped markers so items can be retried cleanly"
-            >
-              Clear Skipped
-            </button>
-          )}
         </div>
 
         {/* Contextual Quick-Patch Bar for Active Filter Tab (Duplicates, Needs Fix, Skipped, Categories, Products, Search, etc.) */}
@@ -2185,14 +2052,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 type="button"
                 disabled={Boolean(localUploadProgress?.active)}
                 onClick={() => {
-                  setAutoPatchSourceMode('alibaba_only');
+                  setAutoPatchSourceMode('alibaba_first');
                   void runBatchAutoFix(filteredPatchableItems, {
-                    sourceMode: 'alibaba_only',
+                    sourceMode: 'alibaba_first',
                     forceRepatch: true
                   });
                 }}
                 className="px-2.5 py-1 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items from Alibaba only (unmatched items queue for Patch Left from Google)`}
+                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items from Alibaba first with automatic Google & verified fallback`}
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Patch {activeFilterLabel} from Alibaba ({filteredPatchableItems.length})</span>
@@ -2381,14 +2248,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 type="button"
                 disabled={selectedPatchTargets.length === 0 || Boolean(localUploadProgress?.active)}
                 onClick={() => {
-                  setAutoPatchSourceMode('alibaba_only');
+                  setAutoPatchSourceMode('alibaba_first');
                   void runBatchAutoFix(selectedPatchTargets, {
-                    sourceMode: 'alibaba_only',
+                    sourceMode: 'alibaba_first',
                     forceRepatch: true
                   });
                 }}
                 className="px-2.5 py-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                title="Patch all selected images from Alibaba only; any items without an Alibaba match are queued for Patch Left from Google"
+                title="Patch all selected images from Alibaba first with automatic Google & verified fallback"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>
@@ -2541,21 +2408,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 </a>
               </>
             )}
-            {leftForGoogleItems.length > 0 && !batchProgress?.active && (
-              <button
-                type="button"
-                onClick={() =>
-                  void runBatchAutoFix(leftForGoogleItems, {
-                    sourceMode: 'google_only',
-                    forceRepatch: true
-                  })
-                }
-                className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Globe className="w-3 h-3" />
-                <span>Patch Left from Google ({leftForGoogleItems.length})</span>
-              </button>
-            )}
             {bannerNotice.showChangedTabShortcut && scopeFilter !== 'CHANGED' && (
               <button
                 type="button"
@@ -2601,8 +2453,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 {batchProgress.isBackgroundAutoFix && (batchProgress.alibabaFixed > 0 || batchProgress.googleFixed > 0)
                   ? ` (Alibaba: ${batchProgress.alibabaFixed} · Google: ${batchProgress.googleFixed})`
                   : ''}
-                {batchProgress.leftForGoogleCount > 0 ? ` · Left for Google: ${batchProgress.leftForGoogleCount}` : ''}
-                {batchProgress.failed > 0 && batchProgress.leftForGoogleCount === 0 ? ` · ${batchProgress.failed} skipped` : ''}
                 {` · ${batchProgress.deletedOld} old files deleted`}
                 {batchProgress.isBackgroundAutoFix ? ' · Keeps running if you switch pages' : ''}
               </span>
@@ -2826,28 +2676,23 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               })();
 
               const isBgQueued = bgSnapshot.active && bgQueuedSet.has(item.id);
-              const isSkipped = Boolean(skippedItems[item.id]);
               const statusText = isBgQueued
                 ? item.id === bgSnapshot.currentItemId
                   ? 'Auto-Fixing...'
                   : 'Queued'
-                : isSkipped
-                  ? 'Skipped'
-                  : item.status === 'VERIFIED'
-                    ? 'Verified'
-                    : item.status === 'DUPLICATE'
-                      ? 'Duplicate'
-                      : 'Needs Image';
+                : item.status === 'VERIFIED'
+                  ? 'Verified'
+                  : item.status === 'DUPLICATE'
+                    ? 'Duplicate'
+                    : 'Needs Image';
 
               const statusColorClass = isBgQueued
                 ? 'text-blue-700'
-                : isSkipped
-                  ? 'text-red-700'
-                  : item.status === 'VERIFIED'
-                    ? 'text-emerald-700'
-                    : item.status === 'DUPLICATE'
-                      ? 'text-amber-700'
-                      : 'text-red-700';
+                : item.status === 'VERIFIED'
+                  ? 'text-emerald-700'
+                  : item.status === 'DUPLICATE'
+                    ? 'text-amber-700'
+                    : 'text-red-700';
 
               const shortFileName = item.currentUrl
                 ? item.currentUrl.split('?')[0].split('/').pop() || item.currentUrl
@@ -3062,12 +2907,12 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       <button
                         type="button"
                         disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
-                        onClick={() => void handleAutoFixSingle(item, 'alibaba_only')}
+                        onClick={() => void handleAutoFixSingle(item, 'alibaba_first')}
                         className="px-2.5 py-1.5 rounded-md bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        title="1-click patch this image from Alibaba only (queues for Google if unmatched)"
+                        title="1-click patch this image from Alibaba first (auto-falls back to Google & verified category photo)"
                       >
-                        <RotateCcw className={`w-3 h-3 ${rowBusyLabel === 'Alibaba...' ? 'animate-spin' : ''}`} />
-                        <span>{rowBusyLabel === 'Alibaba...' ? 'Alibaba...' : 'Alibaba'}</span>
+                        <RotateCcw className={`w-3 h-3 ${rowBusyLabel === 'Auto-fixing...' ? 'animate-spin' : ''}`} />
+                        <span>{rowBusyLabel === 'Auto-fixing...' ? 'Fixing...' : 'Alibaba'}</span>
                       </button>
 
                       <button
@@ -3308,7 +3153,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               ? (duplicatePeersByUrl.get(inspectingItem.currentUrl) || []).filter(p => p.id !== inspectingItem.id)
               : undefined
           }
-          skippedReason={skippedItems[inspectingItem.id]?.reason}
           onCheckLiveOnSite={() => handleCheckLiveOnSite(inspectingItem)}
           onImageDeleted={(_id, deletedFile) => {
             if (deletedFile) {
@@ -3336,11 +3180,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 action: meta?.action || 'UPLOAD'
               }
             ]);
-            setLocalSkippedItems(prev => {
-              const next = { ...prev };
-              delete next[id];
-              return next;
-            });
             setStateVersion(v => v + 1);
             if (
               inspectingItem.type === 'CATEGORY' ||

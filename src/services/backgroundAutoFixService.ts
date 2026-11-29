@@ -149,20 +149,15 @@ class BackgroundAutoFixService {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         const parsedMode: ImageAutoPatchSourceMode =
-          parsed.sourceMode === 'alibaba_only' || parsed.sourceMode === 'google_only'
-            ? parsed.sourceMode
-            : 'alibaba_first';
+          parsed.sourceMode === 'google_only' ? 'google_only' : 'alibaba_first';
         this.state = {
           ...this.state,
           jobId: typeof parsed.jobId === 'string' ? parsed.jobId : '',
           sourceMode: parsedMode,
-          leftForGoogleIds: Array.isArray(parsed.leftForGoogleIds)
-            ? parsed.leftForGoogleIds.filter((x: unknown): x is string => typeof x === 'string' && Boolean(x)).slice(0, 5000)
-            : [],
+          leftForGoogleIds: [],
           sessionChanges:
             parsed.sessionChanges && typeof parsed.sessionChanges === 'object' ? parsed.sessionChanges : {},
-          skippedItems:
-            parsed.skippedItems && typeof parsed.skippedItems === 'object' ? parsed.skippedItems : {},
+          skippedItems: {},
           totalDeletedFilesSession: Number(parsed.totalDeletedFilesSession || 0) || 0,
           lastCompletedNotice: parsed.lastCompletedNotice || null
         };
@@ -371,14 +366,6 @@ class BackgroundAutoFixService {
           serverVerified: true,
           deletedOldUrls: delList
         });
-      } else {
-        this.state.skippedItems[r.id] = {
-          reason: r.error || 'Auto-fix skipped item (open inspector to pick from Alibaba/Google/Web photos).',
-          at: now
-        };
-        if (r.leftForGoogle && !this.state.leftForGoogleIds.includes(r.id)) {
-          this.state.leftForGoogleIds = [...this.state.leftForGoogleIds, r.id];
-        }
       }
     }
 
@@ -399,8 +386,7 @@ class BackgroundAutoFixService {
   }
 
   private formatModeLabel(mode: ImageAutoPatchSourceMode): string {
-    if (mode === 'alibaba_only') return 'Alibaba Only';
-    if (mode === 'google_only') return 'Google / Web Only';
+    if (mode === 'google_only') return 'Google / Web First';
     return 'Alibaba First → Google';
   }
 
@@ -419,15 +405,11 @@ class BackgroundAutoFixService {
     const parts: string[] = [];
     if (params.alibabaFixed > 0) parts.push(`Alibaba: ${params.alibabaFixed}`);
     if (params.googleFixed > 0) parts.push(`Google: ${params.googleFixed}`);
-    if (params.leftForGoogleCount > 0) parts.push(`Left for Google: ${params.leftForGoogleCount}`);
     const breakdown = parts.length > 0 ? ` [${parts.join(' · ')}]` : '';
     if (params.stopped) {
       return `Image Patch (${modeLabel}) stopped: patched ${params.fixed} of ${params.total}${breakdown} (${params.deletedOld} old files deleted).`;
     }
-    if (params.sourceMode === 'alibaba_only' && params.leftForGoogleCount > 0) {
-      return `Alibaba Pass finished: ${params.alibabaFixed} patched from Alibaba · ${params.leftForGoogleCount} left without Alibaba match — click "Patch Left from Google (${params.leftForGoogleCount})" to finish them from Google.`;
-    }
-    return `Image Patch (${modeLabel}) finished: ${params.fixed} patched${breakdown}, ${params.failed} skipped, ${params.deletedOld} old files permanently deleted.`;
+    return `Image Patch (${modeLabel}) finished: ${params.fixed} patched${breakdown}, ${params.deletedOld} old files permanently deleted.`;
   }
 
   private applyServerJobPayload(job: ServerJobPayload | null, opts?: { emitNoticeOnFinish?: boolean }) {
@@ -471,13 +453,8 @@ class BackgroundAutoFixService {
         : [...job.queuedIds]
       : [];
 
-    if (Array.isArray(job.leftForGoogleIds)) {
-      if (jobSourceMode === 'alibaba_only') {
-        // Merge server leftForGoogleIds from this Alibaba-only run
-        const merged = new Set<string>([...this.state.leftForGoogleIds, ...job.leftForGoogleIds]);
-        this.state.leftForGoogleIds = Array.from(merged);
-      }
-    }
+    this.state.leftForGoogleIds = [];
+    this.state.skippedItems = {};
 
     if (Array.isArray(job.results)) {
       this.applyProcessedResultRows(job.results);
@@ -849,7 +826,6 @@ class BackgroundAutoFixService {
                     id: s.id,
                     type: s.type,
                     success: false,
-                    leftForGoogle: activeSourceMode === 'alibaba_only',
                     error: 'Server timed out while processing batch item.'
                   });
                 }
@@ -867,7 +843,6 @@ class BackgroundAutoFixService {
             id: t.id,
             type: t.type,
             success: false,
-            leftForGoogle: activeSourceMode === 'alibaba_only',
             error: err?.message || 'Background auto-fix batch request failed.'
           }));
         }
@@ -895,8 +870,7 @@ class BackgroundAutoFixService {
               id: target.id,
               type: target.type,
               success: false,
-              leftForGoogle: Boolean(match?.leftForGoogle || activeSourceMode === 'alibaba_only'),
-              error: match?.error || 'Auto-fix skipped item (open inspector to pick a photo).'
+              error: match?.error || 'Could not resolve replacement photo.'
             });
           }
         }

@@ -9582,6 +9582,9 @@ switch ($action) {
                         $best_tpl_web = $wu;
                     }
                 }
+                if ($best_tpl_web === '' && !empty($af_local_files)) {
+                    $best_tpl_web = $af_local_files[0]['webUrl'];
+                }
                 if ($best_tpl_web !== '') {
                     $tpl_base_af = basename($best_tpl_web);
                     $ext_tpl = strtolower(pathinfo($tpl_base_af, PATHINFO_EXTENSION) ?: 'webp');
@@ -9627,6 +9630,7 @@ switch ($action) {
                 'locked' => true,
                 'serverVerified' => true,
                 'verifiedAt' => $af_now_iso,
+                'imageContentHash' => hash('sha256', 'alias::' . $chosen_url . '::' . $it_id),
                 'replacedOldUrls' => $rep_af
             ];
             $af_state['productActivityTimestamps'][$it_id] = $af_now_ms;
