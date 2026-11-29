@@ -778,27 +778,18 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               className="bg-white border border-slate-200 hover:border-[#0F294D] rounded-xl p-5 transition-all cursor-pointer group flex flex-col justify-between shadow-2xs hover:shadow-md"
             >
               <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <SafeImage
-                    src={company.logoUrl}
-                    alt={company.companyName}
-                    type="logo"
-                    isThumbnail={true}
-                    className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                      <span className="font-bold uppercase text-[#0F294D]">{company.tier}</span>
-                      <span className="text-slate-300">·</span>
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <CountryFlag country={company.country} size="xs" />
-                        <span className="truncate">{tText(company.country)}</span>
-                      </span>
-                    </div>
-                    <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] transition-colors truncate mt-0.5">
-                      {company.companyName}
-                    </h3>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                    <span className="font-bold uppercase text-[#0F294D]">{company.tier}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 truncate">
+                      <CountryFlag country={company.country} size="xs" />
+                      <span className="truncate">{tText(company.country)}</span>
+                    </span>
                   </div>
+                  <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] transition-colors truncate mt-0.5">
+                    {company.companyName}
+                  </h3>
                 </div>
 
                 <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">

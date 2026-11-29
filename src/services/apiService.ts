@@ -416,7 +416,7 @@ const MARK_JOHNSON_SUPPLIER_USER: AuthUser = {
   tier: 'Basic Plan' as any,
   plan: 'Basic Plan (CAT Earth Moving Machines & Generators Supplier)',
   joinedDate: '2026-10-25',
-  avatarUrl: '/assets/uploads/image001_ebfaebe5.png'
+  avatarUrl: ''
 };
 
 const THEMAX_BUYER_USER: AuthUser = {
@@ -466,7 +466,7 @@ const LARS_BARNHART_BLACKSTONE_JADE_USER: AuthUser = {
   membershipStatus: 'free',
   tier: 'Free Member' as any,
   joinedDate: '2026-11-04',
-  avatarUrl: '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg'
+  avatarUrl: ''
 };
 
 // In-memory custom users cache that survives localStorage QuotaExceededError (only populated on explicit mutations)

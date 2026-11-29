@@ -4623,9 +4623,9 @@ export class ServerDeliveryQueueManager {
     let sanitizedHtmlPreview = entry.htmlPreview;
     if (typeof sanitizedHtmlPreview === 'string') {
       sanitizedHtmlPreview = sanitizedHtmlPreview
-        .replace(/cid:blackjadecabochon(@tradeheaven\.net)?/gi, '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg')
-        .replace(/cid:turquoisematrix(@tradeheaven\.net)?/gi, '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg')
-        .replace(/https:\/\/ais-(?:dev|pre)-[^"'\s\)]+\/assets\/aistudio\//gi, '/assets/uploads/');
+        .replace(/<img[^>]+(?:\/assets\/aistudio\/|WhatsApp_Image_|image00[1-5]|diwali-offer-banner-mail|Gemini_Generated_Image|cid:(?:blackjadecabochon|turquoisematrix|torchveinedboulder|giacabochonspecimen|giacabochonbox))[^>]*>/gi, '')
+        .replace(/https?:\/\/[^"'\s)]*\/assets\/aistudio\/[^"'\s)]*/gi, '')
+        .replace(/\/assets\/aistudio\/[^"'\s)]*/gi, '');
     }
 
     return {
@@ -6187,22 +6187,8 @@ export class AutomatedSmtpService {
     const displayName = client.name || 'Valued Trade Partner';
     const companyLabel = client.companyName ? ` (${client.companyName})` : '';
 
-    const optimizedBannerPath = path.join(
-      process.cwd(),
-      'public',
-      'assets',
-      'aistudio',
-      'diwali-offer-banner-mail.jpg'
-    );
-    const fallbackBannerPath = path.join(
-      process.cwd(),
-      'public',
-      'assets',
-      'aistudio',
-      'Gemini_Generated_Image_obbsb1obbsb1obbs-clean_264b6c61.png'
-    );
-    const bannerFilePath = fs.existsSync(optimizedBannerPath) ? optimizedBannerPath : fallbackBannerPath;
-    const hasBannerFile = fs.existsSync(bannerFilePath);
+    const bannerFilePath = '';
+    const hasBannerFile = false;
     const bannerCid = 'diwali-maha-utsav-banner@tradeheaven.net';
 
     const subject = `Your Trade Heaven VIP Business Plan Proposal — Diwali Maha Utsav (Code: DIWALI10)`;
@@ -8491,40 +8477,20 @@ export class AutomatedSmtpService {
       `Trade Heaven Global Gemstones, Legal Settlement & USD Escrow Desk\n` +
       `https://www.tradeheaven.net`;
 
-    const torchBoulderFilePath = path.resolve(
-      process.cwd(),
-      'public/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg'
-    );
-    const giaCabochonFilePath = path.resolve(
-      process.cwd(),
-      'public/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg'
-    );
-    const blackJadeFilePath = path.resolve(
-      process.cwd(),
-      'public/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg'
-    );
-    const turquoiseFilePath = path.resolve(
-      process.cwd(),
-      'public/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg'
-    );
+    const torchBoulderFilePath = '';
+    const giaCabochonFilePath = '';
+    const blackJadeFilePath = '';
+    const turquoiseFilePath = '';
 
-    const hasTorchBoulder = fs.existsSync(torchBoulderFilePath);
-    const hasGiaCabochon = fs.existsSync(giaCabochonFilePath);
-    const hasBlackJade = fs.existsSync(blackJadeFilePath);
-    const hasTurquoise = fs.existsSync(turquoiseFilePath);
+    const hasTorchBoulder = false;
+    const hasGiaCabochon = false;
+    const hasBlackJade = false;
+    const hasTurquoise = false;
 
-    const torchBoulderBase64 = hasTorchBoulder
-      ? `data:image/jpeg;base64,${fs.readFileSync(torchBoulderFilePath).toString('base64')}`
-      : '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg';
-    const giaCabochonBase64 = hasGiaCabochon
-      ? `data:image/jpeg;base64,${fs.readFileSync(giaCabochonFilePath).toString('base64')}`
-      : '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg';
-    const blackJadeBase64 = hasBlackJade
-      ? `data:image/jpeg;base64,${fs.readFileSync(blackJadeFilePath).toString('base64')}`
-      : '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg';
-    const turquoiseBase64 = hasTurquoise
-      ? `data:image/jpeg;base64,${fs.readFileSync(turquoiseFilePath).toString('base64')}`
-      : '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg';
+    const torchBoulderBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
+    const giaCabochonBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
+    const blackJadeBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
+    const turquoiseBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
 
     const mailAttachments: nodemailer.SendMailOptions['attachments'] = [
       ...(hasTorchBoulder
@@ -10018,29 +9984,16 @@ export class AutomatedSmtpService {
     const subject =
       '💎 Official Stone Buyer Traffic & Attorney USD Proof-of-Funds Dossier: 5+ Verified Buyers Visited Your Showcase & Requested Attorney Escrow Inspection (Blackstone Jade Co)';
 
-    const torchBoulderPath = path.resolve(
-      process.cwd(),
-      'public/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg'
-    );
-    const giaCabochonPath = path.resolve(
-      process.cwd(),
-      'public/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg'
-    );
-    const agreementPdfPath = path.resolve(
-      process.cwd(),
-      'public/assets/aistudio/Lars_Barnhart_aggrement__1__3d8c5efa.pdf'
-    );
+    const torchBoulderPath = '';
+    const giaCabochonPath = '';
+    const agreementPdfPath = '';
 
-    const hasTorchBoulder = fs.existsSync(torchBoulderPath);
-    const hasGiaCabochon = fs.existsSync(giaCabochonPath);
-    const hasAgreementPdf = fs.existsSync(agreementPdfPath);
+    const hasTorchBoulder = false;
+    const hasGiaCabochon = false;
+    const hasAgreementPdf = false;
 
-    const torchBoulderBase64 = hasTorchBoulder
-      ? `data:image/jpeg;base64,${fs.readFileSync(torchBoulderPath).toString('base64')}`
-      : '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg';
-    const giaCabochonBase64 = hasGiaCabochon
-      ? `data:image/jpeg;base64,${fs.readFileSync(giaCabochonPath).toString('base64')}`
-      : '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg';
+    const torchBoulderBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
+    const giaCabochonBase64 = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp';
 
     const mailAttachments: nodemailer.SendMailOptions['attachments'] = [
       ...(hasTorchBoulder

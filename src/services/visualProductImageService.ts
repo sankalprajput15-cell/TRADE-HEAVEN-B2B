@@ -63,8 +63,7 @@ const GENERIC_PLACEHOLDER_PATTERNS = [
   'market-share',
   'global-market-insights',
   'changing-automotive',
-  '3d-render',
-  '3d_render',
+  '3d_render_placeholder',
   'data:image/svg',
   '.svg',
   'spec-card',
@@ -657,10 +656,14 @@ export function normalizeVisualQueryKey(productName: string, category?: string):
   return c ? `${n}::${c}` : n;
 }
 
+const BLOCKED_ADMIN_UPLOAD_CLIENT_RE =
+  /assets\/aistudio|whatsapp_image|cat-whatsapp|screenshot_|screenshot\.2ip\.io|legal-agreement\/terms|img_2026|image00[1-5]|cat-image00|diwali-offer-banner-mail|gemini_generated_image|cat-gemini|tradeheaven_317b5f4c|agricultural_rice_husk_powder|cat-agricultural-rice|__security_alert__|gmail_-____admin|lars_barnhart|trade_heaven_agreement|tradeheaven-certificate|doc-2026|redirect_notice|thbasicplan|screen-2026|leather_belt_|jocelyn-morales|kristy-an-ahfp3|sidath-vimukthi/i;
+
 export function isGenericOrPlaceholderImageUrl(url?: string): boolean {
   const clean = String(url || '').trim().toLowerCase();
   if (!clean) return true;
   if (clean.startsWith('data:image/svg') || clean.endsWith('.svg')) return true;
+  if (BLOCKED_ADMIN_UPLOAD_CLIENT_RE.test(clean)) return true;
   return GENERIC_PLACEHOLDER_PATTERNS.some(p => clean.includes(p));
 }
 
@@ -1968,6 +1971,16 @@ async function fetchWikimediaCommonsCorsCandidates(
 const BAD_LOCAL_TEMPLATE_RE =
   /automotive-electric-vehicles|abc-dry-chemical|oem-specification-accounting|industrial-ball-bearings-frozen-shri|diwali-offer|unsplash|placeholder|vecteezy|WhatsApp_Image_2026-11-02/i;
 
+const CLIENT_B2B_SYNONYMS: Record<string, string[]> = {
+  iot: ['iot', 'smart', 'sensor', 'wireless', 'monitoring', 'controller', 'gateway', 'automation', 'meter', 'digital', 'plc', 'module', 'conveyor', 'industrial'],
+  monitoring: ['monitoring', 'monitor', 'sensor', 'detector', 'meter', 'tester', 'analyzer', 'gauge', 'controller', 'inspection', 'smart', 'system', 'equipment'],
+  conveyor: ['conveyor', 'belt', 'roller', 'transmission', 'handling', 'mining', 'rubber', 'steel', 'cord', 'pulley', 'feeder', 'industrial', 'machinery'],
+  cord: ['cord', 'belt', 'conveyor', 'steel', 'wire', 'rope', 'cable', 'rubber', 'tensile', 'reinforced', 'industrial'],
+  belt: ['belt', 'conveyor', 'cord', 'strap', 'transmission', 'rubber', 'pulley', 'roller', 'leather', 'waist'],
+  smart: ['smart', 'intelligent', 'digital', 'automatic', 'wireless', 'iot', 'sensor', 'controller', 'electronic', 'wifi'],
+  boton: ['boton', 'conveyor', 'belt', 'steel', 'cord', 'mining', 'rubber', 'industrial', 'machinery']
+};
+
 export function buildInstantLocalSearchCandidates(params: {
   queryText: string;
   category?: string;
@@ -1975,9 +1988,25 @@ export function buildInstantLocalSearchCandidates(params: {
   excludeUrls?: string[];
   limit?: number;
 }): VisualProductImageCandidate[] {
-  const queryTokens = extractTopicTokensClient(cleanProductSearchSubject(params.queryText || ''));
+  const rawQueryTokens = extractTopicTokensClient(cleanProductSearchSubject(params.queryText || ''));
+  const shortTokens = String(params.queryText || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !/^\d+$/.test(w));
+  const queryTokens = Array.from(new Set([...rawQueryTokens, ...shortTokens]));
   const catTokens = extractTopicTokensClient(params.category || '');
   if (queryTokens.length === 0 && catTokens.length === 0) return [];
+
+  const synTokens = new Set<string>();
+  for (const qt of queryTokens) {
+    const syns = CLIENT_B2B_SYNONYMS[qt];
+    if (syns) {
+      for (const s of syns) {
+        if (!queryTokens.includes(s)) synTokens.add(s);
+      }
+    }
+  }
 
   const excludeSet = new Set(
     (params.excludeUrls || []).map(u => String(u || '').split('?')[0].split('#')[0]).filter(Boolean)
@@ -2001,10 +2030,16 @@ export function buildInstantLocalSearchCandidates(params: {
 
     for (const qt of queryTokens) {
       if (hayTokens.includes(qt) || hay.includes(qt)) {
-        score += 8;
+        score += 10;
         queryHits++;
       } else if (hayTokens.some(ht => tokenStemOverlap(ht, qt))) {
-        score += 5;
+        score += 6;
+        queryHits++;
+      }
+    }
+    for (const st of synTokens) {
+      if (hayTokens.includes(st) || hay.includes(st)) {
+        score += 4;
         queryHits++;
       }
     }
@@ -2019,14 +2054,16 @@ export function buildInstantLocalSearchCandidates(params: {
     if (queryTokens.length > 0 && queryHits === 0 && score < 4) continue;
     if (score <= 0) continue;
 
+    const isAlibabaMirrored = fileBase.toLowerCase().startsWith('trade-heaven-');
     scored.push({
       score,
       cand: {
         url: cleanUrl,
         thumbnailUrl: cleanUrl,
+        sourcePageUrl: isAlibabaMirrored ? 'https://www.alibaba.com' : undefined,
         title: entry.label || fileBase.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
-        sourceDomain: 'tradeheaven.net',
-        relevanceScore: score + 20
+        sourceDomain: isAlibabaMirrored ? 'alibaba.com' : 'tradeheaven.net',
+        relevanceScore: score + 24
       }
     });
   }

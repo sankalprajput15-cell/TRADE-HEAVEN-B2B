@@ -31,12 +31,9 @@ import { AuthUser, ActiveView } from '../../types';
 function sanitizeAndResolveEmailPreviewHtml(html: string): string {
   if (!html) return '';
   return html
-    .replace(/cid:torchveinedboulder(@tradeheaven\.net)?/gi, '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg')
-    .replace(/cid:giacabochonspecimen(@tradeheaven\.net)?/gi, '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg')
-    .replace(/cid:giacabochonbox(@tradeheaven\.net)?/gi, '/assets/aistudio/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg')
-    .replace(/cid:blackjadecabochon(@tradeheaven\.net)?/gi, '/assets/aistudio/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg')
-    .replace(/cid:turquoisematrix(@tradeheaven\.net)?/gi, '/assets/aistudio/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg')
-    .replace(/https:\/\/ais-(?:dev|pre)-[^"'\s\)]+\/assets\/aistudio\//gi, '/assets/aistudio/')
+    .replace(/<img[^>]+(?:\/assets\/aistudio\/|WhatsApp_Image_|image00[1-5]|diwali-offer-banner-mail|Gemini_Generated_Image|cid:(?:torchveinedboulder|giacabochonspecimen|giacabochonbox|blackjadecabochon|turquoisematrix))[^>]*>/gi, '')
+    .replace(/https?:\/\/[^"'\s)]*\/assets\/aistudio\/[^"'\s)]*/gi, '')
+    .replace(/\/assets\/aistudio\/[^"'\s)]*/gi, '')
     .replace(/display:\s*flex;\s*gap:\s*[^;]+;\s*flex-wrap:\s*wrap;?/gi, 'display: block; width: 100%; max-width: 100%; box-sizing: border-box;')
     .replace(/flex:\s*1;\s*min-width:\s*\d+px;/gi, 'display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-bottom: 12px;');
 }

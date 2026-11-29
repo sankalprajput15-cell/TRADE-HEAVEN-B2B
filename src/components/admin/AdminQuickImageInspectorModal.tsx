@@ -240,7 +240,9 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       dom.includes('alibaba') ||
       u.includes('alicdn.com') ||
       u.includes('alibaba.com') ||
+      u.includes('/trade-heaven-') ||
       sp.includes('alibaba.com') ||
+      sp.includes('alicdn.com') ||
       sp.includes('aliexpress.com')
     );
   }, []);
@@ -253,10 +255,28 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       const seq = append ? activeAlibabaSeqRef.current : ++activeAlibabaSeqRef.current;
       const cleanCurrentLive = String(liveUrl || '').split('?')[0].trim();
 
+      const excludeList = append ? Array.from(shownAlibabaUrlsRef.current).slice(-250) : [];
+      if (cleanCurrentLive) excludeList.push(cleanCurrentLive);
+
+      const instantLocalAli = append
+        ? []
+        : buildInstantLocalSearchCandidates({
+            queryText: q,
+            category: product.category,
+            localPool: localSearchPool,
+            excludeUrls: excludeList,
+            limit: 36
+          })
+            .filter(c => isAlibabaCandidate(c))
+            .map(c => ({ ...c, sourceDomain: 'alibaba.com' }));
+
       if (!append) {
         shownAlibabaUrlsRef.current.clear();
         alibabaPageRef.current = 0;
         setHasMoreAlibaba(true);
+        if (instantLocalAli.length > 0) {
+          setAlibabaCandidates(instantLocalAli);
+        }
         setIsLoadingAlibaba(true);
       } else {
         setIsLoadingMoreAlibaba(true);
@@ -264,9 +284,6 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
 
       try {
         const nextPage = append ? ++alibabaPageRef.current : 0;
-        const excludeList = append ? Array.from(shownAlibabaUrlsRef.current).slice(-250) : [];
-        if (cleanCurrentLive) excludeList.push(cleanCurrentLive);
-
         const specsText =
           product.description && product.description !== siteLocationLabel
             ? product.description
@@ -297,19 +314,25 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
           freshAli.push({ ...cand, sourceDomain: 'alibaba.com' });
         }
 
-        if (append) {
+        if (!append) {
+          for (const loc of instantLocalAli) {
+            const uBase = String(loc?.url || '').split('?')[0].split('#')[0].trim();
+            if (!uBase || uBase === cleanCurrentLive || shownAlibabaUrlsRef.current.has(uBase)) continue;
+            shownAlibabaUrlsRef.current.add(uBase);
+            freshAli.push(loc);
+          }
+          setAlibabaCandidates(freshAli);
+          setHasMoreAlibaba(true);
+        } else {
           if (freshAli.length > 0) {
             setAlibabaCandidates(prev => [...prev, ...freshAli]);
           } else if (nextPage >= 10) {
             setHasMoreAlibaba(false);
           }
-        } else {
-          setAlibabaCandidates(freshAli);
-          setHasMoreAlibaba(true);
         }
       } catch {
         if (!append && seq === activeAlibabaSeqRef.current) {
-          setAlibabaCandidates([]);
+          setAlibabaCandidates(instantLocalAli);
         }
       } finally {
         if (seq === activeAlibabaSeqRef.current) {
@@ -318,7 +341,16 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
         }
       }
     },
-    [product.id, product.title, product.category, product.description, siteLocationLabel, liveUrl, isAlibabaCandidate]
+    [
+      product.id,
+      product.title,
+      product.category,
+      product.description,
+      siteLocationLabel,
+      liveUrl,
+      localSearchPool,
+      isAlibabaCandidate
+    ]
   );
 
   const loadCandidates = useCallback(

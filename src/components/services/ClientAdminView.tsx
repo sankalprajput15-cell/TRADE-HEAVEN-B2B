@@ -137,7 +137,7 @@ export const ClientAdminView: React.FC<Props> = ({
         membershipStatus: 'paid',
         tier: 'Basic Plan' as any,
         plan: 'Basic Plan (CAT Earth Moving Machines & Generators Supplier)',
-        avatarUrl: '/assets/aistudio/image001_ebfaebe5.png'
+        avatarUrl: ''
       },
       {
         id: 'user-buyer-themax0098',

@@ -2720,7 +2720,7 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
                   type="text"
                   value={bulkCustomUrl}
                   onChange={e => setBulkCustomUrl(e.target.value)}
-                  placeholder="e.g. /assets/aistudio/... or https://..."
+                  placeholder="e.g. /assets/uploads/... or https://..."
                   className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-600"
                 />
                 <button
@@ -3031,7 +3031,7 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-lg font-black text-slate-900">
-                Uploaded Server Media Library (`/assets/uploads` &amp; `/assets/aistudio`)
+                Verified Server Media Library (`/assets/uploads`)
               </h2>
               <p className="text-xs text-slate-500 mt-1">
                 Upload single or multiple images in any format (JPG, PNG, WEBP, AVIF, SVG, GIF). Every uploaded image is saved to the server and can be assigned to any product or all products.
@@ -4461,13 +4461,13 @@ export const VERIFIED_PLACEHOLDERS = [
     id: 'vanilla-spices',
     title: 'Gourmet Vanilla Beans & Spices',
     category: 'Agriculture & Spices',
-    url: '/assets/aistudio/sidath-vimukthi-fIGw-jVGy5g-unsplash_c8b9928d.jpg'
+    url: '/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'
   },
   {
     id: 'port-shipping',
     title: 'Cargo Ships & Maritime Port Logistics',
     category: 'Industrial Shipping & Port',
-    url: '/assets/aistudio/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'
+    url: '/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'
   },
   {
     id: 'agri-grains',

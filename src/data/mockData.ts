@@ -174,7 +174,7 @@ export const CATEGORIES_TREE = [
     id: 'cat-leather-belts-goods',
     name: 'Leather Belts & Genuine Leather Goods',
     icon: 'Briefcase',
-    image: '/assets/uploads/leather_belt_trade_heaven_2_1f3c8230.jpeg',
+    image: '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp',
     subcategories: [
       'Leather Belt',
       'Genuine Leather Belt',
@@ -520,7 +520,7 @@ export const CATEGORIES_TREE = [
     id: 'cat-metal-products',
     name: 'Metal & Metal Products',
     icon: 'Shield',
-    image: '/assets/uploads/WhatsApp_Image_2026-11-04_at_3.59.07_PM_ed00bad4.jpeg',
+    image: '/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp',
     subcategories: ['Aluminium Alloy', 'Aluminium Ash', 'Aluminium Balls', 'Aluminium Billets', 'Aluminium Boring Scrap', 'Aluminium Bronze Scrap', 'Aluminium Cable Scrap', 'Aluminium Can Scrap', 'Aluminium Casting Scrap', 'Aluminium Coil Scrap'],
     count: '9,120+ Verified Suppliers | 4,960+ RFQs'
   },
@@ -757,7 +757,7 @@ export const CATEGORIES_TREE = [
     id: 'cat-textiles-apparel-footwear',
     name: 'Textiles, Garment, Fashion Accessories & Footwear',
     icon: 'Shirt',
-    image: '/assets/uploads/leather_belt_3_trade_heaven_6962019f.jpeg',
+    image: '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp',
     subcategories: ['Leather Belt', 'Genuine Leather Belt', 'Abaya', 'Acrylic Fiber', 'Acrylic Yarn', 'Activewear', 'Air Bags', 'Apparel, Clothing & Garments', 'Aprons', 'Artificial Jewelry', 'Asbestos Fiber', 'Baby Accessories'],
     count: '5,680+ Verified Suppliers | 3,425+ RFQs'
   }
@@ -789,8 +789,8 @@ export const MOCK_COMPANIES: CompanyProfile[] = [
     completedOrdersCount: 114,
     factorySizeSqM: 38000,
     productionLines: 6,
-    logoUrl: '/assets/uploads/image001_ebfaebe5.png',
-    bannerUrl: '/assets/uploads/image005_20fe3db0.png',
+    logoUrl: '',
+    bannerUrl: '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
     description: 'Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.) — Paid Basic Plan Member. Premier US supplier of CAT Earth Moving Machines, CAT Power Heavy-Duty Diesel Generators, Cummins Power Generation Sets, Multi-Brand Heavy Construction Equipment (Caterpillar, Cummins, Perkins, Komatsu, Liebherr, JCB, Volvo), and Large Double-Wall Fuel Storage Tanks (3,000–18,000 US Gallons). Direct corporate contact details and address are protected for Paid Members.',
     contactPerson: 'Mark Johnson (President)',
     contactEmail: 'mjohnson@atlanticpowerequip.com',
@@ -976,8 +976,8 @@ export const MOCK_COMPANIES: CompanyProfile[] = [
     completedOrdersCount: 42,
     factorySizeSqM: 12000,
     productionLines: 4,
-    logoUrl: '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.17_AM_877217c7.jpeg',
-    bannerUrl: '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.18_AM_823e9808.jpeg',
+    logoUrl: '/assets/uploads/trade-heaven-stainless-steel-heavy-coils-b0ba5ae36fb9.webp',
+    bannerUrl: '/assets/uploads/trade-heaven-stainless-steel-heavy-coils-b0ba5ae36fb9.webp',
     description: 'AFREH GROUP LIMITED (31 The Ridgeway, Braeside, Chatham, Kent, England) — Basic Plan Member (Card Payment Verified). Direct supplier of Ultra Dispersed Copper Powder (99.9991% Cu purity, 80 kg lot) stabilised in Argon and produced in accordance with TU 1793-001-74350164-2005, refreshed through Institute IGAS, Goslar / Germany (last report dated 2019). Packed in 250g plastic bottles inside 4 plastic containers (80 bottles per container). Surface area: 1.52 m²/g; main particle size ≤ 7.0 micron (0.444).',
     contactPerson: 'Yaw Afreh Poku',
     contactEmail: 'yaw.afreh@afrehgroup.com',
@@ -6977,8 +6977,8 @@ const BASE_MOCK_PRODUCTS: Product[] = [
     category: 'Agriculture & Agro Commodities',
     subCategory: 'Gourmet Spices & Extracts',
     images: [
-      '/assets/uploads/sidath-vimukthi-fIGw-jVGy5g-unsplash_c8b9928d.jpg',
-      '/assets/uploads/sidath-vimukthi-jLQ6_9mMbjQ-unsplash_52b37684.jpg'
+      '/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp',
+      '/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'
     ],
     description: 'Black whole gourmet Bourbon vanilla beans with high moisture content (30-35%) and rich oily luster. Organically hand-pollinated and traditionally sun-cured for artisan bakeries, chocolatiers, and flavor houses.',
     priceTiers: [
@@ -7352,10 +7352,10 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['FOB', 'CIF', 'DDP', 'EXW'],
     unit: 'Units',
     images: [
-      '/assets/uploads/image002_50ab7837.png',
-      '/assets/uploads/image001_ebfaebe5.png',
-      '/assets/uploads/image005_20fe3db0.png',
-      '/assets/uploads/image004_fa37a57a.png'
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      '',
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp'
     ],
     description: 'Genuine CAT Power Heavy-Duty Industrial Diesel Generator Sets supplied by Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.), P.O. Box 1176, Marmora, New Jersey 08223, USA (www.atlanticpowerequip.com). President: Mark Johnson (mjohnson@atlanticpowerequip.com | C: +1-609-374-5131 | O: +1-609-965-8200 | WhatsApp: +16093745131). Matched with Golden Lead Inquiry for 10 Generators to Canada (100% Advance Payment — Only Accessed by VIP Member with Special Diwali Offer).',
     specifications: {
@@ -7398,9 +7398,9 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['FOB', 'CIF', 'DDP', 'EXW'],
     unit: 'Units',
     images: [
-      '/assets/uploads/image005_20fe3db0.png',
-      '/assets/uploads/image002_50ab7837.png',
-      '/assets/uploads/image001_ebfaebe5.png'
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      ''
     ],
     description: 'Heavy-duty CAT Earth Moving Machines (Tracked Excavators, D6/D8 Bulldozers, Articulated Wheel Loaders, Motor Graders) and multi-brand OEM powertrains (Caterpillar, Cummins, Perkins, Komatsu, Liebherr, JCB, Volvo, MTU, Detroit Diesel) supplied by Mark Johnson, President of Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.), Marmora, NJ 08223 USA.',
     specifications: {
@@ -7441,9 +7441,9 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['FOB', 'CIF', 'DDP'],
     unit: 'Units',
     images: [
-      '/assets/uploads/image003_6c1f0619.jpg',
-      '/assets/uploads/image001_ebfaebe5.png',
-      '/assets/uploads/image005_20fe3db0.png'
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      '',
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp'
     ],
     description: 'Cummins Power Generation commercial and industrial generator sets distributed by Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.), P.O. Box 1176, Marmora, NJ 08223 USA. Ideal for Canadian cold-weather infrastructure, mining camps, data centers, and prime utility backup.',
     specifications: {
@@ -7483,8 +7483,8 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['FOB', 'CIF', 'DDP'],
     unit: 'Units',
     images: [
-      '/assets/uploads/image004_fa37a57a.png',
-      '/assets/uploads/image001_ebfaebe5.png'
+      '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
+      ''
     ],
     description: 'Large double-wall bulk diesel and auxiliary fuel storage tanks (3,000 – 18,000 US Gallons) engineered for continuous generator prime power and heavy earth-moving fleet refueling. Supplied by Mark Johnson, Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.), Marmora, NJ 08223 USA.',
     specifications: {
@@ -7523,10 +7523,10 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['EXW', 'FOB', 'CIF', 'DDP'],
     unit: 'Kgs',
     images: [
-      '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg'
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp'
     ],
     description: 'Supplied by Brat / Lars Barnhart, Blackstone Jade Co (USA). Direct quarry & lapidary export of 100% natural, untreated GIA-inspected Black Jade cabochons, torch-verified translucent green/gold-veined nephrite boulders, and precision-domed gemstones for fine jewelry manufacturers, lapidary studios, and institutional collectors.',
     specifications: {
@@ -7567,10 +7567,10 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['EXW', 'FOB', 'CIF', 'DDP'],
     unit: 'Kgs',
     images: [
-      '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg'
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
+      '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp'
     ],
     description: 'Supplied by Brat / Lars Barnhart, Blackstone Jade Co (USA). High-grade torch-illuminated nephrite jade boulder with natural gold-yellow mineral veining alongside natural blue-green turquoise rough in host mineral matrix stone, direct from American mines.',
     specifications: {
@@ -7823,8 +7823,8 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
     supportedIncoterms: ['EXW', 'FOB', 'CIF', 'DDP'],
     unit: '250g Plastic Bottle',
     images: [
-      '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.17_AM_877217c7.jpeg',
-      '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.18_AM_823e9808.jpeg'
+      '/assets/uploads/trade-heaven-stainless-steel-heavy-coils-b0ba5ae36fb9.webp',
+      '/assets/uploads/trade-heaven-stainless-steel-heavy-coils-b0ba5ae36fb9.webp'
     ],
     description: 'Ultra Dispersed Copper Powder (99.9991% Cu purity, 80 kg total lot) supplied by AFREH GROUP LIMITED (Basic Plan Member • Card Payment Verified). Produced in accordance with TU 1793-001-74350164-2005, kept stabilised in Argon so there are no chemical reactions, and refreshed through Institute IGAS, Goslar / Germany (last report completed in November 2019). Packed in 250g plastic bottles inside four plastic containers each holding 80 bottles (Bottle ref № 21566, Party № 181202/04, NK-07, Container 0001999). Surface area: 1.52 m²/g; main particle size ≤ 7.0 micron (0.444).',
     specifications: {
@@ -7838,7 +7838,7 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
       'Packaging': '250g plastic bottles packed in 4 plastic containers (80 bottles per container; Bottle № 21566 / Party № 181202/04 / NK-07)',
       'Surface Area': '1.52 m²/g',
       'Particle Size (Main Part)': '≤ 7.0 micron (0.444)',
-      'IGAS Dossier PDF': '/assets/aistudio/DOC-20260420-WA0003_260512_110731_a307beec.pdf'
+      'IGAS Dossier PDF': ''
     },
     featured: true,
     inStock: true,
@@ -7886,7 +7886,7 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
   "priceRangeUsd": "$380 - $650 / MT",
   "unit": "MT",
   "images": [
-    "/assets/uploads/sidath-vimukthi-jLQ6_9mMbjQ-unsplash_52b37684.jpg"
+    "/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp"
   ],
   "description": "Premium quality sunflower oil offered directly by UKKL Company Limited. Engaged in the business of selling consumer products such as, edible oils, health supplements and cosmetics.",
   "specifications": {

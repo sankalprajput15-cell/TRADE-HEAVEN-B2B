@@ -11,7 +11,7 @@
     "officeAddress": "Trade Heaven Global HQ, 140 Fenchurch St, London EC3M 6BL, UK & Operations Hub in Mumbai, India",
     "escrowBadgeNotice": "100% trade protection & Trade Assurance Protected",
     "countriesNotice": "180+ Countries Sourcing",
-    "logoUrl": "/assets/aistudio/tradeheaven_317b5f4c.webp"
+    "logoUrl": ""
   },
   "homepage": {
     "announcementTicker": "Exclusive Deal: 2026 Global Sourcing Expo online passes now active • 0% Trade Protection fee for first $50,000 container orders",
@@ -206,7 +206,8 @@
         "category": "Agro Commodities"
       }
     ],
-    "onboardingBannerImage": "/assets/uploads/trade-heaven-factory-manufacturing-warehouse-expo-f780b8e4a35c.webp"
+    "onboardingBannerImage": "/assets/uploads/trade-heaven-factory-manufacturing-warehouse-expo-f780b8e4a35c.webp",
+    "heroSlides": []
   },
   "productsPage": {
     "title": "Global Wholesale Product Catalog",
@@ -353,9 +354,74 @@
       "regionBar": true
     },
     "pinnedCategoryIds": [],
-    "sectionLayouts": {}
+    "sectionLayouts": {
+      "featuredProducts": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "recentRfqs": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "categoryShowcase": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "verifiedSuppliers": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "productsDirectory": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 10,
+        "itemCount": 50,
+        "autoSyncCount": false,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "buyLeadsDirectory": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 10,
+        "itemCount": 50,
+        "autoSyncCount": false,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "suppliersDirectory": {
+        "layoutMode": "GRID",
+        "columns": 6,
+        "rows": 10,
+        "itemCount": 50,
+        "autoSyncCount": false,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      }
+    },
+    "hiddenCategoryIds": []
   },
-  "siteContentUpdatedAt": 1795873998188,
+  "siteContentUpdatedAt": 1795935097362,
   "escrow": {
     "bannerImage": "/assets/uploads/trade-heaven-secure-global-trade-logistics-freigh-1722dc45f044.webp"
   },

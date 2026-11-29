@@ -234,47 +234,16 @@ export function buildResponsiveImageSrcSet(
     .join(', ');
 }
 
+const BLOCKED_ADMIN_UPLOAD_MANAGER_RE =
+  /assets\/aistudio|whatsapp_image|cat-whatsapp|screenshot_|screenshot\.2ip\.io|legal-agreement\/terms|img_2026|image00[1-5]|cat-image00|diwali-offer-banner-mail|gemini_generated_image|cat-gemini|tradeheaven_317b5f4c|agricultural_rice_husk_powder|cat-agricultural-rice|__security_alert__|gmail_-____admin|lars_barnhart|trade_heaven_agreement|tradeheaven-certificate|doc-2026|redirect_notice|thbasicplan|screen-2026|leather_belt_|jocelyn-morales|kristy-an-ahfp3|sidath-vimukthi/i;
+
+export function isBlockedAdminUploadedAssetUrl(url?: string | null): boolean {
+  const s = String(url || '').trim();
+  if (!s) return false;
+  return BLOCKED_ADMIN_UPLOAD_MANAGER_RE.test(s);
+}
+
 const RAW_BUILTIN_BASE: Record<string, ProductImageOverrideEntry> = {
-  'prod-blackstone-black-jade-cabochon': {
-    primary: '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg',
-    gallery: [
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg'
-    ],
-    format: 'JPG',
-    updatedAt: '2024-01-01T00:00:00.000Z'
-  },
-  'prod-blackstone-turquoise-rough-matrix': {
-    primary: '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg',
-    gallery: [
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg',
-      '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg'
-    ],
-    format: 'JPG',
-    updatedAt: '2024-01-01T00:00:00.000Z'
-  },
-  'prod-atlantic-power-1': {
-    primary: '/assets/uploads/image002_50ab7837.png',
-    gallery: [
-      '/assets/uploads/image002_50ab7837.png',
-      '/assets/uploads/image003_6c1f0619.jpg',
-      '/assets/uploads/image004_fa37a57a.png',
-      '/assets/uploads/image005_20fe3db0.png'
-    ],
-    format: 'PNG',
-    updatedAt: '2024-01-01T00:00:00.000Z'
-  },
-  'prod-atlantic-power-2': {
-    primary: '/assets/uploads/image005_20fe3db0.png',
-    gallery: [
-      '/assets/uploads/image005_20fe3db0.png',
-      '/assets/uploads/image002_50ab7837.png',
-      '/assets/uploads/image003_6c1f0619.jpg',
-      '/assets/uploads/image004_fa37a57a.png'
-    ],
-    format: 'PNG',
-    updatedAt: '2024-01-01T00:00:00.000Z'
-  },
   'prod-reverse-energy-sa-coal': {
     primary: regeneratedSupplierCoalImg,
     gallery: [regeneratedSupplierCoalImg],
@@ -301,84 +270,6 @@ const DEFAULT_BUILTIN_MEDIA: MediaLibraryItem[] = [
     name: 'Commercial Facing & Construction Bricks.webp',
     format: 'WEBP',
     uploadedAt: '2026-11-15T05:01:00Z'
-  },
-  {
-    id: 'builtin-rice-husk-powder',
-    url: '/assets/uploads/Agricultural_Rice_Husk_Powder__Grind___Ashtradeheaven_d9763edd.jpeg',
-    name: 'Agricultural Rice Husk Powder, Grind & Ash.jpeg',
-    format: 'JPG',
-    sizeBytes: 32795,
-    uploadedAt: '2026-11-06T07:21:43Z'
-  },
-  {
-    id: 'builtin-black-jade-torch-veined-boulder',
-    url: '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg',
-    name: 'Blackstone Jade Co - Torch-Illuminated Nephrite Jade Boulder with Gold Veining.jpeg',
-    format: 'JPG',
-    uploadedAt: '2026-11-12T07:26:16Z'
-  },
-  {
-    id: 'builtin-black-jade-gia-cabochon-box',
-    url: '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg',
-    name: 'Blackstone Jade Co - GIA Certified Polished Black Jade Cabochon in Display Case.jpeg',
-    format: 'JPG',
-    uploadedAt: '2026-11-12T07:26:17Z'
-  },
-  {
-    id: 'builtin-black-jade-cabochon',
-    url: '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg',
-    name: 'Blackstone Jade Co - Natural Black Jade Cabochon.jpeg',
-    format: 'JPG',
-    uploadedAt: '2026-11-04T19:44:21Z'
-  },
-  {
-    id: 'builtin-turquoise-rough-matrix',
-    url: '/assets/uploads/WhatsApp_Image_2026-11-04_at_7.44.20_PM_754649c9.jpeg',
-    name: 'Blackstone Jade Co - Natural Turquoise Rough Matrix.jpeg',
-    format: 'JPG',
-    uploadedAt: '2026-11-04T19:44:20Z'
-  },
-  {
-    id: 'builtin-atlantic-cat-power',
-    url: '/assets/uploads/image002_50ab7837.png',
-    name: 'Atlantic Power - CAT Power Diesel Generator.png',
-    format: 'PNG',
-    uploadedAt: '2026-10-25T10:00:00Z'
-  },
-  {
-    id: 'builtin-atlantic-cummins',
-    url: '/assets/uploads/image003_6c1f0619.jpg',
-    name: 'Atlantic Power - Cummins Power Generation.jpg',
-    format: 'JPG',
-    uploadedAt: '2026-10-25T10:01:00Z'
-  },
-  {
-    id: 'builtin-atlantic-large-tanks',
-    url: '/assets/uploads/image004_fa37a57a.png',
-    name: 'Atlantic Power - Large Fuel Storage Tanks (3,000-18,000 Gal).png',
-    format: 'PNG',
-    uploadedAt: '2026-10-25T10:02:00Z'
-  },
-  {
-    id: 'builtin-atlantic-heavy-fleet',
-    url: '/assets/uploads/image005_20fe3db0.png',
-    name: 'Atlantic Power - Multi-Brand Heavy Construction Equipment.png',
-    format: 'PNG',
-    uploadedAt: '2026-10-25T10:03:00Z'
-  },
-  {
-    id: 'builtin-vanilla-bundle-01',
-    url: '/assets/uploads/sidath-vimukthi-fIGw-jVGy5g-unsplash_c8b9928d.jpg',
-    name: 'Madagascar Bourbon Vanilla Beans Bundle.jpg',
-    format: 'JPG',
-    uploadedAt: '2026-10-22T09:00:00Z'
-  },
-  {
-    id: 'builtin-vanilla-extract-02',
-    url: '/assets/uploads/sidath-vimukthi-jLQ6_9mMbjQ-unsplash_52b37684.jpg',
-    name: 'Gourmet Vanilla Beans & Pure Extract.jpg',
-    format: 'JPG',
-    uploadedAt: '2026-10-22T09:05:00Z'
   }
 ];
 
@@ -809,12 +700,14 @@ class ProductImageManagerService {
       if (!v || typeof v !== 'object' || !v.primary) continue;
       const primary = normalizeProductAssetUrl(v.primary);
       const isManual = (v.updatedBy || '') !== 'auto-site-upload';
-      if (!primary || (!isManual && this.isPlaceholderOverrideUrl(primary))) continue;
-      const previousPrimary = v.previousPrimary ? normalizeProductAssetUrl(v.previousPrimary) : undefined;
+      if (!primary || isBlockedAdminUploadedAssetUrl(primary) || (!isManual && this.isPlaceholderOverrideUrl(primary))) continue;
+      const previousPrimary = v.previousPrimary && !isBlockedAdminUploadedAssetUrl(v.previousPrimary)
+        ? normalizeProductAssetUrl(v.previousPrimary)
+        : undefined;
       const gallery = Array.isArray(v.gallery) && v.gallery.length > 0
         ? v.gallery
             .map((u: string) => normalizeProductAssetUrl(u))
-            .filter((u: string) => Boolean(u) && (isManual || !this.isPlaceholderOverrideUrl(u)))
+            .filter((u: string) => Boolean(u) && !isBlockedAdminUploadedAssetUrl(u) && (isManual || !this.isPlaceholderOverrideUrl(u)))
         : [primary];
       const numericImgTs = this.parseTimestampMs(v.imageUpdatedAt);
       const replacedOldUrls: string[] | undefined = Array.isArray(v.replacedOldUrls)
@@ -878,7 +771,7 @@ class ProductImageManagerService {
             : {};
           if (Array.isArray(parsed.mediaLibrary)) {
             const normalizedMedia = parsed.mediaLibrary
-              .filter((m: any) => m && m.url && !String(m.url).includes('WhatsApp_Image_2026-11-02_at_5.43.28_PM_f16b3ccd'))
+              .filter((m: any) => m && m.url && !isBlockedAdminUploadedAssetUrl(String(m.url)) && !isBlockedAdminUploadedAssetUrl(String(m.name || '')))
               .map((m: MediaLibraryItem) => ({
                 ...m,
                 url: normalizeProductAssetUrl(m.url)
@@ -1420,9 +1313,9 @@ class ProductImageManagerService {
           const mergedMedia: MediaLibraryItem[] = [];
           for (const item of [...srv.mediaLibrary, ...DEFAULT_BUILTIN_MEDIA]) {
             if (!item || !item.url) continue;
-            if (String(item.url).includes('WhatsApp_Image_2026-11-02_at_5.43.28_PM_f16b3ccd')) continue;
+            if (isBlockedAdminUploadedAssetUrl(String(item.url)) || isBlockedAdminUploadedAssetUrl(String(item.name || ''))) continue;
             const cleanUrl = normalizeProductAssetUrl(item.url);
-            if (cleanUrl && !seen.has(cleanUrl)) {
+            if (cleanUrl && !isBlockedAdminUploadedAssetUrl(cleanUrl) && !seen.has(cleanUrl)) {
               seen.add(cleanUrl);
               mergedMedia.push({ ...item, url: cleanUrl });
             }

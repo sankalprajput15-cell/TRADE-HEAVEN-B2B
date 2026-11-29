@@ -287,22 +287,48 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       }
     };
 
+    const isBlockedAdminUploadUrl = (url: string): boolean => {
+      const u = String(url || '').toLowerCase();
+      return (
+        u.includes('/assets/aistudio/') ||
+        u.includes('whatsapp_image') ||
+        u.includes('cat-whatsapp') ||
+        u.includes('screenshot_') ||
+        u.includes('img_2026') ||
+        /image00[1-5]/i.test(u) ||
+        u.includes('cat-image00') ||
+        u.includes('diwali-offer-banner-mail') ||
+        u.includes('gemini_generated_image') ||
+        u.includes('cat-gemini') ||
+        u.includes('tradeheaven_317b5f4c') ||
+        u.includes('agricultural_rice_husk_powder') ||
+        u.includes('cat-agricultural-rice') ||
+        u.includes('leather_belt_') ||
+        u.includes('sidath-vimukthi') ||
+        u.includes('jocelyn-morales') ||
+        u.includes('kristy-an-ahfp3') ||
+        u.includes('security_alert') ||
+        u.includes('gmail_-') ||
+        u.includes('lars_barnhart') ||
+        u.includes('trade_heaven_agreement') ||
+        u.includes('doc-2026')
+      );
+    };
+
     const isCrossCompanyAsset = (url: string): boolean => {
+      if (isBlockedAdminUploadUrl(url)) return true;
       const u = url.toLowerCase();
-      // Trust server-verified local uploads so auto-fixed & uploaded images never get hidden on Chrome
+      // Trust server-verified local uploads (excluding blocked admin-uploaded files above)
       if (u.startsWith('/assets/uploads/')) return false;
-      if (u.includes('leather_belt_')) return true;
-      if (u.includes('image00') && !lowerSupplier.includes('atlantic')) return true;
-      if (u.includes('whatsapp_image_') && !lowerSupplier.includes('blackstone') && !lowerSupplier.includes('yunnan')) return true;
       return isMismatchedProductImageUrl(url, productTitle || alt, category);
     };
 
     const manualMirrored =
-      hasManualOverride && effectiveSrc && typeof effectiveSrc === 'string' && effectiveSrc.trim()
+      hasManualOverride && effectiveSrc && typeof effectiveSrc === 'string' && effectiveSrc.trim() && !isBlockedAdminUploadUrl(effectiveSrc)
         ? resolveLocalMirroredImageUrl(effectiveSrc.trim())
         : '';
     const optManualEff =
-      manualMirrored && !isGenericOrPlaceholderImageUrl(manualMirrored) && !isSyntheticSpecCardOrPlaceholder(manualMirrored)
+      manualMirrored && !isBlockedAdminUploadUrl(manualMirrored) && !isGenericOrPlaceholderImageUrl(manualMirrored) && !isSyntheticSpecCardOrPlaceholder(manualMirrored)
         ? manualMirrored.startsWith('data:image/')
           ? manualMirrored
           : optimizeImageUrl(manualMirrored, { width: optimalWidth, isThumbnail })
@@ -415,7 +441,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       } else if (/diesel|fuel|en590|jet\s*a1|petrol|crude|oil|lng|lpg|gasoline|bitumen/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689.webp';
       } else if (/generator|genset|cat\b|cummins|power\s*plant|turbine/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/image002_50ab7837.png';
+        verifiedRealFallback = '/assets/uploads/auto-heavy-duty-industrial-diesel-generat-2e40f0b00c9e.webp';
       } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/auto-aluminum-extrusion-6063-metal-9a9239a1345c.webp';
       } else if (/machin|cnc|weld|excavator|industrial|equipment|pump|valve|motor|compressor|tractor|crane/.test(subjectText)) {

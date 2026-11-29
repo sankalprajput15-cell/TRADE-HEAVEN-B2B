@@ -705,18 +705,21 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (!url) return false;
       const ul = url.toLowerCase();
       const tj = `${title || ''} ${category || ''}`.toLowerCase();
-      if (/(automotive-electric-vehicles|abc-dry-chemical|oem-specification-accounting|industrial-ball-bearings-frozen-shri)/i.test(ul)) return true;
+      if (/auto-automotive-electric-vehicles/i.test(ul) && !/(automotive|electric\s*vehicle|car|ev\b|auto)/i.test(tj)) return true;
+      if (ul.includes('abc-dry-chemical') && !/(fire|extinguisher|abc|safety)/i.test(tj)) return true;
+      if (ul.includes('oem-specification-accounting') && !/(accounting|financial|banking|software)/i.test(tj)) return true;
+      if (ul.includes('industrial-ball-bearings-frozen-shri') && !/(bearing|shrimp)/i.test(tj)) return true;
       if (ul.includes('monocrystalli') && !/(solar|photovoltaic|\bpv\b|monocrystalline|panel|germanium|wafer|infrared)/i.test(tj)) return true;
       if ((ul.includes('black-jade') || ul.includes('raw-stone')) && (!/(jade|cabochon|nephrite|gem|gemstone|crystal)/i.test(tj) || /(quartz|slab|tile|building|construction|cement)/i.test(tj))) return true;
       if ((ul.includes('5-axis-cnc') || ul.includes('cnc-milling')) && !/(cnc|milling|lathe|machining|tooling)/i.test(tj)) return true;
       if ((ul.includes('medical-ipl') || ul.includes('photorejuvenation')) && !/(ipl|photorejuvenation|laser\s*machine|aesthetic\s*machine|hair\s*removal)/i.test(tj)) return true;
-      if (/(leather[_-]belt|cowhide|cowh-|verified-belt)/i.test(ul) && (!/(leather|cowhide|hide|footwear|shoe|handbag|wallet|saddle|waist\s*belt|dress\s*belt)/i.test(tj) || /(conveyor|abaya|agriculture|grain|wheat|rice|scrap)/i.test(tj))) return true;
+      if (/(leather[_-]belt|cowhide|cowh-|verified-belt)/i.test(ul) && (!/(leather|cowhide|hide|footwear|shoe|handbag|wallet|saddle|belt)/i.test(tj) || /(conveyor|abaya|agriculture|wheat|rice|scrap)/i.test(tj))) return true;
       if (/(used-shoes|clothing-bales|winter-coat|vintage-denim|summer-clothing)/i.test(ul) && !/(cloth|apparel|garment|shoe|footwear|denim|coat|fashion|textile|fabric|bale|secondhand|used\s*cloth)/i.test(tj)) return true;
       if (/(tyre-scraps|rubber-offcut)/i.test(ul) && !/(scrap|tyre|tire|rubber|waste|recycl|polymer|plastic|crumb)/i.test(tj)) return true;
       if (/(deformed-reinforcing-steel-rebar|deformed-steel-rebar|steel-rebar)/i.test(ul) && !/(rebar|steel|iron|metal|billet|coil|bar|rod|building|construction|cement|hardware|elevator|escalator|scaffold)/i.test(tj)) return true;
       if (/(paper-shredder|paper-trimmers|a4-copy-paper)/i.test(ul) && !/(paper|stationery|office|print|book|packaging|carton|box|notebook|pulp|shredder|envelope)/i.test(tj)) return true;
       if (/(copper-wire|copper-cathode|copper-powder)/i.test(ul) && !/(copper|wire|cable|metal|scrap|cathode|ingot|mining|mineral|alloy|brass|aluminum)/i.test(tj)) return true;
-      if (/(pet-coke|pet-flakes|pet-straps|pet-resin|hdpe-lldpe)/i.test(ul) && /(pet\s*cloth|dog|cat|puppy|kitten|pets?\s*&\s*pet\s*supplies|pet\s*supplies|pet\s*accessories|pet\s*bed|pet\s*toy|pet\s*food)/i.test(tj)) return true;
+      if (/(pet-coke|pet-flakes|pet-resin|hdpe-lldpe)/i.test(ul) && /(pet\s*cloth|dog|cat|puppy|kitten|pet\s*bed|pet\s*toy|pet\s*food)/i.test(tj)) return true;
       if (/(ash-wood|wood-briquettes|biochar|timber|lumber|bamboo-toothpicks)/i.test(ul) && /(baby|infant|toddler|booties|shoes|footwear|glass|ceramic|apparel|clothing|pet)/i.test(tj)) return true;
       if (/(steel-rails|r50-r65)/i.test(ul) && !/(rail|steel|iron|track|railway|metal|metallurgy|construction)/i.test(tj)) return true;
       if (/(soybean-oil)/i.test(ul) && /(petroleum|crude\s*oil|diesel|fuel|lubricant|bitumen)/i.test(tj)) return true;
@@ -1372,7 +1375,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   ) => {
     if (targets.length === 0 || localUploadProgress?.active) return;
     const effectiveSourceMode = opts?.sourceMode ?? autoPatchSourceMode;
-    const effectiveForceRepatch = Boolean(opts?.forceRepatch);
+    const effectiveForceRepatch = opts?.forceRepatch ?? true;
     setBannerNotice(null);
     setShowRepatchPanel(false);
     backgroundAutoFixService.dismissNotice();

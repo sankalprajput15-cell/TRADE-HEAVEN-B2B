@@ -88,7 +88,7 @@ export const MAPPED_CATALOG_DATABASE: CatalogMappedEntry[] = [
       specs_summary: "Minimum 5 years maturation in ex-bourbon white oak casks, Certificate of Origin required",
       status: "Active / Verified"
     },
-    product_image: "/assets/uploads/sidath-vimukthi-l5G_wxctMjA-unsplash_8846f366.jpg",
+    product_image: "/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp",
     supplier_sample: {
       company_name: "Highland Spirits Distillers Ltd.",
       country: "United Kingdom",

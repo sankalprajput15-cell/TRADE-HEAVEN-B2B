@@ -559,6 +559,15 @@ async function prewarmSingleImageFile(targetPath: string): Promise<number> {
   }
 }
 
+const BLOCKED_ADMIN_UPLOAD_SERVER_RE =
+  /assets\/aistudio|whatsapp_image|cat-whatsapp|screenshot_|screenshot\.2ip\.io|legal-agreement\/terms|img_2026|image00[1-5]|cat-image00|diwali-offer-banner-mail|gemini_generated_image|cat-gemini|tradeheaven_317b5f4c|agricultural_rice_husk_powder|cat-agricultural-rice|__security_alert__|gmail_-____admin|lars_barnhart|trade_heaven_agreement|tradeheaven-certificate|doc-2026|redirect_notice|thbasicplan|screen-2026|leather_belt_|jocelyn-morales|kristy-an-ahfp3|sidath-vimukthi/i;
+
+function isBlockedAdminUploadServerAsset(input: string | undefined | null): boolean {
+  const s = String(input || '').trim();
+  if (!s) return false;
+  return BLOCKED_ADMIN_UPLOAD_SERVER_RE.test(s);
+}
+
 async function runAutonomousImageOptimizerCycle(trigger = 'SCHEDULED_60S_AUTONOMOUS_DAEMON') {
   if (autonomousImageOptimizerState.isRunning || backgroundAutoFixWorkerRunning) return;
   autonomousImageOptimizerState.isRunning = true;
@@ -566,7 +575,7 @@ async function runAutonomousImageOptimizerCycle(trigger = 'SCHEDULED_60S_AUTONOM
 
   try {
     ensureDiskImageCacheDir();
-    const scanDirs = [uploadsStaticDir, legacyAssetsStaticDir, renewalBrandingStaticDir, srcImagesStaticDir];
+    const scanDirs = [uploadsStaticDir, renewalBrandingStaticDir, srcImagesStaticDir];
     let sourceCount = 0;
     let newlyOptimized = 0;
 
@@ -708,7 +717,6 @@ function resolveVirtualAliasDiskPath(safeFilename: string): string | null {
   if (!masterName || masterName.includes('..')) return null;
   const candidates = [
     path.join(uploadsStaticDir, masterName),
-    path.join(legacyAssetsStaticDir, masterName),
     path.join(distUploadsStaticDir, masterName)
   ];
   for (const cand of candidates) {
@@ -721,11 +729,18 @@ function resolveVirtualAliasDiskPath(safeFilename: string): string | null {
   return null;
 }
 
-// Automated Image Optimization & High-Speed Cache Middleware (covers uploads, aistudio, tradeheaven, renewal-branding, bundled dist/assets raster images, and non-import src/assets/images)
+// Hard-block all personal/admin AI Studio uploads and private screenshots/emails across all asset paths
+app.use(['/assets/aistudio', '/assets/uploads', '/assets/tradeheaven'], (req, res, next) => {
+  if (req.baseUrl === '/assets/aistudio' || isBlockedAdminUploadServerAsset(req.originalUrl || req.path)) {
+    return res.status(404).json({ success: false, message: 'Asset not available' });
+  }
+  return next();
+});
+
+// Automated Image Optimization & High-Speed Cache Middleware (covers uploads, tradeheaven, renewal-branding, bundled dist/assets raster images, and non-import src/assets/images)
 const distAssetsStaticDir = path.join(process.cwd(), 'dist', 'assets');
 app.get([
   '/assets/uploads/:filename',
-  '/assets/aistudio/:filename',
   '/assets/tradeheaven/:filename',
   '/uploads/renewal-branding/:filename',
   '/src/assets/images/:filename',
@@ -754,8 +769,11 @@ app.get([
     return next();
   }
 
+  if (isBlockedAdminUploadServerAsset(safeFilename)) {
+    return res.status(404).json({ success: false, message: 'Asset not available' });
+  }
+
   const primaryPath = path.join(uploadsStaticDir, safeFilename);
-  const fallbackPath = path.join(legacyAssetsStaticDir, safeFilename);
   const distFallbackPath = path.join(distUploadsStaticDir, safeFilename);
   const renewalPath = path.join(renewalBrandingStaticDir, safeFilename);
   const srcPath = path.join(srcImagesStaticDir, safeFilename);
@@ -764,7 +782,6 @@ app.get([
   const isBundledDistAsset =
     req.path.startsWith('/assets/') &&
     !req.path.startsWith('/assets/uploads/') &&
-    !req.path.startsWith('/assets/aistudio/') &&
     !req.path.startsWith('/assets/tradeheaven/');
 
   let targetPath = isBundledDistAsset
@@ -775,9 +792,7 @@ app.get([
         ? (fs.existsSync(renewalPath) ? renewalPath : null)
         : (fs.existsSync(primaryPath)
             ? primaryPath
-            : fs.existsSync(fallbackPath)
-              ? fallbackPath
-              : fs.existsSync(distFallbackPath)
+            : fs.existsSync(distFallbackPath)
                 ? distFallbackPath
                 : null);
 
@@ -892,7 +907,7 @@ app.use('/src/assets', (req, res, next) => {
   return srcAssetsStatic(req, res, next);
 });
 
-// Static fallbacks for /assets/uploads, /assets/aistudio, /assets/tradeheaven (non-raster files / fallback)
+// Static fallbacks for /assets/uploads and /assets/tradeheaven (never expose /assets/aistudio)
 app.use('/assets/uploads', express.static(uploadsStaticDir, {
   maxAge: '1h',
   setHeaders: (res) => {
@@ -901,23 +916,7 @@ app.use('/assets/uploads', express.static(uploadsStaticDir, {
     res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
   }
 }));
-app.use('/assets/uploads', express.static(legacyAssetsStaticDir, {
-  maxAge: '1h',
-  setHeaders: (res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
-  }
-}));
 app.use('/assets/uploads', express.static(distUploadsStaticDir, {
-  maxAge: '1h',
-  setHeaders: (res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
-  }
-}));
-app.use('/assets/aistudio', express.static(legacyAssetsStaticDir, {
   maxAge: '1h',
   setHeaders: (res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -2018,7 +2017,7 @@ const DEFAULT_SERVER_USERS: ServerUserRecord[] = [
     isPremium: false,
     membershipStatus: 'paid',
     tier: 'Basic Plan',
-    avatarUrl: '/assets/aistudio/image001_ebfaebe5.png'
+    avatarUrl: ''
   },
   {
     id: 'user-supplier-randy',
@@ -2064,7 +2063,7 @@ const DEFAULT_SERVER_USERS: ServerUserRecord[] = [
     isPremium: false,
     membershipStatus: 'free',
     tier: 'Free Member',
-    avatarUrl: '/assets/aistudio/WhatsApp_Image_2026-11-04_at_3.59.07_PM_ed00bad4.jpeg'
+    avatarUrl: ''
   },
   {
     id: 'user-supplier-lars-blackstone-jade',
@@ -2080,7 +2079,7 @@ const DEFAULT_SERVER_USERS: ServerUserRecord[] = [
     isPremium: false,
     membershipStatus: 'free',
     tier: 'Free Member',
-    avatarUrl: '/assets/aistudio/WhatsApp_Image_2026-11-04_at_7.44.21_PM_c5859618.jpeg'
+    avatarUrl: ''
   },
   {
     id: 'user-supplier-afreh-yaw',
@@ -2096,7 +2095,7 @@ const DEFAULT_SERVER_USERS: ServerUserRecord[] = [
     isPremium: false,
     membershipStatus: 'paid',
     tier: 'Basic Plan',
-    avatarUrl: '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.17_AM_877217c7.jpeg'
+    avatarUrl: ''
   }
 ];
 
@@ -7756,7 +7755,7 @@ app.post('/api/v1/auth/test-email', async (req, res) => {
           incoterm: 'FOB Global Ports',
           destination_port: 'Master Administration Hub',
           subject: mailOptions.subject || '🧪 Trade Heaven System & Image Update Proof Verification',
-          message: `System Alert dispatched to ${target}.\n\nProduct: Agricultural Rice Husk Powder, Grind & Ash\nImage: /assets/aistudio/Agricultural_Rice_Husk_Powder__Grind___Ashtradeheaven_d9763edd.jpeg\nStatus: Verified and Live.\nAll AI Studio branding removed.\nDispatched via Trade Heaven Remote MTA Gateway.`
+          message: `System Alert dispatched to ${target}.\n\nProduct: Agricultural Rice Husk Powder, Grind & Ash\nStatus: Verified and Live.\nDispatched via Trade Heaven Remote MTA Gateway.`
         })
       });
 
@@ -8499,7 +8498,7 @@ let serverListingsStore: any[] = [
     moq_unit: 'Units',
     supplier_name: 'Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.)',
     supplier_country: 'United States',
-    image_url: '/assets/uploads/image002_50ab7837.png',
+    image_url: '/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-321ce69a4b31.webp',
     created_at: new Date().toISOString()
   },
   {
@@ -8513,7 +8512,7 @@ let serverListingsStore: any[] = [
     moq_unit: 'Units',
     supplier_name: 'Shore Technical Equipment Inc. (DBA: Atlantic Power & Equipment Co.)',
     supplier_country: 'United States',
-    image_url: '/assets/uploads/image005_20fe3db0.png',
+    image_url: '/assets/uploads/trade-heaven-high-precision-5-axis-cnc-milling-ce-b09f07ff7427.webp',
     created_at: new Date().toISOString()
   },
   {
@@ -8529,7 +8528,7 @@ let serverListingsStore: any[] = [
     supplier_country: 'United States',
     owner_email: 'Larsbarnhart25@gmail.com',
     owner_id: 'usr-lars-barnhart-blackstone-jade',
-    image_url: '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.17_AM__1__a240ea1b.jpeg',
+    image_url: '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
     created_at: new Date().toISOString()
   },
   {
@@ -8545,7 +8544,7 @@ let serverListingsStore: any[] = [
     supplier_country: 'United States',
     owner_email: 'Larsbarnhart25@gmail.com',
     owner_id: 'usr-lars-barnhart-blackstone-jade',
-    image_url: '/assets/uploads/WhatsApp_Image_2026-11-12_at_7.26.16_AM__1__878cb8ad.jpeg',
+    image_url: '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cab-cd1531207f1c.webp',
     created_at: new Date().toISOString()
   },
   {
@@ -8561,7 +8560,7 @@ let serverListingsStore: any[] = [
     supplier_country: 'South Africa',
     owner_email: 'emmanuel@reverseenergy.co.za',
     owner_id: 'usr-emmanuel-reverse-energy-sa',
-    image_url: '/assets/uploads/WhatsApp_Image_2026-11-04_at_3.59.07_PM_ed00bad4.jpeg',
+    image_url: '/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp',
     created_at: new Date().toISOString()
   },
   {
@@ -15044,6 +15043,7 @@ function isGenericOrPlaceholderServerUrl(url: string | undefined | null): boolea
   const clean = String(url || '').trim().toLowerCase();
   if (!clean) return true;
   if (clean.startsWith('data:image/svg') || clean.endsWith('.svg')) return true;
+  if (isBlockedAdminUploadServerAsset(clean)) return true;
   return [
     'picsum.photos',
     'via.placeholder.com',
@@ -15180,9 +15180,26 @@ function loadServerProductImageState(
     }
     if (parsed.overrides && typeof parsed.overrides === 'object') {
       for (const [pid, rawEntry] of Object.entries(parsed.overrides)) {
-        if (isServerRecordDeletedOrCleared(pid, clearedIdsAccum)) continue;
+        const cleanPid = String(pid || '').trim();
+        const prodStripped = cleanPid.replace(/^prod-db-/i, '');
+        const rfqStripped = cleanPid.replace(/^rfq-/i, '');
+        if (
+          serverDeletedProductIds.has(cleanPid) ||
+          serverDeletedProductIds.has(prodStripped) ||
+          serverDeletedProductIds.has(`prod-db-${prodStripped}`) ||
+          serverDeletedRfqIds.has(cleanPid) ||
+          serverDeletedRfqIds.has(rfqStripped) ||
+          serverDeletedRfqIds.has(`rfq-${rfqStripped}`)
+        ) {
+          continue;
+        }
         const entry = rawEntry as ProductImageOverrideEntry & { previousPrimary?: string };
         if (!entry || !entry.primary) continue;
+        // If an item has a valid override primary, it is no longer cleared
+        if (clearedIdsAccum.has(cleanPid)) {
+          clearedIdsAccum.delete(cleanPid);
+          defaultState.clearedImageIds = Array.from(clearedIdsAccum).slice(0, 5000);
+        }
         const entryTs = Math.max(
           parseServerTimestampMs(entry.imageUpdatedAt),
           parseServerTimestampMs(entry.updatedAt)
@@ -15190,8 +15207,12 @@ function loadServerProductImageState(
         const entryVer = entryTs > 0 ? entryTs : undefined;
         const cleanPrimary = normalizeServerAssetUrl(entry.primary, entryVer);
         const cleanPrimaryBase = stripUrlQueryBase(cleanPrimary);
-        if (cleanPrimaryBase && (deletedUrlsAccum.has(cleanPrimaryBase) || recentlyDeletedUploadUrls.has(cleanPrimaryBase))) {
+        if (cleanPrimaryBase && recentlyDeletedUploadUrls.has(cleanPrimaryBase)) {
           continue;
+        }
+        if (cleanPrimaryBase && deletedUrlsAccum.has(cleanPrimaryBase)) {
+          deletedUrlsAccum.delete(cleanPrimaryBase);
+          defaultState.deletedUrls = Array.from(deletedUrlsAccum).slice(0, 1000);
         }
         const incomingIsManual = isManualOverrideEntry(entry);
         if (!incomingIsManual && isGenericOrPlaceholderServerUrl(cleanPrimary)) continue;
@@ -15293,7 +15314,7 @@ function loadServerProductImageState(
         if (!item || !item.url) continue;
         const rawBaseUrl = String(item.url).trim().split('?')[0];
         const fileName = path.basename(rawBaseUrl);
-        if (EXCLUDED_SCREENSHOT_FILES.has(fileName)) continue;
+        if (EXCLUDED_SCREENSHOT_FILES.has(fileName) || isBlockedAdminUploadServerAsset(rawBaseUrl) || isBlockedAdminUploadServerAsset(fileName) || isBlockedAdminUploadServerAsset(item.name)) continue;
         const itemVer = item.uploadedAt ? (Date.parse(item.uploadedAt) || undefined) : undefined;
         const normalizedUrl = normalizeServerAssetUrl(item.url, itemVer);
         const normalizedBase = normalizedUrl.split('?')[0];
@@ -15351,11 +15372,11 @@ function loadServerProductImageState(
         if (!fs.existsSync(dirPath)) return;
         const files = fs.readdirSync(dirPath);
         for (const file of files) {
-          if (EXCLUDED_SCREENSHOT_FILES.has(file)) continue;
+          if (EXCLUDED_SCREENSHOT_FILES.has(file) || isBlockedAdminUploadServerAsset(file)) continue;
           const ext = path.extname(file).toLowerCase().replace('.', '');
           if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'avif', 'bmp'].includes(ext)) {
             const url = `${urlPrefix}/${file}`;
-            if (recentlyDeletedUploadUrls.has(url)) continue;
+            if (recentlyDeletedUploadUrls.has(url) || isBlockedAdminUploadServerAsset(url)) continue;
             if (!existingBaseUrls.has(url)) {
               const stat = fs.statSync(path.join(dirPath, file));
               newlyScannedMedia.push({
@@ -15379,26 +15400,23 @@ function loadServerProductImageState(
       defaultState.mediaLibrary = [...newlyScannedMedia, ...defaultState.mediaLibrary];
     }
 
-    // Verify every local /assets/uploads/* override exists on disk (self-heal via verified-<id> or exact filename stem match)
+    // Verify every local /assets/uploads/* override exists on disk or runtime cache or is backed by a verified sourceUrl
     try {
       const existingUploads = fs.existsSync(UPLOADS_DIR) ? fs.readdirSync(UPLOADS_DIR) : [];
-      const existingLegacy = fs.existsSync(legacyAssetsStaticDir) ? fs.readdirSync(legacyAssetsStaticDir) : [];
       const existingDistUploads = fs.existsSync(distUploadsStaticDir) ? fs.readdirSync(distUploadsStaticDir) : [];
-      const uploadSet = new Set<string>([...existingUploads, ...existingDistUploads]);
-      const legacySet = new Set<string>(existingLegacy);
-      const stemMap = new Map<string, string>();
-      for (const f of uploadSet) {
-        const m = f.match(/^(.*)-[0-9a-f]{8,16}\.(webp|jpe?g|png)$/i);
-        if (m && !stemMap.has(m[1])) {
-          stemMap.set(m[1], f);
-        }
-      }
+      const existingRuntimeCache = fs.existsSync('/tmp/th-alibaba-cache') ? fs.readdirSync('/tmp/th-alibaba-cache') : [];
+      const uploadSet = new Set<string>([...existingUploads, ...existingDistUploads, ...existingRuntimeCache]);
 
-      const resolveValidLocalFile = (pid: string, urlStr: string): string | null => {
+      const resolveValidLocalFile = (pid: string, urlStr: string, sourceUrl?: string): string | null => {
         const clean = String(urlStr || '').trim().split('?')[0];
+        if (isBlockedAdminUploadServerAsset(clean)) return null;
         if (!clean.startsWith('/assets/uploads/')) return urlStr;
         const fn = clean.slice('/assets/uploads/'.length);
-        if (uploadSet.has(fn) || legacySet.has(fn) || resolveVirtualAliasDiskPath(fn)) {
+        if (uploadSet.has(fn) || resolveVirtualAliasDiskPath(fn)) {
+          return urlStr;
+        }
+        // Keep exact unique filename when backed by an external Alibaba/HTTP sourceUrl (on-demand runtime cache serves it)
+        if (sourceUrl && /^https?:\/\//i.test(String(sourceUrl).trim())) {
           return urlStr;
         }
         for (const ext of ['webp', 'jpg', 'jpeg', 'png']) {
@@ -15407,10 +15425,6 @@ function loadServerProductImageState(
             return `/assets/uploads/${verifiedName}`;
           }
         }
-        const m = fn.match(/^(.*)-[0-9a-f]{8,16}\.(webp|jpe?g|png)$/i);
-        if (m && stemMap.has(m[1])) {
-          return `/assets/uploads/${stemMap.get(m[1])}`;
-        }
         return null;
       };
 
@@ -15418,7 +15432,8 @@ function loadServerProductImageState(
         if (!entry?.primary) continue;
         const primaryClean = String(entry.primary).split('?')[0];
         if (!primaryClean.startsWith('/assets/uploads/')) continue;
-        const resolvedPrimary = resolveValidLocalFile(pid, entry.primary);
+        const entrySourceUrl = (entry as any).sourceUrl;
+        const resolvedPrimary = resolveValidLocalFile(pid, entry.primary, entrySourceUrl);
         if (!resolvedPrimary) {
           // NEVER delete locked, server-verified, manual, or live-healable overrides when local file is temporarily missing
           if (
@@ -15437,7 +15452,7 @@ function loadServerProductImageState(
         }
         if (Array.isArray(entry.gallery)) {
           const validGallery = entry.gallery
-            .map(u => resolveValidLocalFile(pid, u))
+            .map(u => resolveValidLocalFile(pid, u, entrySourceUrl))
             .filter((u): u is string => Boolean(u));
           entry.gallery = validGallery.length > 0 ? Array.from(new Set([entry.primary, ...validGallery])) : [entry.primary];
         }
@@ -17186,7 +17201,8 @@ function resolvePublicPhysicalUploadUrl(rawUrl: unknown, sourceUrl?: unknown): s
 
 function buildSlimPublicProductImageState(state: ProductImageSystemState) {
   const rawOverrides = state?.overrides || {};
-  const clearedList = Array.isArray(state?.clearedImageIds) ? state.clearedImageIds : [];
+  const rawClearedList = Array.isArray(state?.clearedImageIds) ? state.clearedImageIds : [];
+  const clearedList = rawClearedList.filter(id => !rawOverrides[id]?.primary);
   const clearedSet = new Set<string>(clearedList);
   const slimOverrides: Record<string, any> = {};
   for (const [k, ov] of Object.entries(rawOverrides)) {
@@ -18051,7 +18067,7 @@ let serverClientUploadsStore: ClientUploadRecord[] = [
     fileName: 'Gmail - [ADMIN VERIFICATION CONFIRMED] Zac (zac@otec.ltd) Balance Fund Payment Mail ($590.00 USD Balance _ $400.00 USD Earlier Paid) Was Right.pdf',
     fileSize: '412 KB',
     fileType: 'application/pdf',
-    fileUrl: '/assets/aistudio/Gmail_-____ADMIN_VERIFICATION_CONFIRMED__Zac__zac_otec.ltd__Balance_Fund_Payment_Mail___590.00_USD_Balance____400.00_USD_Earlier_Paid__Was_Right___Sent_to_Zac_284a9c03.pdf',
+    fileUrl: '',
     uploadedAt: new Date(Date.now() - 3600000 * 4).toISOString(),
     status: 'VERIFIED_APPROVED',
     notes: 'Admin verified Zac balance fund wire was right and confirmed. Earlier $400 USD paid + $590 USD balance settled.',
@@ -18074,7 +18090,7 @@ let serverClientUploadsStore: ClientUploadRecord[] = [
     fileName: 'bank_wire_remittance_swift_receipt.pdf',
     fileSize: '298 KB',
     fileType: 'application/pdf',
-    fileUrl: '/assets/aistudio/Gmail_-____ADMIN_VERIFICATION_CONFIRMED__Zac__zac_otec.ltd__Balance_Fund_Payment_Mail___590.00_USD_Balance____400.00_USD_Earlier_Paid__Was_Right___Sent_to_Zac_284a9c03.pdf',
+    fileUrl: '',
     uploadedAt: new Date(Date.now() - 3600000 * 1).toISOString(),
     status: 'PENDING_REVIEW',
     notes: 'Official SWIFT wire confirmation slip uploaded from Checkout modal.',
@@ -18399,7 +18415,6 @@ function scanMasterAssetsFromDisk(): MasterUploadItem[] {
     } catch {}
   };
 
-  scanDir('assets/aistudio', 'GENERAL_DOCUMENT');
   scanDir('assets/uploads', 'PRODUCT_MEDIA');
   scanDir('assets/client-uploads', 'PAYMENT_SLIP');
 
@@ -21339,17 +21354,16 @@ function executeAutonomousServerSeoCycle(triggeredBy = 'AUTONOMOUS_30M_CRON_DAEM
     const nowIso = now.toISOString();
     const nextIso = new Date(now.getTime() + AUTONOMOUS_SEO_INTERVAL_MS).toISOString();
 
-    // Scan uploaded images across /public/assets/uploads and /public/assets/aistudio
+    // Scan verified catalog images in /public/assets/uploads only (never /public/assets/aistudio)
     let uploadedImagesCount = 0;
     const imageUrls: string[] = [];
     const scanDirs = [
-      { dir: path.join(process.cwd(), 'public', 'assets', 'uploads'), prefix: '/assets/uploads' },
-      { dir: path.join(process.cwd(), 'public', 'assets', 'aistudio'), prefix: '/assets/aistudio' }
+      { dir: path.join(process.cwd(), 'public', 'assets', 'uploads'), prefix: '/assets/uploads' }
     ];
 
     for (const entry of scanDirs) {
       if (fs.existsSync(entry.dir)) {
-        const files = fs.readdirSync(entry.dir).filter(f => /\.(jpg|jpeg|png|webp|avif|svg|gif)$/i.test(f));
+        const files = fs.readdirSync(entry.dir).filter(f => /\.(jpg|jpeg|png|webp|avif|svg|gif)$/i.test(f) && !isBlockedAdminUploadServerAsset(f));
         uploadedImagesCount += files.length;
         for (const f of files.slice(0, 60)) {
           imageUrls.push(`https://www.tradeheaven.org${entry.prefix}/${encodeURIComponent(f)}`);
@@ -24338,7 +24352,19 @@ async function verifyLiveProductImageUrl(
   fastMode: boolean = false
 ): Promise<VisualImageCandidate | null> {
   const url = String(cand.url || '').trim();
-  if (!url || !isSafePublicHttpUrl(url)) return null;
+  if (!url) return null;
+  if (url.startsWith('/assets/uploads/')) {
+    const cleanLocal = url.split('?')[0].split('#')[0];
+    if (isLocalUploadPresentOnDisk(cleanLocal)) {
+      return {
+        ...cand,
+        url: cleanLocal,
+        thumbnailUrl: cand.thumbnailUrl || cleanLocal
+      };
+    }
+    return null;
+  }
+  if (!isSafePublicHttpUrl(url)) return null;
 
   // Wikimedia Commons imageinfo API already validates MIME, dimensions, and live CDN thumburl
   if (cand.sourceDomain === 'commons.wikimedia.org' && url.includes('wikimedia.org') && cand.width && cand.height) {
@@ -24772,6 +24798,348 @@ async function fetchWikimediaCommonsProductImages(
   return discovered;
 }
 
+interface IndexedAlibabaCatalogEntry {
+  url: string;
+  localUrl: string;
+  alicdnUrl: string;
+  title: string;
+  category: string;
+  searchText: string;
+  tokens: Set<string>;
+}
+
+let cachedAlibabaCatalogIndex: IndexedAlibabaCatalogEntry[] = [];
+let cachedAlibabaCatalogBuiltAt = 0;
+let cachedAlibabaCatalogOverrideCount = -1;
+
+const ALIBABA_B2B_SYNONYM_MAP: Record<string, string[]> = {
+  iot: ['iot', 'smart', 'sensor', 'wireless', 'monitoring', 'controller', 'gateway', 'automation', 'meter', 'digital', 'plc', 'module', 'electronic', 'conveyor', 'industrial'],
+  monitoring: ['monitoring', 'monitor', 'sensor', 'detector', 'meter', 'tester', 'analyzer', 'gauge', 'controller', 'inspection', 'smart', 'system', 'control', 'equipment'],
+  conveyor: ['conveyor', 'belt', 'roller', 'transmission', 'handling', 'mining', 'rubber', 'steel', 'cord', 'pulley', 'feeder', 'industrial', 'machinery'],
+  cord: ['cord', 'belt', 'conveyor', 'steel', 'wire', 'rope', 'cable', 'rubber', 'tensile', 'reinforced', 'industrial'],
+  belt: ['belt', 'conveyor', 'cord', 'strap', 'transmission', 'rubber', 'pulley', 'roller', 'leather', 'waist', 'buckle'],
+  smart: ['smart', 'intelligent', 'digital', 'automatic', 'wireless', 'iot', 'sensor', 'controller', 'electronic', 'programmable', 'wifi'],
+  boton: ['boton', 'conveyor', 'belt', 'steel', 'cord', 'mining', 'rubber', 'industrial', 'machinery'],
+  steel: ['steel', 'stainless', 'metal', 'iron', 'alloy', 'coil', 'sheet', 'pipe', 'tube', 'wire', 'cord'],
+  sensor: ['sensor', 'detector', 'meter', 'switch', 'transducer', 'probe', 'wireless', 'smart', 'controller', 'iot'],
+  cnc: ['cnc', 'milling', 'lathe', 'machining', 'router', 'spindle', 'laser', 'cutting', 'machine', 'industrial'],
+  solar: ['solar', 'photovoltaic', 'inverter', 'panel', 'battery', 'lithium', 'energy', 'power'],
+  pump: ['pump', 'hydraulic', 'centrifugal', 'valve', 'compressor', 'motor', 'water', 'industrial']
+};
+
+function getOrBuildAlibabaCatalogIndex(): IndexedAlibabaCatalogEntry[] {
+  const ovMap = serverProductImageState.overrides || {};
+  const ovCount = Object.keys(ovMap).length;
+  const now = Date.now();
+  if (
+    cachedAlibabaCatalogIndex.length > 0 &&
+    ovCount === cachedAlibabaCatalogOverrideCount &&
+    now - cachedAlibabaCatalogBuiltAt < 60000
+  ) {
+    return cachedAlibabaCatalogIndex;
+  }
+
+  const list: IndexedAlibabaCatalogEntry[] = [];
+  const seenUrlKey = new Set<string>();
+
+  const tokenize = (text: string): Set<string> => {
+    const words = String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length >= 2 && !/^\d+$/.test(w));
+    return new Set(words);
+  };
+
+  const readableFromUploadUrl = (u: string): string => {
+    const base = String(u || '').split('/').pop()?.split('?')[0] || '';
+    return base
+      .replace(/\.[^.]+$/, '')
+      .replace(/^(?:trade-heaven|cat|auto)-/i, '')
+      .replace(/-[0-9a-f]{10,12}$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+  };
+
+  const addEntry = (params: {
+    localUrl?: string;
+    alicdnUrl?: string;
+    title: string;
+    category?: string;
+    extraText?: string;
+  }) => {
+    const cleanLocal = String(params.localUrl || '').split('?')[0].split('#')[0].trim();
+    const cleanAli = String(params.alicdnUrl || '').trim();
+    if (!cleanLocal && !cleanAli) return;
+    if (cleanLocal && (isGenericOrPlaceholderServerUrl(cleanLocal) || recentlyDeletedUploadUrls.has(cleanLocal))) return;
+    const hasLocal = cleanLocal.startsWith('/assets/uploads/') && isLocalUploadPresentOnDisk(cleanLocal);
+    const primaryUrl = hasLocal ? cleanLocal : cleanAli;
+    if (!primaryUrl) return;
+    const dedup = cleanLocal || cleanAli;
+    if (seenUrlKey.has(dedup)) return;
+    seenUrlKey.add(dedup);
+    if (cleanAli) seenUrlKey.add(cleanAli);
+
+    const slugText = cleanLocal ? readableFromUploadUrl(cleanLocal) : '';
+    const cleanTitle = String(params.title || slugText || 'Alibaba Wholesale Product').trim();
+    const cleanCat = String(params.category || '').trim();
+    const searchText = `${cleanTitle} ${cleanCat} ${slugText} ${params.extraText || ''}`.toLowerCase();
+    list.push({
+      url: primaryUrl,
+      localUrl: hasLocal ? cleanLocal : '',
+      alicdnUrl: cleanAli,
+      title: cleanTitle,
+      category: cleanCat,
+      searchText,
+      tokens: tokenize(searchText)
+    });
+  };
+
+  try {
+    for (const p of serverProductsStore || []) {
+      if (!p || !p.id) continue;
+      const pid = String(p.id);
+      const ov = ovMap[pid] as any;
+      const localU = String(ov?.primary || p.images?.[0] || p.image || p.image_url || '').split('?')[0].trim();
+      const aliU = String(ov?.sourceUrl || '').trim();
+      const isAli =
+        ov?.imageSource === 'alibaba' ||
+        /alicdn\.com|alibaba\.com/i.test(aliU) ||
+        localU.includes('trade-heaven-');
+      if (!isAli) continue;
+      addEntry({
+        localUrl: localU,
+        alicdnUrl: aliU,
+        title: String(p.title || p.name || readableFromUploadUrl(localU)),
+        category: String(p.category || ''),
+        extraText: `${pid} ${p.description || ''} ${p.specifications || ''}`
+      });
+    }
+    for (const l of serverListingsStore || []) {
+      if (!l || !l.id) continue;
+      const lid = `prod-db-${l.id}`;
+      const ov = (ovMap[lid] || ovMap[String(l.id)]) as any;
+      const localU = String(ov?.primary || l.image_url || l.images?.[0] || '').split('?')[0].trim();
+      const aliU = String(ov?.sourceUrl || '').trim();
+      const isAli =
+        ov?.imageSource === 'alibaba' ||
+        /alicdn\.com|alibaba\.com/i.test(aliU) ||
+        localU.includes('trade-heaven-');
+      if (!isAli) continue;
+      addEntry({
+        localUrl: localU,
+        alicdnUrl: aliU,
+        title: String(l.title || readableFromUploadUrl(localU)),
+        category: String(l.category || ''),
+        extraText: `${lid} ${l.description || ''}`
+      });
+    }
+    for (const r of serverRfqsStore || []) {
+      if (!r || !r.id) continue;
+      const rid = typeof r.id === 'string' && r.id.startsWith('rfq-') ? r.id : `rfq-${r.id}`;
+      const ov = (ovMap[rid] || ovMap[String(r.id)]) as any;
+      const localU = String(ov?.primary || r.image_url || r.image || r.images?.[0] || '').split('?')[0].trim();
+      const aliU = String(ov?.sourceUrl || '').trim();
+      const isAli =
+        ov?.imageSource === 'alibaba' ||
+        /alicdn\.com|alibaba\.com/i.test(aliU) ||
+        localU.includes('trade-heaven-');
+      if (!isAli) continue;
+      addEntry({
+        localUrl: localU,
+        alicdnUrl: aliU,
+        title: String(r.productName || r.product_name || r.title || r.subject || readableFromUploadUrl(localU)),
+        category: String(r.category || ''),
+        extraText: `${rid} ${r.specifications || ''} ${r.description || ''}`
+      });
+    }
+  } catch {}
+
+  for (const [id, rawOv] of Object.entries(ovMap)) {
+    const ov = rawOv as any;
+    if (!ov) continue;
+    const localU = String(ov.primary || '').split('?')[0].trim();
+    const aliU = String(ov.sourceUrl || '').trim();
+    const isAli =
+      ov.imageSource === 'alibaba' ||
+      /alicdn\.com|alibaba\.com/i.test(aliU) ||
+      localU.includes('trade-heaven-');
+    if (!isAli) continue;
+    addEntry({
+      localUrl: localU,
+      alicdnUrl: aliU,
+      title: readableFromUploadUrl(localU) || id,
+      category: '',
+      extraText: id
+    });
+  }
+
+  for (const [extU, locU] of Object.entries(serverProductImageState.urlReplacements || {})) {
+    if (!/alicdn\.com|alibaba\.com/i.test(extU)) continue;
+    const cleanLoc = String(locU || '').split('?')[0].trim();
+    addEntry({
+      localUrl: cleanLoc,
+      alicdnUrl: extU,
+      title: readableFromUploadUrl(cleanLoc),
+      category: ''
+    });
+  }
+
+  cachedAlibabaCatalogIndex = list;
+  cachedAlibabaCatalogBuiltAt = now;
+  cachedAlibabaCatalogOverrideCount = ovCount;
+  return list;
+}
+
+function searchIndexedAlibabaCatalogImages(
+  productName: string,
+  category?: string,
+  specifications?: string,
+  pageOffset: number = 0,
+  excludeUrls?: Iterable<string>
+): VisualImageCandidate[] {
+  const index = getOrBuildAlibabaCatalogIndex();
+  if (index.length === 0) return [];
+
+  const excludeSet = new Set<string>();
+  if (excludeUrls) {
+    for (const u of excludeUrls) {
+      const clean = String(u || '').split('?')[0].split('#')[0].trim();
+      if (clean) excludeSet.add(clean);
+    }
+  }
+
+  const stopWords = new Set([
+    'the', 'and', 'for', 'with', 'from', 'high', 'low', 'new', 'hot', 'sale', 'buy', 'best',
+    'china', 'wholesale', 'supplier', 'factory', 'manufacturer', 'bulk', 'custom', 'oem',
+    'odm', 'grade', 'quality', 'premium', 'pure', 'direct', 'export', 'verified', 'publicly',
+    'listed', 'ultra', 'strength', 'price', 'cheap', 'good', 'product', 'products'
+  ]);
+
+  const rawWords = String(productName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !/^\d+$/.test(w));
+
+  const queryWords = Array.from(new Set(rawWords.filter(w => !stopWords.has(w))));
+  if (queryWords.length === 0 && rawWords.length > 0) {
+    queryWords.push(...rawWords.slice(0, 3));
+  }
+
+  const catWords = Array.from(
+    new Set(
+      String(category || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length >= 3 && !stopWords.has(w))
+    )
+  );
+
+  const expandedSynonyms = new Set<string>();
+  for (const qw of queryWords) {
+    const syns = ALIBABA_B2B_SYNONYM_MAP[qw];
+    if (syns) {
+      for (const s of syns) {
+        if (!queryWords.includes(s)) expandedSynonyms.add(s);
+      }
+    }
+  }
+
+  const targetSubjectLower = `${productName} ${category || ''}`.toLowerCase();
+  const cleanPhrase = queryWords.slice(0, 3).join(' ');
+
+  const scored: Array<{ score: number; entry: IndexedAlibabaCatalogEntry }> = [];
+  const categoryFallbackPool: Array<{ score: number; entry: IndexedAlibabaCatalogEntry }> = [];
+
+  for (const entry of index) {
+    if (excludeSet.has(entry.url) || (entry.localUrl && excludeSet.has(entry.localUrl))) continue;
+    if (entry.localUrl && isExtremeCrossCategoryUploadUrl(entry.localUrl.toLowerCase(), targetSubjectLower)) {
+      continue;
+    }
+
+    let directHits = 0;
+    let synHits = 0;
+    let catHits = 0;
+    let score = 0;
+
+    for (const qw of queryWords) {
+      if (entry.tokens.has(qw) || (qw.length >= 3 && entry.searchText.includes(qw))) {
+        directHits++;
+        score += 22;
+      } else if (qw.length >= 4) {
+        const stem = qw.endsWith('s') ? qw.slice(0, -1) : qw;
+        if (stem.length >= 4 && entry.searchText.includes(stem)) {
+          directHits++;
+          score += 16;
+        }
+      }
+    }
+
+    if (cleanPhrase.length >= 5 && entry.searchText.includes(cleanPhrase)) {
+      score += 30;
+    }
+    if (directHits >= 2) {
+      score += directHits * 10;
+    }
+
+    for (const syn of expandedSynonyms) {
+      if (entry.tokens.has(syn) || (syn.length >= 4 && entry.searchText.includes(syn))) {
+        synHits++;
+        score += 8;
+      }
+    }
+
+    for (const cw of catWords) {
+      if (entry.tokens.has(cw) || entry.searchText.includes(cw)) {
+        catHits++;
+      }
+    }
+
+    if (directHits > 0 || synHits > 0) {
+      score += catHits * 6;
+      if (entry.localUrl) score += 4;
+      scored.push({ score, entry });
+    } else if (catHits > 0) {
+      categoryFallbackPool.push({ score: catHits * 5 + (entry.localUrl ? 3 : 0), entry });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length < 72 && categoryFallbackPool.length > 0) {
+    categoryFallbackPool.sort((a, b) => b.score - a.score);
+    scored.push(...categoryFallbackPool.slice(0, 96 - scored.length));
+  }
+
+  if (scored.length === 0) return [];
+
+  const safePage = Math.max(0, Number(pageOffset) || 0);
+  const pageSize = 48;
+  const stride = 32;
+  const picked: VisualImageCandidate[] = [];
+  const total = scored.length;
+  const startIdx = (safePage * stride) % total;
+
+  for (let i = 0; i < Math.min(total, pageSize); i++) {
+    const item = scored[(startIdx + i) % total];
+    if (!item) continue;
+    const { entry, score } = item;
+    picked.push({
+      url: entry.url,
+      thumbnailUrl: entry.localUrl || entry.url,
+      sourcePageUrl: entry.alicdnUrl || 'https://www.alibaba.com',
+      title: `${entry.title} — Alibaba Wholesale`,
+      sourceDomain: 'alibaba.com',
+      width: 800,
+      height: 800,
+      relevanceScore: 32 + Math.min(40, score)
+    });
+  }
+
+  return picked;
+}
+
 async function fetchAlibabaProductImages(
   productName: string,
   category?: string,
@@ -24790,8 +25158,16 @@ async function fetchAlibabaProductImages(
   const specHint = extractRfqProductFramingHint(specifications);
 
   const safeOffset = Math.max(0, Number(pageOffset) || 0);
-  const alibabaQuery = focused[0] || cleanedSubject || primaryQ;
-  const shortAliQuery = focused[focused.length - 1] || alibabaQuery;
+  const rawAlibabaQuery = focused[0] || cleanedSubject || primaryQ;
+  // When a short 1-word query like "iot" is searched inside a specific category (e.g. "Industrial Machinery"),
+  // include category framing for external search so Alibaba product results match industrial hardware
+  const isSingleShortWord = !rawAlibabaQuery.includes(' ') && rawAlibabaQuery.length <= 6;
+  const cleanCatContext = String(category || '').replace(/[&/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const alibabaQuery =
+    isSingleShortWord && cleanCatContext
+      ? `${rawAlibabaQuery} ${cleanCatContext.split(' ').slice(0, 2).join(' ')}`
+      : rawAlibabaQuery;
+  const shortAliQuery = focused[focused.length - 1] || rawAlibabaQuery;
 
   // Rotate Alibaba query modifiers across endless scroll pages so page 0, 1, 2, 3, 4... keep surfacing fresh Alibaba CDN photos
   const alibabaPageModifierSets: string[][] = [
@@ -24807,7 +25183,7 @@ async function fetchAlibabaProductImages(
   const firstIdx = 1 + cycleIdx * 35 + (safeOffset % 3) * 12;
 
   const bannedAlibabaRegex =
-    /watermark|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|logo|icon|badge|avatar|sprite|-tps-\d+|favicon|spec[-_]?sheet|datasheet|price[-_]?list|certificate|chart|diagram|infographic|invoice|quotation|banner|size[-_ ]?chart|size[-_ ]?guide|sizing[-_ ]?table|measurement|comparison|company[-_ ]?profile|why[-_ ]?choose|workflow|checklist|faq/i;
+    /watermark|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|logo|icon|badge|avatar|sprite|-tps-\d+|favicon|spec[-_]?sheet|datasheet|price[-_]?list|certificate|chart|diagram|infographic|invoice|quotation|banner|size[-_ ]?chart|size[-_ ]?guide|sizing[-_ ]?table|measurement|comparison|company[-_ ]?profile|why[-_ ]?choose|workflow|checklist|faq|yqintl\.alicdn\.com|alibabacloud\.com/i;
 
   const normalizeAlicdnUrl = (rawU: string): string => {
     let u = String(rawU || '').trim();
@@ -24821,42 +25197,92 @@ async function fetchAlibabaProductImages(
     return u;
   };
 
-  // High-yield Alibaba photo queries via Bing Images (natural "<product> alibaba" queries return 25+ real sc01-sc04.alicdn.com photos in ~380ms,
-  // whereas "site:alibaba.com" is heavily throttled by Bing and often returns 0 alicdn results!)
   const bingQueries = Array.from(
     new Set(
       [
         `${alibabaQuery} ${modSet[0]}`,
-        `${alibabaQuery} ${modSet[1]}`,
+        `${rawAlibabaQuery} ${modSet[1]}`,
         `${primaryQ} ${modSet[2]}`,
         shortAliQuery !== alibabaQuery ? `${shortAliQuery} ${modSet[0]}` : `${alibabaQuery} ${modSet[3]}`,
         specHint ? `${alibabaQuery} ${specHint} alibaba` : '',
         `${shortAliQuery} ${modSet[3]}`
       ].filter(Boolean)
     )
-  ).slice(0, alibabaFocused ? 4 : fastMode ? 2 : 4);
+  ).slice(0, alibabaFocused ? 3 : fastMode ? 2 : 3);
 
   const bingEndpoints = bingQueries.map(
     (q, qIdx) =>
-      `https://www.bing.com/images/async?q=${encodeURIComponent(q)}&first=${firstIdx + qIdx * 6}&count=${alibabaFocused ? 48 : fastMode ? 35 : 45}&mmasync=1`
+      `https://www.bing.com/images/async?q=${encodeURIComponent(q)}&first=${firstIdx + qIdx * 6}&count=${alibabaFocused ? 45 : fastMode ? 35 : 45}&mmasync=1`
   );
 
-  const googleAlibabaUrl = `https://www.google.com/search?tbm=isch&hl=en&gl=us&safe=active&q=${encodeURIComponent(
-    `${alibabaQuery} alibaba${specHint ? ` ${specHint.split(' ').slice(0, 2).join(' ')}` : ''}`
-  )}&ijn=${safeOffset % 6}`;
-
+  const ddgQuery = `${alibabaQuery} alibaba`;
   const seenAli = new Set<string>();
+  const browserUa =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
   await Promise.allSettled([
+    // 1. Live DuckDuckGo i.js JSON Alibaba CDN discovery
+    (async () => {
+      try {
+        const r1 = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(ddgQuery)}&iax=images&ia=images`, {
+          headers: { 'User-Agent': browserUa, 'Accept-Language': 'en-US,en;q=0.9' },
+          signal: AbortSignal.timeout(fastMode ? 1800 : 2600)
+        });
+        if (!r1.ok) return;
+        const html1 = await r1.text();
+        const vqd = (html1.match(/vqd=["']([0-9-]+)["']/) || [])[1];
+        if (!vqd) return;
+        const sOffset = safeOffset > 0 ? `&s=${safeOffset * 40}` : '';
+        const r2 = await fetch(
+          `https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(ddgQuery)}&vqd=${vqd}&f=,,,&p=1${sOffset}`,
+          {
+            headers: {
+              'User-Agent': browserUa,
+              Referer: 'https://duckduckgo.com/',
+              Accept: 'application/json'
+            },
+            signal: AbortSignal.timeout(fastMode ? 2000 : 2800)
+          }
+        );
+        if (!r2.ok) return;
+        const data: any = await r2.json().catch(() => null);
+        const results = Array.isArray(data?.results) ? data.results : [];
+        for (const item of results) {
+          const murl = normalizeAlicdnUrl(String(item?.image || ''));
+          if (!murl || !isSafePublicHttpUrl(murl) || seenAli.has(murl)) continue;
+          if (/\.(svg|gif|ico)(\?|$)/i.test(murl)) continue;
+          const purl = String(item?.url || '').trim();
+          const titleStr = String(item?.title || '').trim();
+          if (bannedAlibabaRegex.test(`${titleStr} ${murl} ${purl}`) || EXCLUDED_IMAGE_TERMS_REGEX.test(`${titleStr} ${murl}`)) {
+            continue;
+          }
+          const isAliHost =
+            /(?:alicdn\.com|alibaba\.com|aliexpress\.com|1688\.com)/i.test(murl) ||
+            /(?:alicdn\.com|alibaba\.com|aliexpress\.com|1688\.com)/i.test(purl);
+          if (!isAliHost) continue;
+          seenAli.add(murl);
+          discovered.push({
+            url: murl,
+            thumbnailUrl: String(item?.thumbnail || murl).trim(),
+            sourcePageUrl: purl || 'https://www.alibaba.com',
+            title: (titleStr || `${rawAlibabaQuery} — Alibaba Wholesale`).trim(),
+            sourceDomain: 'alibaba.com',
+            width: Number(item?.width) || undefined,
+            height: Number(item?.height) || undefined,
+            relevanceScore: /alicdn\.com\/kf\//i.test(murl) ? 34 : 28
+          });
+        }
+      } catch {}
+    })(),
+    // 2. Live Bing async Alibaba CDN discovery
     ...bingEndpoints.map(async ep => {
       try {
         const resp = await fetch(ep, {
           headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'User-Agent': browserUa,
             'Accept-Language': 'en-US,en;q=0.9'
           },
-          signal: AbortSignal.timeout(alibabaFocused ? 3800 : fastMode ? 2400 : 3600)
+          signal: AbortSignal.timeout(alibabaFocused ? 2200 : fastMode ? 1600 : 2400)
         });
         if (!resp.ok) return;
         const html = await resp.text();
@@ -24887,48 +25313,22 @@ async function fetchAlibabaProductImages(
                 .replace(/[\uE000-\uF8FF]/g, '')
                 .trim(),
               sourceDomain: 'alibaba.com',
-              relevanceScore: /alicdn\.com\/kf\//i.test(murl) ? 24 : 20
+              relevanceScore: /alicdn\.com\/kf\//i.test(murl) ? 30 : 24
             });
           } catch {}
         }
       } catch {}
-    }),
-    (async () => {
-      if (fastMode && !alibabaFocused) return;
-      try {
-        const resp = await fetch(googleAlibabaUrl, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9'
-          },
-          signal: AbortSignal.timeout(3400)
-        });
-        if (!resp.ok) return;
-        const html = await resp.text();
-        if (/sorry\/index|recaptcha|did not match any|no results found/i.test(html)) return;
-        const alicdnMatches = html.matchAll(
-          /(?:https?:)?\/\/(?:sc0\d|ae0\d|cbu0\d|s|img)\.alicdn\.com\/kf\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)(?:_[0-9]+x[0-9]+q?\d*\.(?:jpg|jpeg|webp))?/gi
-        );
-        for (const m of alicdnMatches) {
-          const imgUrl = normalizeAlicdnUrl(m[0]);
-          if (!imgUrl || seenAli.has(imgUrl) || bannedAlibabaRegex.test(imgUrl)) continue;
-          if (!isSafePublicHttpUrl(imgUrl)) continue;
-          seenAli.add(imgUrl);
-          discovered.push({
-            url: imgUrl,
-            thumbnailUrl: imgUrl,
-            sourcePageUrl: 'https://www.alibaba.com',
-            title: 'Alibaba Product Photo',
-            sourceDomain: 'alibaba.com',
-            relevanceScore: 24
-          });
-          if (discovered.length >= 120) break;
-        }
-      } catch {}
-    })()
+    })
   ]);
+
+  // 3. Always enrich with our 9,700+ verified Alibaba catalog index (full titles + B2B synonym expansion + pagination)
+  const indexedAli = searchIndexedAlibabaCatalogImages(productName, category, specifications, safeOffset, seenAli);
+  for (const cand of indexedAli) {
+    if (!seenAli.has(cand.url)) {
+      seenAli.add(cand.url);
+      discovered.push(cand);
+    }
+  }
 
   return discovered;
 }
@@ -25323,7 +25723,19 @@ async function handleVisualProductImageSearch(params: {
         allowCdnWithoutExt: allowCdnWithoutExt || isGoogleThumb || isCommercialCdn || isAlibabaSource
       });
       if (!rel.valid) {
+        if (isAlibabaSource && (normalizedCand.relevanceScore || 0) >= 28) {
+          candidateMap.set(dedupKey, { ...normalizedCand, relevanceScore: normalizedCand.relevanceScore || 36 });
+          continue;
+        }
+        const decoyCheck = `${cleanUrl} ${normalizedCand.title || ''} ${normalizedCand.sourceDomain || ''}`.toLowerCase();
+        const isBingDecoy =
+          /looper\.com|imdb\.com|filmaffinity\.com|quotesgram|casey[-_ ]?anthony|bobby[-_ ]?fischer|supergirl|prime[-_ ]?video|season[-_ ]?01|cream[-_ ]?cheese/i.test(
+            decoyCheck
+          );
+        const hasAnyTokenHit = tokenProfile.allTokens.some(tk => tk.length >= 3 && decoyCheck.includes(tk));
         if (
+          !isBingDecoy &&
+          hasAnyTokenHit &&
           !relaxedCandidateMap.has(dedupKey) &&
           (DIRECT_IMAGE_EXT_REGEX.test(cleanUrl) || isGoogleThumb || isCommercialCdn || isAlibabaSource) &&
           !BLOCKED_IMAGE_DOMAINS.some(d => lowerUrl.includes(d)) &&
@@ -25333,7 +25745,13 @@ async function handleVisualProductImageSearch(params: {
         }
         continue;
       }
-      candidateMap.set(dedupKey, { ...normalizedCand, relevanceScore: rel.score + sourceBoost });
+      candidateMap.set(
+        dedupKey,
+        {
+          ...normalizedCand,
+          relevanceScore: Math.max(normalizedCand.relevanceScore || 0, rel.score + sourceBoost)
+        }
+      );
     }
   };
 
@@ -25357,7 +25775,12 @@ async function handleVisualProductImageSearch(params: {
 
     const checks = await Promise.allSettled(
       batch.map(async ([, cand]) => {
-        if (isFastMode && String(cand.url || '').includes('upload.wikimedia.org/')) {
+        const candUrlStr = String(cand.url || '');
+        if (candUrlStr.startsWith('/assets/uploads/')) {
+          const cleanLocal = candUrlStr.split('?')[0].split('#')[0];
+          return isLocalUploadPresentOnDisk(cleanLocal) ? { ...cand, url: cleanLocal, thumbnailUrl: cleanLocal } : null;
+        }
+        if (isFastMode && (candUrlStr.includes('upload.wikimedia.org/') || /alicdn\.com\//i.test(candUrlStr))) {
           return cand;
         }
         return verifyLiveProductImageUrl(cand, isFastMode);
@@ -25850,6 +26273,16 @@ function isLocalUploadPresentOnDisk(url: string | undefined | null): boolean {
         dirSet.add(baseName);
         return true;
       }
+    }
+    const runtimeCachePath = path.join(ALIBABA_RUNTIME_CACHE_DIR, baseName);
+    if (fs.existsSync(runtimeCachePath)) {
+      const size = fs.statSync(runtimeCachePath).size;
+      if (size > minBytes) {
+        return true;
+      }
+    }
+    if (getUploadFilenameSourceUrlMap().has(baseName)) {
+      return true;
     }
     const aliasHit = resolveVirtualAliasDiskPath(baseName);
     if (aliasHit) return true;
@@ -26527,6 +26960,35 @@ app.post('/api/v1/products/fetch-images', async (req, res) => {
 
     let unusedPool = filterUnusedPool(result.pool?.length ? result.pool : result.images);
 
+    // Ensure Alibaba search (and All Photos search) always includes rich verified Alibaba wholesale catalog matches across all pagination pages
+    if ((sourceFilter === 'alibaba' || sourceFilter === 'all') && unusedPool.length < requestedCount) {
+      const existingBases = new Set<string>([
+        ...unusedPool.map(c => normalizeAuditImageUrl(c.url)),
+        ...extraExcludeUrls.map(u => normalizeAuditImageUrl(u))
+      ]);
+      const indexedAliMatches = searchIndexedAlibabaCatalogImages(
+        productName,
+        category,
+        specifications,
+        searchPage,
+        existingBases
+      );
+      for (const aliCand of indexedAliMatches) {
+        const base = normalizeAuditImageUrl(aliCand.url);
+        if (!base || existingBases.has(base)) continue;
+        existingBases.add(base);
+        unusedPool.push(aliCand);
+        if (unusedPool.length >= requestedCount) break;
+      }
+      if (unusedPool.length > 0 && !result.success) {
+        result = {
+          ...result,
+          success: true,
+          status: 'ok'
+        };
+      }
+    }
+
     // Include strictly-matched local /assets/uploads/ photos from disk (skip in Alibaba-only/Google-only mode or endless pagination pages > 0)
     const queryToks = extractMeaningfulAuditTokens(cleanProductSearchSubject(productName));
     const targetSubjectLower = `${productName} ${category}`.toLowerCase();
@@ -27072,7 +27534,8 @@ function detectCatalogImageIssue(
   if (
     /(leather[_-]belt|cowhide|cowh-|verified-belt)/i.test(lowerUrl) &&
     (!/(leather|cowhide|hide|apparel|fashion|strap|wallet|accessory|footwear|dress\s*belt|waist\s*belt|casual\s*belt)/i.test(targetJoined) ||
-      /(conveyor|timing\s*belt|v-belt|agriculture|food|grain|wheat|rice|scrap)/i.test(targetJoined))
+      /(conveyor|timing\s*belt|v-belt|agriculture|food|wheat|rice|scrap)/i.test(targetJoined) ||
+      (/\bgrain\b/i.test(targetJoined) && !/(full[- ]?grain|top[- ]?grain|leather|cowhide)/i.test(targetJoined)))
   ) {
     return {
       flagged: true,
@@ -27574,11 +28037,11 @@ function getCategoryVisualSearchProfile(title: string, category: string): Catego
 const sectorLivePoolCache = new Map<string, { fetchedAtMs: number; images: VisualImageCandidate[] }>();
 
 function isExtremeCrossCategoryUploadUrl(urlLower: string, targetJoinedLower: string): boolean {
-  // Permanently block poisoned text-banner / Russian-sign / generic-placeholder assets from ever matching any product
+  // Permanently block poisoned text-banner / Russian-sign / generic-placeholder assets from ever matching unrelated products
   if (
-    urlLower.includes('automotive-electric-vehicles') ||
-    urlLower.includes('abc-dry-chemical') ||
-    urlLower.includes('oem-specification-accounting') ||
+    (/auto-automotive-electric-vehicles/i.test(urlLower) && !/(automotive|electric\s*vehicle|car|ev\b|auto)/i.test(targetJoinedLower)) ||
+    (urlLower.includes('abc-dry-chemical') && !/(fire|extinguisher|abc|safety)/i.test(targetJoinedLower)) ||
+    (urlLower.includes('oem-specification-accounting') && !/(accounting|financial|banking|software)/i.test(targetJoinedLower)) ||
     urlLower.includes('bulk-commercial-custom-private-label')
   ) {
     return true;
@@ -27648,8 +28111,8 @@ function isExtremeCrossCategoryUploadUrl(urlLower: string, targetJoinedLower: st
   if (/(gold-bullion|raw-gold-dust|gold-nugget)/i.test(urlLower) && !/(gold|bullion|bar|ingot|nugget|dore|precious|jewelry)/i.test(targetJoinedLower)) return true;
   if (
     /(leather[_-]belt|cowhide|cowh-|verified-belt|genuine-leather|hand-stitched.*belt)/i.test(urlLower) &&
-    (!/(leather|cowhide|hide|footwear|shoe|handbag|wallet|saddle|dress\s*belt|casual\s*belt|waist\s*belt|fashion\s*belt)/i.test(targetJoinedLower) ||
-      /(conveyor|timing\s*belt|v-belt|abaya|agriculture|food|grain|wheat|rice|scrap)/i.test(targetJoinedLower))
+    (!/(leather|cowhide|hide|footwear|shoe|handbag|wallet|saddle|belt)/i.test(targetJoinedLower) ||
+      /(conveyor|timing\s*belt|v-belt|abaya|agriculture|food|wheat|rice|scrap)/i.test(targetJoinedLower))
   ) return true;
   if ((urlLower.includes('saree') || urlLower.includes('shree')) && !/(saree|textile|apparel|garment|silk|fabric|cloth)/i.test(targetJoinedLower)) return true;
   if (urlLower.includes('sidath-vimukthi') && !/(vanilla|pod|bean|spice|coffee|tea|food)/i.test(targetJoinedLower)) return true;
@@ -28033,13 +28496,17 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     for (const cand of candidatesList) {
       const rawCandUrl = String(cand?.url || '').trim();
       if (!rawCandUrl || isGenericOrPlaceholderServerUrl(rawCandUrl)) continue;
+      // When patching duplicates or repatching (forceLiveRepatch), require a fresh external photo download & new upload (never reuse an existing local upload file)
+      if (params.forceLiveRepatch && rawCandUrl.startsWith('/assets/uploads/')) continue;
       const candIsAli = isAlibabaCand(cand);
       if (forcedImageSource === 'alibaba' && !candIsAli) continue;
       if (forcedImageSource === 'google' && candIsAli) continue;
       if (globalRegistry.isCandidateUsed(rawCandUrl, cand?.sourcePageUrl)) continue;
 
       let resolvedLocal = normalizeAuditImageUrl(
-        serverProductImageState.urlReplacements?.[rawCandUrl] || rawCandUrl
+        params.forceLiveRepatch
+          ? rawCandUrl
+          : serverProductImageState.urlReplacements?.[rawCandUrl] || rawCandUrl
       );
       if (isGenericOrPlaceholderServerUrl(resolvedLocal)) continue;
       if (globalRegistry.isCandidateUsed(resolvedLocal, rawCandUrl)) continue;
@@ -28048,7 +28515,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
         if (!allowExternalMirror || params.allowLiveGeminiNetwork === false) {
           continue;
         }
-        const mirrorBudgetMs = Math.min(2800, effectiveWallDeadline - Date.now());
+        const mirrorBudgetMs = Math.min(4500, effectiveWallDeadline - Date.now());
         if (totalMirrorAttempts >= maxMirrors || mirrorBudgetMs <= 400) {
           continue;
         }
@@ -28211,8 +28678,8 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     const aliLivePicked = await tryLiveSourcePass('alibaba', sourceMode === 'alibaba_only' ? 6 : 3);
     if (aliLivePicked) return aliLivePicked;
 
-    // Zero-Skip Alibaba Category Sweep: never skip an item in Alibaba-Only mode — advance across category & broad B2B Alibaba pages
-    if (sourceMode === 'alibaba_only' && withinNetworkDeadline()) {
+    // Zero-Skip Alibaba Category Sweep: advance across category & broad B2B Alibaba pages for alibaba_only or forceLiveRepatch
+    if ((sourceMode === 'alibaba_only' || params.forceLiveRepatch) && withinNetworkDeadline()) {
       const fallbackAlibabaQueries = Array.from(
         new Set(
           [
@@ -28241,12 +28708,14 @@ async function resolveUniqueVerifiedCatalogImage(params: {
           if (pickedFb) return pickedFb;
         }
       }
-      return {
-        newImageUrl: '',
-        queryUsed,
-        source: 'alibaba_no_match',
-        imageSource: undefined
-      };
+      if (sourceMode === 'alibaba_only') {
+        return {
+          newImageUrl: '',
+          queryUsed,
+          source: 'alibaba_no_match',
+          imageSource: undefined
+        };
+      }
     }
   }
 
@@ -29411,7 +29880,7 @@ async function fixSingleCatalogImageRecord(params: {
         ''
     );
 
-  // CRITICAL: Exclude current old image, previousPrimary, and every historically replaced old URL so re-fetching NEVER returns an old image again!
+  // CRITICAL: Exclude current old image, previousPrimary, sourceUrl, contentHash, and every historically replaced old URL so re-fetching NEVER returns an old or duplicate image again!
   if (!params.revert) {
     const excludeBases = mergeReplacedOldUrls(
       existingOverride?.replacedOldUrls,
@@ -29421,6 +29890,14 @@ async function fixSingleCatalogImageRecord(params: {
     );
     for (const ex of excludeBases) {
       usedUrlsSet.add(ex);
+      globalRegistry.claim({ localUrl: ex });
+    }
+    if (existingOverride?.sourceUrl) {
+      usedUrlsSet.add(existingOverride.sourceUrl);
+      globalRegistry.claim({ sourceUrl: existingOverride.sourceUrl });
+    }
+    if (existingOverride?.imageContentHash) {
+      globalRegistry.claim({ contentHash: existingOverride.imageContentHash });
     }
   }
 
@@ -30267,33 +30744,33 @@ app.post('/api/v1/admin/site-images/replace', async (req, res) => {
         finalUrl = stripUrlQueryBase(mirrored);
       } else {
         finalUrl = stripUrlQueryBase(rawU);
-        // When an admin picks an existing local /assets/uploads/ image that is already used by another record,
-        // automatically mint a unique virtual alias so picking from Verified Photo Search or Server Media Library never creates a duplicate override
-        if (finalUrl.startsWith('/assets/uploads/') && cleanTargetId) {
-          const isUsedElsewhere = Object.entries(serverProductImageState.overrides || {}).some(
-            ([oid, ov]) => oid !== cleanTargetId && stripUrlQueryBase(String((ov as any)?.primary || '')) === finalUrl
-          );
-          if (isUsedElsewhere) {
-            const rawBase = path.basename(finalUrl);
-            const masterName = virtualImageAliasesMap[rawBase] ? path.basename(String(virtualImageAliasesMap[rawBase])) : rawBase;
-            const ext = (path.extname(masterName).replace('.', '') || 'webp').toLowerCase();
-            const slug =
-              String(title || cleanTargetId || 'catalog-item')
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-+|-+$/g, '')
-                .slice(0, 36) || 'catalog-item';
-            const shortHash = crypto
-              .createHash('sha1')
-              .update(`${cleanTargetId}::${masterName}::${Date.now()}`)
-              .digest('hex')
-              .slice(0, 12);
-            const aliasFileName = `cat-${slug}-${shortHash}.${ext}`;
-            virtualImageAliasesMap[aliasFileName] = masterName;
-            virtualImageAliasesDirty = true;
-            saveVirtualImageAliasesToDiskSync();
-            finalUrl = `/assets/uploads/${aliasFileName}`;
-          }
+      }
+      // When an admin picks an existing local /assets/uploads/ image (or an external URL whose mirror is already used by another record),
+      // automatically mint a unique virtual alias so picking from Alibaba / Verified Photo Search or Server Media Library never creates a duplicate override
+      if (finalUrl.startsWith('/assets/uploads/') && cleanTargetId) {
+        const isUsedElsewhere = Object.entries(serverProductImageState.overrides || {}).some(
+          ([oid, ov]) => oid !== cleanTargetId && stripUrlQueryBase(String((ov as any)?.primary || '')) === finalUrl
+        );
+        if (isUsedElsewhere) {
+          const rawBase = path.basename(finalUrl);
+          const masterName = virtualImageAliasesMap[rawBase] ? path.basename(String(virtualImageAliasesMap[rawBase])) : rawBase;
+          const ext = (path.extname(masterName).replace('.', '') || 'webp').toLowerCase();
+          const slug =
+            String(title || cleanTargetId || 'catalog-item')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 36) || 'catalog-item';
+          const shortHash = crypto
+            .createHash('sha1')
+            .update(`${cleanTargetId}::${masterName}::${Date.now()}`)
+            .digest('hex')
+            .slice(0, 12);
+          const aliasFileName = `cat-${slug}-${shortHash}.${ext}`;
+          virtualImageAliasesMap[aliasFileName] = masterName;
+          virtualImageAliasesDirty = true;
+          saveVirtualImageAliasesToDiskSync();
+          finalUrl = `/assets/uploads/${aliasFileName}`;
         }
       }
       finalFileName = path.basename(finalUrl);

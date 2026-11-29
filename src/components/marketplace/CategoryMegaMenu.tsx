@@ -155,7 +155,7 @@ export const CategoryMegaMenu: React.FC<Props> = ({
         description: (c.subcategories || []).join(', '),
         subcategories: c.subcategories || [],
         iconName: c.icon,
-        image: (c as any).image || '/assets/uploads/leather_belt_trade_heaven_2_1f3c8230.jpeg',
+        image: (c as any).image || '/assets/uploads/trade-heaven-boton-publicly-listed-ultra-high-str-0737e8c37acc.webp',
         badge: 'Verified',
         productCount: c.count || '25,000+ Items'
       }));

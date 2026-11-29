@@ -105,10 +105,12 @@ export const DEFAULT_SUPPLIER_SEGMENT_BRANDING: Record<
     tagline: 'CAT / Cummins Generators, CNC Centers & Earth-Moving Fleet Division',
     accentColor: '#059669',
     showHeaderImage: true,
-    headerImageUrl: '/assets/aistudio/image002_50ab7837.png',
+    headerImageUrl:
+      'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=1200&auto=format&fit=crop&q=80',
     headerAltText: 'Heavy Industrial Machinery & Power Generators Supplier Banner',
     showFooterImage: true,
-    footerImageUrl: '/assets/aistudio/image005_20fe3db0.png',
+    footerImageUrl:
+      'https://images.unsplash.com/photo-1565043666747-69f6646db940?w=1200&auto=format&fit=crop&q=80',
     footerAltText: 'Verified Heavy Construction & OEM Equipment Compliance Footer'
   },
   ELECTRONICS_SOLAR: {

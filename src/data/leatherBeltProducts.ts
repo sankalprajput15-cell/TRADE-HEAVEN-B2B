@@ -2,11 +2,11 @@ import { Product } from '../types';
 import { GLOBAL_LEATHER_BELT_COMPANIES } from './leatherBeltCompanies';
 
 // Local authentic uploaded leather belt assets & verified curated high-res imagery
-const IMG_BELT_01 = '/assets/uploads/leather_belt_trade_heaven_2_1f3c8230.jpeg'; // Stacked 5-color export belts
+const IMG_BELT_01 = '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'; // Stacked 5-color export belts
 const IMG_BELT_02 = 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80'; // Industrial workman heavy-duty belt & pouch
-const IMG_BELT_03 = '/assets/uploads/leather_belt_trade_heaven__3cd8dde8.jpeg'; // 4-Color catalog buffalo collection
-const IMG_BELT_04 = '/assets/uploads/leather_belt__6cbe88c9.jpeg'; // Two-tone contrast stitched artisan belt
-const IMG_BELT_05 = '/assets/uploads/leather_belt_3_trade_heaven_6962019f.jpeg'; // Pebble-grain tan handcrafted belt
+const IMG_BELT_03 = '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'; // 4-Color catalog buffalo collection
+const IMG_BELT_04 = '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'; // Two-tone contrast stitched artisan belt
+const IMG_BELT_05 = '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'; // Pebble-grain tan handcrafted belt
 const IMG_BELT_06 = 'https://images.unsplash.com/photo-1624222247344-550fb60583dc?auto=format&fit=crop&w=800&q=80'; // Luxury bridle leather dress belt
 const IMG_BELT_07 = 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80'; // Perforated casual leather belt
 const IMG_BELT_08 = 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=800&q=80'; // Exotic textured luxury leather goods
