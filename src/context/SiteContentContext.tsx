@@ -386,12 +386,8 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     );
 
     async function loadServerContent() {
-      // If server already injected authoritative siteContent in window.__TH_BOOT__, skip redundant blocking boot fetch
-      if (hasBootContent) {
-        return;
-      }
       try {
-        const contentRes = await apiClient.getSiteContent();
+        const contentRes = await apiClient.getSiteContent(hasBootContent ? false : true);
         if (!isMounted) return;
         if (
           !hasLocalSiteMutationRef.current &&
@@ -404,10 +400,10 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
             if (hasLocalSiteMutationRef.current) return prev;
             const prevTs = Number((prev as any)?.siteContentUpdatedAt || 0);
             const incomingTs = Number((contentRes.data as any)?.siteContentUpdatedAt || 0);
-            if (prevTs > 0 && incomingTs > 0 && prevTs > incomingTs) {
+            if (prevTs > 0 && incomingTs > 0 && prevTs >= incomingTs) {
               return prev;
             }
-            if (lastLocalSaveTsRef.current > 0 && (incomingTs === 0 || lastLocalSaveTsRef.current > incomingTs)) {
+            if (lastLocalSaveTsRef.current > 0 && (incomingTs === 0 || lastLocalSaveTsRef.current >= incomingTs)) {
               return prev;
             }
             const merged = normalizeHeroImage({ ...DEFAULT_SITE_CONTENT, ...prev, ...contentRes.data });
@@ -418,7 +414,9 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
           });
         }
       } catch (err) {
-        console.warn('Using local site content store');
+        if (!hasBootContent) {
+          console.warn('Using local site content store');
+        }
       }
     }
     loadServerContent();

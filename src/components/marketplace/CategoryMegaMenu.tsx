@@ -5,7 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { SafeImage } from '../common/SafeImage';
 import { ActiveView } from '../../types';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
-import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
+import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
 import { 
   Cpu, 
   Radio, 
@@ -173,7 +173,12 @@ export const CategoryMegaMenu: React.FC<Props> = ({
     return visible;
   }, [allCategoriesPool, displayConfig.hiddenCategoryIds, displayConfig.pinnedCategoryIds]);
 
-  const maxCategoriesCount = Math.max(1, categoryLayout.itemCount || 12);
+  const maxCategoriesCount = Math.max(
+    1,
+    categoryLayout.autoSyncCount
+      ? categoryLayout.columns * categoryLayout.rows
+      : categoryLayout.itemCount || 12
+  );
   const categoriesToRender = showAllCategories
     ? visibleCategoriesPool
     : visibleCategoriesPool.slice(0, maxCategoriesCount);
@@ -284,8 +289,8 @@ export const CategoryMegaMenu: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Main Categories Grid (Clean 1 / 2 / 3 Responsive Columns — Never Cramped) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+      {/* Main Categories Grid (CMS Configurable Responsive Columns) */}
+      <div className={`grid ${getResponsiveGridColsClass(categoryLayout.columns)} gap-4 sm:gap-5`}>
         {categoriesToRender.map(cat => {
           const isSelected = selectedCategory === cat.name;
           const lowerName = `${cat.id || ''} ${cat.name || ''}`.toLowerCase();

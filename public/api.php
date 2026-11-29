@@ -1716,7 +1716,8 @@ switch ($action) {
             $cms_payload = isset($input['siteContent']) ? $input['siteContent'] : $input;
             $cms_file = __DIR__ . '/site_content.json';
             $existing_cms = th_read_json_locked($cms_file);
-            $existing_ts = is_array($existing_cms) && isset($existing_cms['siteContentUpdatedAt']) ? (int)$existing_cms['siteContentUpdatedAt'] : 0;
+            if (!is_array($existing_cms)) { $existing_cms = []; }
+            $existing_ts = isset($existing_cms['siteContentUpdatedAt']) ? (int)$existing_cms['siteContentUpdatedAt'] : 0;
             $incoming_ts = is_array($cms_payload) && isset($cms_payload['siteContentUpdatedAt']) ? (int)$cms_payload['siteContentUpdatedAt'] : 0;
             if ($incoming_ts > 0 && $existing_ts > 0 && $incoming_ts < $existing_ts) {
                 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
@@ -1724,7 +1725,23 @@ switch ($action) {
                 exit;
             }
             if (is_array($cms_payload)) {
-                $cms_payload['siteContentUpdatedAt'] = max((int)round(microtime(true) * 1000), $incoming_ts, $existing_ts + 1);
+                $merged_cms = array_merge($existing_cms, $cms_payload);
+                if (isset($existing_cms['homepage']) && is_array($existing_cms['homepage']) && isset($cms_payload['homepage']) && is_array($cms_payload['homepage'])) {
+                    $merged_cms['homepage'] = array_merge($existing_cms['homepage'], $cms_payload['homepage']);
+                }
+                if (isset($existing_cms['homepageDisplayConfig']) && is_array($existing_cms['homepageDisplayConfig']) && isset($cms_payload['homepageDisplayConfig']) && is_array($cms_payload['homepageDisplayConfig'])) {
+                    $dc_old = $existing_cms['homepageDisplayConfig'];
+                    $dc_new = $cms_payload['homepageDisplayConfig'];
+                    $merged_dc = array_merge($dc_old, $dc_new);
+                    foreach (['sectionVisibility', 'sectionLayouts', 'sectionStyles', 'heroColumnVisibility'] as $subk) {
+                        if (isset($dc_old[$subk]) && is_array($dc_old[$subk]) && isset($dc_new[$subk]) && is_array($dc_new[$subk])) {
+                            $merged_dc[$subk] = array_merge($dc_old[$subk], $dc_new[$subk]);
+                        }
+                    }
+                    $merged_cms['homepageDisplayConfig'] = $merged_dc;
+                }
+                $merged_cms['siteContentUpdatedAt'] = max((int)round(microtime(true) * 1000), $incoming_ts, $existing_ts + 1);
+                $cms_payload = $merged_cms;
             }
             th_write_json_atomic($cms_file, $cms_payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $uploads_dir_cms = is_dir(__DIR__ . '/assets/uploads') ? (__DIR__ . '/assets/uploads') : (__DIR__ . '/public/assets/uploads');
@@ -2052,14 +2069,31 @@ switch ($action) {
         
         $cms_file = __DIR__ . '/site_content.json';
         $existing_cms = th_read_json_locked($cms_file);
-        $existing_ts = is_array($existing_cms) && isset($existing_cms['siteContentUpdatedAt']) ? (int)$existing_cms['siteContentUpdatedAt'] : 0;
+        if (!is_array($existing_cms)) { $existing_cms = []; }
+        $existing_ts = isset($existing_cms['siteContentUpdatedAt']) ? (int)$existing_cms['siteContentUpdatedAt'] : 0;
         $incoming_ts = isset($cms_payload['siteContentUpdatedAt']) ? (int)$cms_payload['siteContentUpdatedAt'] : 0;
         if ($incoming_ts > 0 && $existing_ts > 0 && $incoming_ts < $existing_ts) {
             header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
             echo json_encode(["status" => "success", "success" => true, "staleIgnored" => true, "data" => $existing_cms]);
             exit;
         }
-        $cms_payload['siteContentUpdatedAt'] = max((int)round(microtime(true) * 1000), $incoming_ts, $existing_ts + 1);
+        $merged_cms = array_merge($existing_cms, $cms_payload);
+        if (isset($existing_cms['homepage']) && is_array($existing_cms['homepage']) && isset($cms_payload['homepage']) && is_array($cms_payload['homepage'])) {
+            $merged_cms['homepage'] = array_merge($existing_cms['homepage'], $cms_payload['homepage']);
+        }
+        if (isset($existing_cms['homepageDisplayConfig']) && is_array($existing_cms['homepageDisplayConfig']) && isset($cms_payload['homepageDisplayConfig']) && is_array($cms_payload['homepageDisplayConfig'])) {
+            $dc_old = $existing_cms['homepageDisplayConfig'];
+            $dc_new = $cms_payload['homepageDisplayConfig'];
+            $merged_dc = array_merge($dc_old, $dc_new);
+            foreach (['sectionVisibility', 'sectionLayouts', 'sectionStyles', 'heroColumnVisibility'] as $subk) {
+                if (isset($dc_old[$subk]) && is_array($dc_old[$subk]) && isset($dc_new[$subk]) && is_array($dc_new[$subk])) {
+                    $merged_dc[$subk] = array_merge($dc_old[$subk], $dc_new[$subk]);
+                }
+            }
+            $merged_cms['homepageDisplayConfig'] = $merged_dc;
+        }
+        $merged_cms['siteContentUpdatedAt'] = max((int)round(microtime(true) * 1000), $incoming_ts, $existing_ts + 1);
+        $cms_payload = $merged_cms;
         
         if (th_write_json_atomic($cms_file, $cms_payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) {
             $uploads_dir_cms = is_dir(__DIR__ . '/assets/uploads') ? (__DIR__ . '/assets/uploads') : (__DIR__ . '/public/assets/uploads');

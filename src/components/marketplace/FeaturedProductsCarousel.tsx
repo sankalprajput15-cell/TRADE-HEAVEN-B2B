@@ -37,6 +37,10 @@ export interface FeaturedProductsCarouselProps {
   rows?: number;
   autoSlide?: boolean;
   autoSlideIntervalMs?: number;
+  customHeading?: string;
+  customEyebrow?: string;
+  customSubheading?: string;
+  surfaceClassName?: string;
   // Admin inline image tools (preserved from homepage)
   isAdminUser?: boolean;
   fixingProductIds?: Record<string, boolean>;
@@ -134,6 +138,10 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
   rows = 1,
   autoSlide = true,
   autoSlideIntervalMs = 4500,
+  customHeading,
+  customEyebrow,
+  customSubheading,
+  surfaceClassName,
   isAdminUser = false,
   fixingProductIds = {},
   uploadingProductIds = {},
@@ -152,6 +160,11 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
   const [userViewOverride, setUserViewOverride] = useState<'CAROUSEL' | 'GRID' | null>(null);
   const effectiveLayoutMode: 'GRID' | 'CAROUSEL' =
     userViewOverride || (layoutMode === 'GRID' ? 'GRID' : 'CAROUSEL');
+
+  // Reset transient toggle whenever CMS layout props update so live config always applies
+  useEffect(() => {
+    setUserViewOverride(null);
+  }, [layoutMode, safeDesktopColumns, safeRows]);
 
   const [visibleCount, setVisibleCount] = useState<number>(() =>
     typeof window !== 'undefined'
@@ -188,7 +201,20 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
   }, []);
 
   const totalProducts = products.length;
-  const maxIndex = Math.max(0, totalProducts - visibleCount);
+  const isMultiRowCarousel = effectiveLayoutMode === 'CAROUSEL' && safeRows > 1;
+  const carouselPages = useMemo(() => {
+    if (!isMultiRowCarousel) return [] as Product[][];
+    const pageSize = Math.max(1, visibleCount * safeRows);
+    const pages: Product[][] = [];
+    for (let i = 0; i < products.length; i += pageSize) {
+      pages.push(products.slice(i, i + pageSize));
+    }
+    return pages.length > 0 ? pages : [[]];
+  }, [isMultiRowCarousel, products, visibleCount, safeRows]);
+
+  const maxIndex = isMultiRowCarousel
+    ? Math.max(0, carouselPages.length - 1)
+    : Math.max(0, totalProducts - visibleCount);
   const safeIndex = Math.min(currentIndex, maxIndex);
   const canSlide = effectiveLayoutMode === 'CAROUSEL' && maxIndex > 0;
 
@@ -210,10 +236,10 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
     !isAnyAdminCardBusy &&
     !prefersReducedMotion;
 
-  // Reset slide index when category or product list changes
+  // Reset slide index when category, product list, or grid dimensions change
   useEffect(() => {
     setCurrentIndex(0);
-  }, [selectedCategory, totalProducts, effectiveLayoutMode]);
+  }, [selectedCategory, totalProducts, effectiveLayoutMode, safeRows, safeDesktopColumns]);
 
   // Clamp slide index on resize
   useEffect(() => {
@@ -484,19 +510,22 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         }
       }}
       onKeyDown={handleKeyDown}
-      className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-2xs"
+      className={
+        surfaceClassName ||
+        'bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-2xs'
+      }
     >
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 pb-3.5 sm:pb-4 border-b border-slate-200">
         <div className="min-w-0">
           <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-            Latest Products · Factory Direct Wholesale
+            {customEyebrow || 'Latest Products · Factory Direct Wholesale'}
           </div>
           <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5 text-balance flex items-center gap-2">
             <span>
               {selectedCategory
-                ? `${tText(selectedCategory)} — Latest Products`
-                : 'Latest Products'}
+                ? `${tText(selectedCategory)} — ${customHeading || 'Latest Products'}`
+                : customHeading || 'Latest Products'}
             </span>
             <button
               type="button"
@@ -507,7 +536,8 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
             </button>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Smooth auto-sliding showcase of verified export listings ranked by buyer rating and supplier audit tier.
+            {customSubheading ||
+              'Smooth auto-sliding showcase of verified export listings ranked by buyer rating and supplier audit tier.'}
           </p>
         </div>
 
@@ -643,6 +673,58 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               {renderProductCard(prod)}
             </div>
           ))}
+        </div>
+      ) : isMultiRowCarousel ? (
+        <div className="space-y-4">
+          <div
+            className="overflow-hidden py-1"
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
+            <div
+              className={`flex ${
+                prefersReducedMotion
+                  ? ''
+                  : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform'
+              }`}
+              style={{
+                transform: `translate3d(-${safeIndex * 100}%, 0, 0)`
+              }}
+            >
+              {carouselPages.map((pageProducts, pageIdx) => (
+                <div
+                  key={`fp-slide-page-${pageIdx}`}
+                  className={`w-full shrink-0 grid ${gridColsClass} gap-2.5 sm:gap-4`}
+                >
+                  {pageProducts.map(prod => (
+                    <div key={prod.id} className="min-w-0">
+                      {renderProductCard(prod)}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Smooth Slide Pagination Dots */}
+          {canSlide && (
+            <div className="flex items-center justify-center gap-1.5 pt-1">
+              {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setCurrentIndex(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                    idx === safeIndex
+                      ? 'w-5 bg-[#EA580C]'
+                      : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">

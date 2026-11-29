@@ -27,14 +27,30 @@ const SIDEBAR_GRID_COLS_MAP: Record<number, string> = {
   6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6'
 };
 
+const MOBILE_COMPACT_GRID_COLS_MAP: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-2 md:grid-cols-3',
+  4: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+  5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
+  6: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
+};
+
 export function clampGridInt(value: unknown, min: number, max: number, fallback: number): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
-export function getResponsiveGridColsClass(columns: number, hasSidebar = false): string {
+export function getResponsiveGridColsClass(
+  columns: number,
+  hasSidebar = false,
+  compactMobile = false
+): string {
   const safeCols = clampGridInt(columns, 1, 6, 4);
+  if (compactMobile) {
+    return MOBILE_COMPACT_GRID_COLS_MAP[safeCols] || MOBILE_COMPACT_GRID_COLS_MAP[2];
+  }
   return hasSidebar
     ? SIDEBAR_GRID_COLS_MAP[safeCols] || SIDEBAR_GRID_COLS_MAP[3]
     : RESPONSIVE_GRID_COLS_MAP[safeCols] || RESPONSIVE_GRID_COLS_MAP[4];
@@ -76,10 +92,50 @@ export function resolveSectionLayout(
   };
 }
 
+export function normalizeSectionOrder(
+  rawOrder?: unknown,
+  customBlocks?: Array<{ id: string }>
+): string[] {
+  const canonical = DEFAULT_HOMEPAGE_DISPLAY_CONFIG.sectionOrder || [];
+  const customIds = Array.isArray(customBlocks)
+    ? customBlocks.map(b => String(b?.id || '').trim()).filter(Boolean)
+    : [];
+  const allowed = new Set<string>([...canonical, ...customIds]);
+  const result: string[] = [];
+  if (Array.isArray(rawOrder)) {
+    for (const item of rawOrder) {
+      const clean = String(item || '').trim();
+      if (clean && allowed.has(clean) && !result.includes(clean)) {
+        result.push(clean);
+      }
+    }
+  }
+  for (const id of canonical) {
+    if (!result.includes(id)) result.push(id);
+  }
+  for (const cid of customIds) {
+    if (!result.includes(cid)) result.push(cid);
+  }
+  return result;
+}
+
 export function mergeHomepageDisplayConfig(
   raw?: Partial<HomepageDisplayConfig> | null
 ): HomepageDisplayConfig {
   const rawLayouts = (raw?.sectionLayouts || {}) as Partial<SiteSectionLayouts>;
+  const customBlocks = Array.isArray(raw?.customBlocks) ? raw.customBlocks : [];
+  const rawHeroOrder = Array.isArray(raw?.heroColumnsOrder) ? raw.heroColumnsOrder : [];
+  const canonicalHeroOrder: Array<'categories' | 'banner' | 'quickRfq'> = ['categories', 'banner', 'quickRfq'];
+  const normalizedHeroOrder: Array<'categories' | 'banner' | 'quickRfq'> = [];
+  for (const col of rawHeroOrder) {
+    if ((col === 'categories' || col === 'banner' || col === 'quickRfq') && !normalizedHeroOrder.includes(col)) {
+      normalizedHeroOrder.push(col);
+    }
+  }
+  for (const col of canonicalHeroOrder) {
+    if (!normalizedHeroOrder.includes(col)) normalizedHeroOrder.push(col);
+  }
+
   return {
     ...DEFAULT_HOMEPAGE_DISPLAY_CONFIG,
     ...(raw || {}),
@@ -107,6 +163,16 @@ export function mergeHomepageDisplayConfig(
     hiddenCategoryIds: Array.isArray(raw?.hiddenCategoryIds)
       ? raw.hiddenCategoryIds
       : DEFAULT_HOMEPAGE_DISPLAY_CONFIG.hiddenCategoryIds || [],
+    customBlocks,
+    sectionOrder: normalizeSectionOrder(raw?.sectionOrder, customBlocks),
+    heroColumnsOrder: normalizedHeroOrder,
+    heroColumnVisibility: {
+      categories: raw?.heroColumnVisibility?.categories !== false,
+      banner: raw?.heroColumnVisibility?.banner !== false,
+      quickRfq: raw?.heroColumnVisibility?.quickRfq !== false
+    },
+    sectionStyles:
+      raw?.sectionStyles && typeof raw.sectionStyles === 'object' ? raw.sectionStyles : {},
     sectionVisibility: {
       ...DEFAULT_HOMEPAGE_DISPLAY_CONFIG.sectionVisibility,
       ...(raw?.sectionVisibility || {})
@@ -127,6 +193,14 @@ export function mergeHomepageDisplayConfig(
       verifiedSuppliers: resolveSectionLayout(
         rawLayouts.verifiedSuppliers,
         DEFAULT_SITE_SECTION_LAYOUTS.verifiedSuppliers
+      ),
+      sectorShowcases: resolveSectionLayout(
+        rawLayouts.sectorShowcases,
+        DEFAULT_SITE_SECTION_LAYOUTS.sectorShowcases!
+      ),
+      newlyRegisteredCompanies: resolveSectionLayout(
+        rawLayouts.newlyRegisteredCompanies,
+        DEFAULT_SITE_SECTION_LAYOUTS.newlyRegisteredCompanies!
       ),
       productsDirectory: resolveSectionLayout(
         rawLayouts.productsDirectory,

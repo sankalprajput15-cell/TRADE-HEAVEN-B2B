@@ -28,8 +28,12 @@ import {
   MessageSquare,
   ArrowUpRight,
   Building2,
-  BookmarkCheck
+  BookmarkCheck,
+  Layers
 } from 'lucide-react';
+import { DragAndDropPageBuilder } from '../admin/DragAndDropPageBuilder';
+import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
+import { DEFAULT_SITE_CONTENT } from '../../data/defaultSiteContent';
 
 interface Props {
   onNavigate: (view: ActiveView) => void;
@@ -51,12 +55,16 @@ export const FloatingLiveEditorBar: React.FC<Props> = ({
     currentUser,
     isUserAuthorized,
     hasSavedDraft,
-    draftRecord
+    draftRecord,
+    siteContent,
+    updateSiteContent
   } = useSiteContent();
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'WORKSPACES' | 'VISUAL_EDITOR'>('WORKSPACES');
+  const [isPageBuilderOpen, setIsPageBuilderOpen] = useState(false);
+  const [isSavingBuilder, setIsSavingBuilder] = useState(false);
 
   // Check admin authorization: VISIBLE & ACCESSIBLE ONLY BY ADMIN / CREATOR
   const auth = isUserAuthorized(currentUser);
@@ -351,6 +359,29 @@ export const FloatingLiveEditorBar: React.FC<Props> = ({
                 </button>
               </div>
 
+              {/* Pro Drag & Drop Visual Builder Modal Launcher */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPageBuilderOpen(true);
+                  setIsExpanded(false);
+                }}
+                className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#EA580C] to-amber-600 hover:from-[#C2410C] hover:to-amber-700 text-white text-left flex items-center justify-between gap-2 shadow-md transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <Layers className="w-4 h-4 text-white" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-black text-white">Pro Drag &amp; Drop Page Builder</div>
+                    <div className="text-[10px] text-white/90">
+                      Drag sections, Hero 3-col, rows × cols &amp; inspect images
+                    </div>
+                  </div>
+                </div>
+                <ArrowUpRight className="w-4 h-4 text-white shrink-0" />
+              </button>
+
               {/* Quick Edit Specific Sections */}
               <div className="space-y-1.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block px-1">
@@ -516,6 +547,63 @@ export const FloatingLiveEditorBar: React.FC<Props> = ({
           )}
         </button>
       </div>
+
+      {/* Full-Screen Pro Drag & Drop Visual Builder Modal */}
+      {isPageBuilderOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 pointer-events-auto overflow-y-auto">
+          <div className="bg-slate-100 rounded-3xl w-full max-w-6xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-300 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-300">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#0F294D] text-amber-400 flex items-center justify-center">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-black text-[#0F294D]">
+                    Trade Heaven — Pro Drag &amp; Drop Visual Page &amp; Element Builder
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Reorder sections, Hero columns, rows × columns, and product/supplier cards live across preview &amp; production.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPageBuilderOpen(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Close Builder</span>
+              </button>
+            </div>
+
+            <DragAndDropPageBuilder
+              displayConfig={mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig)}
+              onUpdateDisplayConfig={updater => {
+                const currentCfg = mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig);
+                const nextCfg = updater(currentCfg);
+                const nextSite = {
+                  ...(siteContent || DEFAULT_SITE_CONTENT),
+                  homepageDisplayConfig: nextCfg
+                };
+                void updateSiteContent(nextSite, currentUser);
+              }}
+              onPublishNow={async () => {
+                setIsSavingBuilder(true);
+                try {
+                  const nextSite = {
+                    ...(siteContent || DEFAULT_SITE_CONTENT),
+                    homepageDisplayConfig: mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig)
+                  };
+                  await updateSiteContent(nextSite, currentUser);
+                } finally {
+                  setIsSavingBuilder(false);
+                }
+              }}
+              isSaving={isSavingBuilder}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

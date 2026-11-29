@@ -102,21 +102,22 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
   const [companies, setCompanies] = useState<CompanyProfile[]>(() => MOCK_COMPANIES || []);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(10, suppliersDirLayout.itemCount || 50));
-  const prevConfiguredCountRef = React.useRef<number>(suppliersDirLayout.itemCount || 50);
+  const initialSupplierCount = Math.max(1, suppliersDirLayout.itemCount || 50);
+  const [itemsPerPage, setItemsPerPage] = useState(() => initialSupplierCount);
+  const prevConfiguredCountRef = React.useRef<number>(initialSupplierCount);
 
   useEffect(() => {
-    const nextRaw = suppliersDirLayout.itemCount || 50;
+    const nextRaw = Math.max(1, suppliersDirLayout.itemCount || 50);
     if (prevConfiguredCountRef.current !== nextRaw) {
       prevConfiguredCountRef.current = nextRaw;
-      setItemsPerPage(Math.max(10, nextRaw));
+      setItemsPerPage(nextRaw);
       setCurrentPage(1);
     }
   }, [suppliersDirLayout.itemCount]);
 
   const supplierItemsPerPageOptions = React.useMemo(() => {
-    const base = [10, 25, 50, 75, 100, Math.max(10, suppliersDirLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
+    const base = [4, 8, 10, 12, 25, 50, 75, 100, Math.max(1, suppliersDirLayout.itemCount || 50)];
+    return Array.from(new Set(base.filter(n => n >= 1))).sort((a, b) => a - b);
   }, [suppliersDirLayout.itemCount]);
   const [savedSupplierIds, setSavedSupplierIds] = useState<string[]>(() => {
     try {

@@ -35,6 +35,7 @@ import {
   verifyAndLockSavedCatalogImages,
   fetchVisualProductImages,
   matchesProductHeadingSearch,
+  getTradeHeavenImageUsageInfo,
   CatalogImageAuditSummary,
   CatalogImageAuditLogItem,
   CatalogScannedCleanRecord,
@@ -2792,6 +2793,7 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                         <div className="grid grid-cols-4 gap-2">
                           {selectedCandidates.slice(0, 8).map((cand, i) => {
                             const isChosen = stagedPreviewUrl === cand.url;
+                            const usage = getTradeHeavenImageUsageInfo(cand.url, selectedRecord.record_id);
                             return (
                               <button
                                 key={`${cand.url}-${i}`}
@@ -2808,9 +2810,15 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                                 className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-slate-100 ${
                                   isChosen
                                     ? 'border-blue-600 ring-2 ring-blue-500/30'
-                                    : 'border-slate-200 hover:border-blue-400'
+                                    : usage.inUse
+                                      ? 'border-amber-400'
+                                      : 'border-slate-200 hover:border-blue-400'
                                 }`}
-                                title="Click to preview, double-click to save immediately"
+                                title={
+                                  usage.inUse
+                                    ? `Already in use on Trade Heaven (${usage.tag}) — click to preview`
+                                    : 'Unique photo (not in use on Trade Heaven) — click to preview, double-click to save'
+                                }
                               >
                                 <SafeImage
                                   src={cand.thumbnailUrl || cand.url}
@@ -2819,6 +2827,15 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                                   disableLiveUpload={true}
                                   className="w-full h-full object-cover"
                                 />
+                                <span
+                                  className={`absolute bottom-1 left-1 px-1 py-0.5 rounded text-[8px] font-black uppercase tracking-tight shadow-xs ${
+                                    usage.inUse
+                                      ? 'bg-amber-500 text-slate-950'
+                                      : 'bg-emerald-600/95 text-white'
+                                  }`}
+                                >
+                                  {usage.inUse ? 'IN USE · TH' : 'UNIQUE'}
+                                </span>
                                 {isChosen && (
                                   <span className="absolute top-1 right-1 w-4 h-4 rounded bg-blue-600 text-white flex items-center justify-center">
                                     <Check className="w-3 h-3" />
@@ -3194,6 +3211,7 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                       {selectedCandidates.slice(0, 12).map((cand, i) => {
                         const isChosen = stagedPreviewUrl === cand.url;
+                        const usage = getTradeHeavenImageUsageInfo(cand.url, selectedRecord.record_id);
                         return (
                           <button
                             key={`modal-cand-${cand.url}-${i}`}
@@ -3210,9 +3228,15 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                             className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white ${
                               isChosen
                                 ? 'border-blue-600 ring-2 ring-blue-500/30'
-                                : 'border-slate-200 hover:border-blue-400'
+                                : usage.inUse
+                                  ? 'border-amber-400'
+                                  : 'border-slate-200 hover:border-blue-400'
                             }`}
-                            title="Click to preview, double-click to save immediately"
+                            title={
+                              usage.inUse
+                                ? `Already in use on Trade Heaven (${usage.tag}) — click to preview`
+                                : 'Unique photo (not in use on Trade Heaven) — click to preview, double-click to save'
+                            }
                           >
                             <SafeImage
                               src={cand.thumbnailUrl || cand.url}
@@ -3221,6 +3245,15 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
                               disableLiveUpload={true}
                               className="w-full h-full object-cover"
                             />
+                            <span
+                              className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight shadow-xs ${
+                                usage.inUse
+                                  ? 'bg-amber-500 text-slate-950'
+                                  : 'bg-emerald-600/95 text-white'
+                              }`}
+                            >
+                              {usage.inUse ? 'IN USE · TH' : 'UNIQUE'}
+                            </span>
                             {isChosen && (
                               <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-xs">
                                 <Check className="w-3 h-3" />

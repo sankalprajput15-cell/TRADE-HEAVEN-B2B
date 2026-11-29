@@ -25,9 +25,12 @@ import {
   validateRealImageUrlLoads,
   markBrokenExternalImageUrl,
   buildInstantLocalSearchCandidates,
+  getTradeHeavenImageUsageInfo,
+  recordExternalImageUsedOnTradeHeaven,
   VisualProductImageCandidate
 } from '../../services/visualProductImageService';
 import { productImageManagerService } from '../../services/productImageManagerService';
+import { MOCK_PRODUCTS } from '../../data/mockData';
 import {
   replaceSiteImage,
   autoFixSiteImages,
@@ -108,6 +111,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
   const [isApplying, setIsApplying] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [isCropping, setIsCropping] = useState<boolean>(false);
+  const [hideAlreadyInUse, setHideAlreadyInUse] = useState<boolean>(false);
   const [autoFixSourceMode, setAutoFixSourceMode] = useState<ImageAutoPatchSourceMode>('alibaba_first');
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
@@ -176,11 +180,54 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     return { mediaLibraryItems: libList, localSearchPool: poolList };
   }, [liveVersion, product.id]);
 
-  const filteredLibraryItems = libraryFilter.trim()
+  // Build active Trade Heaven image usage map across all overrides & catalog products (excluding current product.id)
+  const tradeHeavenUsageMap = React.useMemo(() => {
+    const map = new Map<string, Array<{ id: string; title: string }>>();
+    const st = productImageManagerService.getState();
+    const titleById = new Map<string, string>();
+    for (const p of MOCK_PRODUCTS || []) {
+      if (p?.id) titleById.set(String(p.id), String(p.title || p.id));
+    }
+    const registerUrl = (rawUrl: string | undefined, ownerId: string, ownerTitle?: string) => {
+      const clean = String(rawUrl || '').trim().split('?')[0].split('#')[0];
+      if (!clean || ownerId === product.id) return;
+      const list = map.get(clean) || [];
+      if (!list.some(x => x.id === ownerId)) {
+        list.push({ id: ownerId, title: ownerTitle || titleById.get(ownerId) || ownerId });
+        map.set(clean, list);
+      }
+    };
+    for (const [ovId, ov] of Object.entries(st.overrides || {})) {
+      if (!ov || ovId === product.id) continue;
+      registerUrl(ov.primary, ovId, titleById.get(ovId) || ovId);
+      if (Array.isArray((ov as any).replacedOldUrls)) {
+        for (const oldU of (ov as any).replacedOldUrls) {
+          registerUrl(oldU, ovId, titleById.get(ovId) || ovId);
+        }
+      }
+    }
+    for (const p of MOCK_PRODUCTS || []) {
+      if (!p?.id || p.id === product.id) continue;
+      const ov = st.overrides?.[p.id];
+      const activeUrl = ov?.primary || p.images?.[0];
+      registerUrl(activeUrl, p.id, p.title);
+    }
+    return map;
+  }, [liveVersion, product.id]);
+
+  const checkCandidateUsage = useCallback(
+    (candidateUrl: string) => {
+      return getTradeHeavenImageUsageInfo(candidateUrl, product.id, tradeHeavenUsageMap);
+    },
+    [product.id, tradeHeavenUsageMap]
+  );
+
+  const filteredLibraryItems = (libraryFilter.trim()
     ? mediaLibraryItems.filter(m =>
         `${m.name || ''} ${m.url || ''}`.toLowerCase().includes(libraryFilter.trim().toLowerCase())
       )
-    : mediaLibraryItems;
+    : mediaLibraryItems
+  ).filter(m => !hideAlreadyInUse || !checkCandidateUsage(m.url).inUse);
 
   const syncAfterUpdate = useCallback(
     async (
@@ -652,6 +699,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
           }
 
           for (const cand of validPool) {
+            if (checkCandidateUsage(cand.url).inUse) continue;
             const loadsOk = await validateRealImageUrlLoads(cand.url);
             if (!loadsOk) continue;
 
@@ -710,6 +758,9 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
         throw new Error('Synthetic spec-card or placeholder images are blocked. Please select a real product photo.');
       }
       const json = await replaceViaWholeSiteEndpoint({ imageUrl: candidateUrl });
+      if (/^https?:\/\//i.test(candidateUrl) && json?.newUrl) {
+        recordExternalImageUsedOnTradeHeaven(candidateUrl, json.newUrl);
+      }
       const deletedOldUrls: string[] = Array.isArray(json.deletedOldUrls) ? json.deletedOldUrls : [];
       await syncAfterUpdate(
         json.newUrl,
@@ -1306,6 +1357,34 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
               )}
             </div>
 
+            {/* Anti-Repeat Tag Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
+                  <Check className="w-3 h-3" />
+                  <span>UNIQUE · NOT IN USE</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold border border-amber-300">
+                  <AlertTriangle className="w-3 h-3 text-amber-700" />
+                  <span>ALREADY IN USE · TRADE HEAVEN</span>
+                </span>
+                <span className="text-slate-600">
+                  Fetched internet &amp; server images are tagged if already used on Trade Heaven so duplicates are never repeated.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHideAlreadyInUse(prev => !prev)}
+                className={`px-2.5 py-1 rounded-md font-bold cursor-pointer border transition-colors ${
+                  hideAlreadyInUse
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {hideAlreadyInUse ? 'Showing Unique Only (In-Use Hidden)' : 'Hide Already In-Use Images'}
+              </button>
+            </div>
+
             {pickerTab !== 'MEDIA_LIBRARY' && headingSearchQueries.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 mr-1">Heading queries:</span>
@@ -1376,22 +1455,33 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                    {alibabaCandidates.map((cand, idx) => {
+                    {alibabaCandidates
+                      .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
+                      .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
+                      .map((cand, idx) => {
                       const isCurrent = cand.url.split('?')[0] === liveUrl.split('?')[0];
                       const initialThumb = cand.thumbnailUrl || cand.url;
+                      const usage = checkCandidateUsage(cand.url);
                       return (
                         <button
                           key={`ali-${cand.url}-${idx}`}
                           type="button"
                           disabled={isApplying || isUploading}
                           onClick={() => void handlePickCandidate(cand.url)}
+                          title={
+                            usage.inUse
+                              ? `Already in use on Trade Heaven by: ${usage.ownerTitles.slice(0, 3).join(', ')}`
+                              : 'Unique photo — not yet in use on Trade Heaven'
+                          }
                           className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
                             isCurrent
                               ? 'border-emerald-600 ring-2 ring-emerald-500/30'
-                              : 'border-orange-200 hover:border-orange-500 hover:shadow-md'
+                              : usage.inUse
+                                ? 'border-amber-400 opacity-85 hover:opacity-100'
+                                : 'border-orange-200 hover:border-orange-500 hover:shadow-md'
                           }`}
                         >
-                          <div className="aspect-4/3 bg-slate-100 overflow-hidden">
+                          <div className="aspect-4/3 bg-slate-100 overflow-hidden relative">
                             <img
                               src={initialThumb}
                               alt={cand.title || product.title}
@@ -1417,6 +1507,15 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                               }}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                             />
+                            <span
+                              className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight shadow-xs ${
+                                usage.inUse
+                                  ? 'bg-amber-500 text-slate-950'
+                                  : 'bg-emerald-600/95 text-white'
+                              }`}
+                            >
+                              {usage.inUse ? `IN USE (${usage.count}) · TRADE HEAVEN` : 'UNIQUE · NEW'}
+                            </span>
                           </div>
                           <div className="px-2 py-1 bg-white text-[10px] font-semibold text-slate-700 truncate flex items-center justify-between gap-1">
                             <span className="truncate flex items-center gap-1">
@@ -1481,22 +1580,34 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      {alibabaCandidates.slice(0, 10).map((cand, idx) => {
+                      {alibabaCandidates
+                        .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
+                        .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
+                        .slice(0, 10)
+                        .map((cand, idx) => {
                         const isCurrent = cand.url.split('?')[0] === liveUrl.split('?')[0];
                         const initialThumb = cand.thumbnailUrl || cand.url;
+                        const usage = checkCandidateUsage(cand.url);
                         return (
                           <button
                             key={`ali-strip-${cand.url}-${idx}`}
                             type="button"
                             disabled={isApplying || isUploading}
                             onClick={() => void handlePickCandidate(cand.url)}
+                            title={
+                              usage.inUse
+                                ? `Already in use on Trade Heaven by: ${usage.ownerTitles.slice(0, 3).join(', ')}`
+                                : 'Unique photo — not yet in use on Trade Heaven'
+                            }
                             className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-white ${
                               isCurrent
                                 ? 'border-emerald-600 ring-2 ring-emerald-500/30'
-                                : 'border-orange-200 hover:border-orange-500 hover:shadow-md'
+                                : usage.inUse
+                                  ? 'border-amber-400 opacity-85 hover:opacity-100'
+                                  : 'border-orange-200 hover:border-orange-500 hover:shadow-md'
                             }`}
                           >
-                            <div className="aspect-4/3 bg-slate-100 overflow-hidden">
+                            <div className="aspect-4/3 bg-slate-100 overflow-hidden relative">
                               <img
                                 src={initialThumb}
                                 alt={cand.title || product.title}
@@ -1522,6 +1633,15 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                                 }}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />
+                              <span
+                                className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight shadow-xs ${
+                                  usage.inUse
+                                    ? 'bg-amber-500 text-slate-950'
+                                    : 'bg-emerald-600/95 text-white'
+                                }`}
+                              >
+                                {usage.inUse ? `IN USE (${usage.count}) · TRADE HEAVEN` : 'UNIQUE · NEW'}
+                              </span>
                             </div>
                             <div className="px-2 py-1 bg-white text-[10px] font-semibold text-slate-700 truncate flex items-center justify-between gap-1">
                               <span className="text-orange-600 font-bold truncate">Alibaba #{idx + 1}</span>
@@ -1560,23 +1680,34 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                      {candidates.map((cand, idx) => {
+                      {candidates
+                        .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
+                        .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
+                        .map((cand, idx) => {
                         const isCurrent =
                           cand.url.split('?')[0] === liveUrl.split('?')[0];
                         const initialThumb = cand.thumbnailUrl || cand.url;
+                        const usage = checkCandidateUsage(cand.url);
                         return (
                           <button
                             key={`${cand.url}-${idx}`}
                             type="button"
                             disabled={isApplying || isUploading}
                             onClick={() => void handlePickCandidate(cand.url)}
+                            title={
+                              usage.inUse
+                                ? `Already in use on Trade Heaven by: ${usage.ownerTitles.slice(0, 3).join(', ')}`
+                                : 'Unique photo — not yet in use on Trade Heaven'
+                            }
                             className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
                               isCurrent
                                 ? 'border-emerald-600 ring-2 ring-emerald-500/30'
-                                : 'border-slate-200 hover:border-blue-600 hover:shadow-md'
+                                : usage.inUse
+                                  ? 'border-amber-400 opacity-85 hover:opacity-100'
+                                  : 'border-slate-200 hover:border-blue-600 hover:shadow-md'
                             }`}
                           >
-                            <div className="aspect-4/3 bg-slate-100 overflow-hidden">
+                            <div className="aspect-4/3 bg-slate-100 overflow-hidden relative">
                               <img
                                 src={initialThumb}
                                 alt={cand.title || product.title}
@@ -1602,6 +1733,15 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                                 }}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />
+                              <span
+                                className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight shadow-xs ${
+                                  usage.inUse
+                                    ? 'bg-amber-500 text-slate-950'
+                                    : 'bg-emerald-600/95 text-white'
+                                }`}
+                              >
+                                {usage.inUse ? `IN USE (${usage.count}) · TRADE HEAVEN` : 'UNIQUE · NEW'}
+                              </span>
                             </div>
                             <div className="px-2 py-1 bg-white text-[10px] font-semibold text-slate-700 truncate flex items-center justify-between gap-1">
                               <span className="truncate flex items-center gap-1">
@@ -1649,25 +1789,42 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                   {filteredLibraryItems.slice(0, libraryVisibleCount).map(item => {
                     const cleanU = item.url.split('?')[0];
                     const isCurrent = cleanU === liveUrl.split('?')[0];
+                    const usage = checkCandidateUsage(cleanU);
                     return (
                       <button
                         key={item.id || item.url}
                         type="button"
                         disabled={isApplying || isUploading}
                         onClick={() => void handlePickCandidate(cleanU)}
+                        title={
+                          usage.inUse
+                            ? `Already in use on Trade Heaven by: ${usage.ownerTitles.slice(0, 3).join(', ')}`
+                            : 'Unique server upload — not in use by other records'
+                        }
                         className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
                           isCurrent
                             ? 'border-emerald-600 ring-2 ring-emerald-500/30'
-                            : 'border-slate-200 hover:border-blue-600 hover:shadow-md'
+                            : usage.inUse
+                              ? 'border-amber-400 opacity-85 hover:opacity-100'
+                              : 'border-slate-200 hover:border-blue-600 hover:shadow-md'
                         }`}
                       >
-                        <div className="aspect-4/3 bg-slate-100 overflow-hidden">
+                        <div className="aspect-4/3 bg-slate-100 overflow-hidden relative">
                           <img
                             src={cleanU}
                             alt={item.name || 'Uploaded image'}
                             loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
+                          <span
+                            className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight shadow-xs ${
+                              usage.inUse
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-emerald-600/95 text-white'
+                            }`}
+                          >
+                            {usage.inUse ? `IN USE (${usage.count}) · TRADE HEAVEN` : 'UNIQUE · SERVER'}
+                          </span>
                         </div>
                         <div className="px-2 py-1 bg-white text-[10px] font-semibold text-slate-700 truncate flex items-center justify-between gap-1">
                           <span className="truncate">{item.name || cleanU.split('/').pop()}</span>

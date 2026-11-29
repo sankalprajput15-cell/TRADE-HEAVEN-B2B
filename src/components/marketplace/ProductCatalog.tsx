@@ -562,18 +562,17 @@ export const ProductCatalog: React.FC<Props> = ({
     [siteContent?.homepageDisplayConfig]
   );
 
+  const initialProductsCount = Math.max(1, productsDirectoryLayout.itemCount || 50);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(
-    () => Math.max(10, productsDirectoryLayout.itemCount || 50)
-  );
-  const prevConfiguredCountRef = React.useRef<number>(productsDirectoryLayout.itemCount || 50);
+  const [itemsPerPage, setItemsPerPage] = useState<number>(initialProductsCount);
+  const prevConfiguredCountRef = React.useRef<number>(initialProductsCount);
 
   // Sync itemsPerPage only when admin actually changes Products Catalog layout itemCount
   useEffect(() => {
-    const nextRaw = productsDirectoryLayout.itemCount || 50;
+    const nextRaw = Math.max(1, productsDirectoryLayout.itemCount || 50);
     if (prevConfiguredCountRef.current !== nextRaw) {
       prevConfiguredCountRef.current = nextRaw;
-      setItemsPerPage(Math.max(10, nextRaw));
+      setItemsPerPage(nextRaw);
       setCurrentPage(1);
     }
   }, [productsDirectoryLayout.itemCount]);
@@ -584,8 +583,8 @@ export const ProductCatalog: React.FC<Props> = ({
   }, [searchTerm, activeCategory, activeSupplierTiers, activeCountries, selectedIncoterm, maxMoq, ownershipFilter]);
 
   const productItemsPerPageOptions = React.useMemo(() => {
-    const base = [10, 25, 50, 75, 100, Math.max(10, productsDirectoryLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
+    const base = [4, 8, 10, 12, 20, 25, 50, 75, 100, Math.max(1, productsDirectoryLayout.itemCount || 50)];
+    return Array.from(new Set(base.filter(n => n >= 1))).sort((a, b) => a - b);
   }, [productsDirectoryLayout.itemCount]);
 
   // Paginated subset

@@ -20,6 +20,10 @@ import {
   autoUploadDisplayedProductImage,
   resolveLocalMirroredImageUrl
 } from '../../services/visualProductImageService';
+import bundledHeroLogistics from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
+import bundledFactoryMachinery from '../../assets/images/b2b_factory_machinery_hero_1795156798466.jpg';
+import bundledBulkAgri from '../../assets/images/b2b_bulk_trade_hero_1795156798871.jpg';
+import bundledCoalMineral from '../../assets/images/regenerated_image_1794231796775.jpg';
 
 interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src: string | undefined;
@@ -324,7 +328,12 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     };
 
     const manualMirrored =
-      hasManualOverride && effectiveSrc && typeof effectiveSrc === 'string' && effectiveSrc.trim() && !isBlockedAdminUploadUrl(effectiveSrc)
+      hasManualOverride &&
+      effectiveSrc &&
+      typeof effectiveSrc === 'string' &&
+      effectiveSrc.trim() &&
+      !isBlockedAdminUploadUrl(effectiveSrc) &&
+      !isMismatchedProductImageUrl(effectiveSrc, productTitle || alt, category)
         ? resolveLocalMirroredImageUrl(effectiveSrc.trim())
         : '';
     const optManualEff =
@@ -383,12 +392,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
     if (!optManualEff && !hasLocalUploadEffective) {
       if (pid.startsWith('prod-leather-belt-')) {
-        const num = pid.replace('prod-leather-belt-', '');
-        const legacyBelt = `/assets/uploads/verified-belt-${num}.webp`;
-        if (!list.includes(legacyBelt)) list.push(legacyBelt);
+        const leatherBeltPrimary = '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp';
+        if (!list.includes(leatherBeltPrimary)) list.push(leatherBeltPrimary);
       } else if (pid.startsWith('prod-exc-')) {
-        const legacyExc = `/assets/uploads/verified-${pid}.webp`;
-        if (!list.includes(legacyExc)) list.push(legacyExc);
+        const heavyMachinery = '/assets/uploads/trade-heaven-cat-heavy-earth-moving-excavator-machinery-d1430e397be8.jpg';
+        if (!list.includes(heavyMachinery)) list.push(heavyMachinery);
       }
     }
 
@@ -464,11 +472,26 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp';
       } else if (/cashew|wheat|soybean|coffee|sugar|agro|agricult|food|corn|maize|nut|fruit|seed|tea|cocoa|bamboo|jam/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-agriculture-agro.jpg';
-      } else if (/brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|pool/.test(subjectText)) {
+      } else if (/pool|swim|spa|gunite|earthwork/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp';
+      } else if (/brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|chipper/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
       }
       if (verifiedRealFallback && !list.includes(verifiedRealFallback)) {
         list.push(verifiedRealFallback);
+      }
+
+      // Append Vite-bundled guaranteed fallback so even if remote /assets/uploads/ is absent, cards NEVER drop to empty <Package /> icons
+      let bundledFallback: string = bundledFactoryMachinery;
+      if (/rice|basmati|grain|wheat|cashew|soy|agro|food|sugar|spice|vanilla|jam|tea|cocoa|bamboo|oil/.test(subjectText)) {
+        bundledFallback = bundledBulkAgri;
+      } else if (/\bcoal\b|anthracite|coking|mineral|jade|metal|steel|copper/.test(subjectText)) {
+        bundledFallback = bundledCoalMineral;
+      } else if (/logistics|ship|port|cargo|diesel|fuel|solar|pool|resort|building/.test(subjectText)) {
+        bundledFallback = bundledHeroLogistics;
+      }
+      if (bundledFallback && !list.includes(bundledFallback)) {
+        list.push(bundledFallback);
       }
     }
 

@@ -84,11 +84,75 @@ export interface SectionGridLayoutConfig {
   autoSlideIntervalMs?: number;
 }
 
+export type HeroColumnId = 'categories' | 'banner' | 'quickRfq';
+
+export const DEFAULT_HERO_COLUMNS_ORDER: HeroColumnId[] = ['categories', 'banner', 'quickRfq'];
+
+export type BuiltInHomepageSectionId =
+  | 'hero'
+  | 'announcementBanner'
+  | 'recentRfqs'
+  | 'featuredProducts'
+  | 'companyAds'
+  | 'tradeEvents'
+  | 'sectorShowcases'
+  | 'inlineRfqForm'
+  | 'categoryShowcase'
+  | 'newlyRegistered'
+  | 'verifiedSuppliers'
+  | 'onboardingBanner'
+  | 'faqSection'
+  | 'whyChooseSection'
+  | 'regionBar';
+
+export const DEFAULT_HOMEPAGE_SECTION_ORDER: string[] = [
+  'hero',
+  'announcementBanner',
+  'recentRfqs',
+  'featuredProducts',
+  'companyAds',
+  'tradeEvents',
+  'sectorShowcases',
+  'inlineRfqForm',
+  'categoryShowcase',
+  'newlyRegistered',
+  'verifiedSuppliers',
+  'onboardingBanner',
+  'faqSection',
+  'whyChooseSection',
+  'regionBar'
+];
+
+export interface HomepageSectionStyleConfig {
+  surface?: 'default' | 'white' | 'slate' | 'navy' | 'amber';
+  padding?: 'compact' | 'normal' | 'spacious';
+  align?: 'left' | 'center';
+  customEyebrow?: string;
+  customHeading?: string;
+  customSubheading?: string;
+  customCtaLabel?: string;
+}
+
+export interface CustomPromoBlockConfig {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  body?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaView?: string;
+  layout?: 'banner' | 'split' | 'card';
+  surface?: 'white' | 'slate' | 'navy' | 'amber';
+}
+
 export interface SiteSectionLayouts {
   featuredProducts: SectionGridLayoutConfig;
   recentRfqs: SectionGridLayoutConfig;
   categoryShowcase: SectionGridLayoutConfig;
   verifiedSuppliers: SectionGridLayoutConfig;
+  sectorShowcases?: SectionGridLayoutConfig;
+  newlyRegisteredCompanies?: SectionGridLayoutConfig;
   productsDirectory: SectionGridLayoutConfig;
   buyLeadsDirectory: SectionGridLayoutConfig;
   suppliersDirectory: SectionGridLayoutConfig;
@@ -109,7 +173,9 @@ export const DEFAULT_SITE_SECTION_LAYOUTS: SiteSectionLayouts = {
     columns: 2,
     rows: 10,
     itemCount: 20,
-    autoSyncCount: false
+    autoSyncCount: false,
+    autoSlide: true,
+    autoSlideIntervalMs: 5200
   },
   categoryShowcase: {
     layoutMode: 'GRID',
@@ -123,6 +189,20 @@ export const DEFAULT_SITE_SECTION_LAYOUTS: SiteSectionLayouts = {
     columns: 3,
     rows: 2,
     itemCount: 6,
+    autoSyncCount: true
+  },
+  sectorShowcases: {
+    layoutMode: 'GRID',
+    columns: 4,
+    rows: 1,
+    itemCount: 4,
+    autoSyncCount: true
+  },
+  newlyRegisteredCompanies: {
+    layoutMode: 'GRID',
+    columns: 4,
+    rows: 2,
+    itemCount: 8,
     autoSyncCount: true
   },
   productsDirectory: {
@@ -159,16 +239,32 @@ export interface HomepageDisplayConfig {
   hiddenSupplierIds: string[];
   pinnedCategoryIds?: string[];
   hiddenCategoryIds?: string[];
+  sectionOrder?: string[];
+  heroColumnsOrder?: HeroColumnId[];
+  heroColumnVisibility?: {
+    categories: boolean;
+    banner: boolean;
+    quickRfq: boolean;
+  };
+  sectionStyles?: Record<string, HomepageSectionStyleConfig>;
+  customBlocks?: CustomPromoBlockConfig[];
   sectionVisibility: {
+    hero?: boolean;
     announcementBanner: boolean;
     recentRfqs: boolean;
     featuredProducts: boolean;
+    companyAds?: boolean;
+    tradeEvents?: boolean;
+    sectorShowcases?: boolean;
+    inlineRfqForm?: boolean;
     categoryShowcase: boolean;
+    newlyRegistered?: boolean;
     verifiedSuppliers: boolean;
     onboardingBanner: boolean;
     faqSection: boolean;
     whyChooseSection: boolean;
     regionBar: boolean;
+    [key: string]: boolean | undefined;
   };
   sectionLayouts?: SiteSectionLayouts;
 }
@@ -184,11 +280,26 @@ export const DEFAULT_HOMEPAGE_DISPLAY_CONFIG: HomepageDisplayConfig = {
   hiddenSupplierIds: [],
   pinnedCategoryIds: [],
   hiddenCategoryIds: [],
+  sectionOrder: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
+  heroColumnsOrder: [...DEFAULT_HERO_COLUMNS_ORDER],
+  heroColumnVisibility: {
+    categories: true,
+    banner: true,
+    quickRfq: true
+  },
+  sectionStyles: {},
+  customBlocks: [],
   sectionVisibility: {
+    hero: true,
     announcementBanner: true,
     recentRfqs: true,
     featuredProducts: true,
+    companyAds: true,
+    tradeEvents: true,
+    sectorShowcases: true,
+    inlineRfqForm: true,
     categoryShowcase: true,
+    newlyRegistered: true,
     verifiedSuppliers: true,
     onboardingBanner: true,
     faqSection: true,
@@ -200,6 +311,8 @@ export const DEFAULT_HOMEPAGE_DISPLAY_CONFIG: HomepageDisplayConfig = {
     recentRfqs: { ...DEFAULT_SITE_SECTION_LAYOUTS.recentRfqs },
     categoryShowcase: { ...DEFAULT_SITE_SECTION_LAYOUTS.categoryShowcase },
     verifiedSuppliers: { ...DEFAULT_SITE_SECTION_LAYOUTS.verifiedSuppliers },
+    sectorShowcases: { ...DEFAULT_SITE_SECTION_LAYOUTS.sectorShowcases! },
+    newlyRegisteredCompanies: { ...DEFAULT_SITE_SECTION_LAYOUTS.newlyRegisteredCompanies! },
     productsDirectory: { ...DEFAULT_SITE_SECTION_LAYOUTS.productsDirectory },
     buyLeadsDirectory: { ...DEFAULT_SITE_SECTION_LAYOUTS.buyLeadsDirectory },
     suppliersDirectory: { ...DEFAULT_SITE_SECTION_LAYOUTS.suppliersDirectory }
@@ -438,24 +551,24 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     heroHeadlineGradient: "Verified Global Buyers & Bulk RFQs",
     heroSubheadline: "Connect your factory directly with 125,000+ verified international importers, secure instant escrow protection, and scale your export revenue with zero friction.",
     heroTrustEyebrow: "Audited Global Manufacturers • Real-Time FOB & CIF Sourcing • Trade Assurance",
-    heroBgImage: "/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg",
+    heroBgImage: "/assets/uploads/trade-heaven-homepage-main-hero-background-902548d-1795615031839.webp",
     heroSlides: DEFAULT_HERO_BANNER_SLIDES,
     searchPlaceholder: "Search 500,000+ products, factory OEM services, CAS numbers, or HS codes...",
     tradeSpecialist: {
       name: "Elena Rostova",
       title: "Global Sourcing Director",
       quote: "Assisting enterprise buyers with verified factory matchmaking & Incoterms CIF logistics.",
-      avatar: "/assets/uploads/b2b_bulk_trade_hero_1795156798871.jpg",
+      avatar: "/assets/uploads/trade-heaven-verified-suppliers-header-banner-173c-1795615114431.webp",
       badge: "Verified Trade Specialist"
     },
-    bannerImageCol1: "/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg",
+    bannerImageCol1: "/assets/uploads/trade-heaven-homepage-main-hero-background-902548d-1795615031839.webp",
     bannerTitleCol1: "Verified Container Sourcing",
     bannerDescCol1: "Direct FOB / CIF container shipments with factory audit guarantee.",
-    bannerImageCol2: "/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg",
+    bannerImageCol2: "/assets/uploads/trade-heaven-verified-suppliers-header-banner-173c-1795615114431.webp",
     bannerTitleCol2: "2026 Global Sourcing & Manufacturing Expo",
     bannerSubtitleCol2: "Connect directly with 10,000+ verified Asian & European production plants.",
     bannerBadgeCol2: "FEATURED GLOBAL TRADE EVENT",
-    bannerImageCol3: "/assets/uploads/b2b_factory_machinery_hero_1795156798466.jpg",
+    bannerImageCol3: "/assets/uploads/category-machinery-industrial.jpg",
     bannerTitleCol3: "Gold Exporter Membership",
     bannerDescCol3: "Get 30 daily high-priority quotes and first-page catalog placement.",
     verifiedBuyersCount: "5,200,000+",

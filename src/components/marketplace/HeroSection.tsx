@@ -33,10 +33,12 @@ import {
   Calculator
 } from 'lucide-react';
 import {
+  BUNDLED_FALLBACK_SLIDES,
   getNormalizedHeroSlides,
   resolveHeroSlideImageSrc
 } from '../cms/HeroBannerSlidesEditor';
 import { DEFAULT_HERO_BANNER_SLIDES } from '../../data/defaultSiteContent';
+import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { CATEGORIES_TREE, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS, CURRENCY_RATES, GLOBAL_B2B_TRADE_METRICS } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
@@ -201,10 +203,22 @@ export const HeroSection: React.FC<Props> = ({
 
   // TradeWheel 3-column portal states (carousel, category flyout, quick RFQ mini-form)
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [failedHeroSlideSrcs, setFailedHeroSlideSrcs] = useState<Record<string, boolean>>({});
   const [hoveredPortalCatId, setHoveredPortalCatId] = useState<string | null>(null);
   const [quickRfqProduct, setQuickRfqProduct] = useState('');
   const [quickRfqQty, setQuickRfqQty] = useState('500');
   const [quickRfqUnit, setQuickRfqUnit] = useState('Units');
+
+  const displayConfig = useMemo(
+    () => mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig),
+    [siteContent?.homepageDisplayConfig]
+  );
+  const heroColumnsOrder = displayConfig.heroColumnsOrder || ['categories', 'banner', 'quickRfq'];
+  const heroColVisibility = displayConfig.heroColumnVisibility || {
+    categories: true,
+    banner: true,
+    quickRfq: true
+  };
 
   const containerRef = useRef<HTMLDivElement>(null);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
@@ -1749,10 +1763,28 @@ export const HeroSection: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* TRADEWHEEL-STYLE 3-COLUMN PORTAL SHOWCASE GRID */}
+      {/* TRADEWHEEL-STYLE 3-COLUMN PORTAL SHOWCASE GRID (Supports Drag-and-Drop Column Order & Visibility) */}
+      {(() => {
+        const showCategories = heroColVisibility.categories !== false;
+        const showBanner = heroColVisibility.banner !== false;
+        const showQuickRfq = heroColVisibility.quickRfq !== false;
+        const bannerColSpanClass =
+          showCategories && showQuickRfq
+            ? 'lg:col-span-6'
+            : showCategories || showQuickRfq
+            ? 'lg:col-span-9'
+            : 'lg:col-span-12';
+        const colPositionStyle = (colId: 'categories' | 'banner' | 'quickRfq') => {
+          const idx = heroColumnsOrder.indexOf(colId);
+          return idx >= 0 ? { order: idx + 1 } : undefined;
+        };
+
+        return (
       <div className="contents lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch">
         {/* COLUMN 1: LEFT "ALL CATEGORIES" INTERACTIVE SIDEBAR WITH FLYOUT */}
+        {showCategories && (
         <div
+          style={colPositionStyle('categories')}
           className="hidden lg:flex lg:col-span-3 relative bg-white border border-slate-200/90 rounded-xl flex-col shadow-2xs"
           onMouseLeave={handlePortalCategoryLeave}
         >
@@ -1935,9 +1967,14 @@ export const HeroSection: React.FC<Props> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* COLUMN 2: CENTER TRADEWHEEL-STYLE B2B PROMOTIONAL CAROUSEL & SHORTCUT STRIP */}
-        <div className="order-1 lg:order-none lg:col-span-6 flex flex-col gap-2.5 min-w-0">
+        {showBanner && (
+        <div
+          style={colPositionStyle('banner')}
+          className={`order-1 lg:order-none ${bannerColSpanClass} flex flex-col gap-2.5 min-w-0`}
+        >
           {/* Smooth Horizontal Sliding Carousel Banner (Zero Flicker / Glitter-Free) */}
           <div className="relative flex-1 min-h-[270px] sm:min-h-[315px] rounded-xl overflow-hidden bg-[#0F294D] border border-slate-200 group shadow-xs">
             {/* GPU-Composited Horizontal Sliding Track */}
@@ -1947,10 +1984,19 @@ export const HeroSection: React.FC<Props> = ({
             >
               {heroSlides.map((slide, idx) => {
                 const rawSrc = resolveHeroSlideImageSrc(slide, idx, hp.heroBgImage);
-                const optSrc = optimizeImageUrl(rawSrc, { width: 960 });
+                const bundledFallback = BUNDLED_FALLBACK_SLIDES[idx % BUNDLED_FALLBACK_SLIDES.length];
+                const isFailed = Boolean(rawSrc && failedHeroSlideSrcs[rawSrc]);
+                const effectiveRawSrc = isFailed || !rawSrc ? bundledFallback : rawSrc;
+                const optSrc =
+                  effectiveRawSrc === bundledFallback
+                    ? bundledFallback
+                    : optimizeImageUrl(effectiveRawSrc, { width: 960 });
                 const slideSrcSet =
-                  rawSrc && !rawSrc.startsWith('data:') && !rawSrc.startsWith('blob:')
-                    ? `${optimizeImageUrl(rawSrc, { width: 640 })} 640w, ${optimizeImageUrl(rawSrc, { width: 960 })} 960w, ${optimizeImageUrl(rawSrc, { width: 1280 })} 1280w`
+                  effectiveRawSrc &&
+                  effectiveRawSrc !== bundledFallback &&
+                  !effectiveRawSrc.startsWith('data:') &&
+                  !effectiveRawSrc.startsWith('blob:')
+                    ? `${optimizeImageUrl(effectiveRawSrc, { width: 640 })} 640w, ${optimizeImageUrl(effectiveRawSrc, { width: 960 })} 960w, ${optimizeImageUrl(effectiveRawSrc, { width: 1280 })} 1280w`
                     : undefined;
                 return (
                   <div
@@ -1965,6 +2011,11 @@ export const HeroSection: React.FC<Props> = ({
                       loading="eager"
                       decoding={idx === 0 ? 'sync' : 'async'}
                       {...(idx === 0 ? { fetchPriority: 'high' as const } : {})}
+                      onError={() => {
+                        if (rawSrc && rawSrc !== bundledFallback && !failedHeroSlideSrcs[rawSrc]) {
+                          setFailedHeroSlideSrcs(prev => ({ ...prev, [rawSrc]: true }));
+                        }
+                      }}
                       className="w-full h-full object-cover object-center select-none [backface-visibility:hidden] [transform:translateZ(0)]"
                     />
                     <div className="absolute inset-0 bg-gradient-to-r from-[#0B1F3A]/92 via-[#0B1F3A]/72 to-[#0B1F3A]/20" />
@@ -2120,9 +2171,14 @@ export const HeroSection: React.FC<Props> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* COLUMN 3: RIGHT ACCOUNT & "TELL US WHAT YOU NEED" QUICK RFQ DESK */}
-        <div className="order-4 lg:order-none lg:col-span-3 flex flex-col gap-3">
+        {showQuickRfq && (
+        <div
+          style={colPositionStyle('quickRfq')}
+          className="order-4 lg:order-none lg:col-span-3 flex flex-col gap-3"
+        >
           {/* Account Welcome Card */}
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-3">
             {effectiveUser ? (
@@ -2290,7 +2346,10 @@ export const HeroSection: React.FC<Props> = ({
             </div>
           </form>
         </div>
+        )}
       </div>
+        );
+      })()}
     </section>
   );
 };

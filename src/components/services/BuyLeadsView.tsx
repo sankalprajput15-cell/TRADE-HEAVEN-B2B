@@ -127,23 +127,24 @@ export const BuyLeadsView: React.FC<Props> = ({
         ?.buyLeadsDirectory || DEFAULT_SITE_SECTION_LAYOUTS.buyLeadsDirectory,
     [siteContent?.homepageDisplayConfig]
   );
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const initialRfqCount = Math.max(1, buyLeadsLayout.itemCount || 20);
+  const [itemsPerPage, setItemsPerPage] = useState(initialRfqCount);
   const [currentPage, setCurrentPage] = useState(1);
   const [showAllRfqsExpanded, setShowAllRfqsExpanded] = useState(false);
-  const prevConfiguredCountRef = useRef<number>(20);
+  const prevConfiguredCountRef = useRef<number>(initialRfqCount);
 
   useEffect(() => {
-    const nextRaw = Math.min(20, buyLeadsLayout.itemCount || 20);
+    const nextRaw = Math.max(1, buyLeadsLayout.itemCount || 20);
     if (prevConfiguredCountRef.current !== nextRaw) {
       prevConfiguredCountRef.current = nextRaw;
-      setItemsPerPage(Math.max(10, nextRaw));
+      setItemsPerPage(nextRaw);
       setCurrentPage(1);
     }
   }, [buyLeadsLayout.itemCount]);
 
   const rfqItemsPerPageOptions = useMemo(() => {
-    const base = [10, 20, 25, 50, 75, 100, Math.max(10, buyLeadsLayout.itemCount || 20)];
-    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
+    const base = [4, 8, 10, 12, 20, 25, 50, 75, 100, Math.max(1, buyLeadsLayout.itemCount || 20)];
+    return Array.from(new Set(base.filter(n => n >= 1))).sort((a, b) => a - b);
   }, [buyLeadsLayout.itemCount]);
   const [searchTerm, setSearchTerm] = useState(() => {
     if (initialSearch) return sanitizeSearchKeyword(initialSearch);

@@ -52,10 +52,12 @@ import { WholeSitePagePreviewModal } from './WholeSitePagePreviewModal';
 import { HeroBannerSlidesEditor } from '../cms/HeroBannerSlidesEditor';
 import { SectionGridLayoutControlBar } from './SectionGridLayoutControlBar';
 import { WholeSiteImageStudio } from './WholeSiteImageStudio';
+import { DragAndDropPageBuilder } from './DragAndDropPageBuilder';
 
 const WHOLE_SITE_DRAFT_STORAGE_KEY = 'th_whole_site_draft_v1';
 
 type SitePageKey =
+  | 'PAGE_BUILDER'
   | 'SITE_IMAGES'
   | 'HOMEPAGE'
   | 'SITE_GRID_MATRIX'
@@ -95,6 +97,15 @@ interface SitePageMeta {
 }
 
 const SITE_PAGES: SitePageMeta[] = [
+  {
+    key: 'PAGE_BUILDER',
+    group: 'Marketplace',
+    label: 'Pro Drag & Drop Builder',
+    routeView: 'HOMEPAGE',
+    routeQuery: 'Sections · Hero 3-Col · Cards & Grid',
+    summary: 'Visual drag-and-drop canvas to reorder homepage sections, swap Hero 3-column positions, adjust rows × columns, pin/reorder individual cards, and inspect/upload images.',
+    icon: Layers
+  },
   {
     key: 'SITE_IMAGES',
     group: 'Marketplace',
@@ -392,6 +403,7 @@ export const WholeSitePageControlCenter: React.FC<WholeSitePageControlCenterProp
       }));
       return {
         ...prev,
+        homepageDisplayConfig: liveMerged.homepageDisplayConfig,
         homepage: {
           ...prev.homepage,
           categoriesList: nextCats,
@@ -1610,6 +1622,19 @@ export const WholeSitePageControlCenter: React.FC<WholeSitePageControlCenterProp
                   }
                 }, 300);
               }}
+            />
+          )}
+
+          {/* ================= 0. PRO DRAG & DROP PAGE & ELEMENT BUILDER ================= */}
+          {selectedPage === 'PAGE_BUILDER' && (
+            <DragAndDropPageBuilder
+              displayConfig={displayConfig}
+              onUpdateDisplayConfig={updater =>
+                mutateDisplayConfig(updater, 'Updated layout in Pro Drag & Drop Page Builder')
+              }
+              onPublishNow={handlePublishLive}
+              isSaving={isPublishing}
+              products={syncedProducts}
             />
           )}
 

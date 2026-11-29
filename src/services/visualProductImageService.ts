@@ -7,6 +7,11 @@ export interface VisualProductImageCandidate {
   width?: number;
   height?: number;
   relevanceScore?: number;
+  alreadyInUseOnTradeHeaven?: boolean;
+  usedByCount?: number;
+  usedByRecordIds?: string[];
+  usedByTitles?: string[];
+  tradeHeavenTag?: string;
 }
 
 export interface VisualProductSearchResponse {
@@ -300,6 +305,24 @@ export function isMismatchedProductImageUrl(
     return true;
   }
   if (
+    /(pool|swim|spa|gunite|earthwork|resort)/i.test(target) &&
+    /(glove|nitrile|kevlar|helmet|boot|belt|leather|steel|diesel|coal|vanilla|shrimp|sunflower)/i.test(lowerUrl)
+  ) {
+    return true;
+  }
+  if (
+    /(glove|nitrile|kevlar|cut[-_]?level)/i.test(lowerUrl) &&
+    !/(glove|ppe|safety|nitrile|kevlar|latex|medical|surgical|examination|hand)/i.test(target)
+  ) {
+    return true;
+  }
+  if (
+    /(swimming[-_]?pool|gunite[-_]?pool|spa[-_]?pool|baja[-_]?shelf)/i.test(lowerUrl) &&
+    !/(pool|swim|spa|resort|gunite|water|earthwork)/i.test(target)
+  ) {
+    return true;
+  }
+  if (
     lowerUrl.includes('stainless-steel-heavy-coils') &&
     !/(steel|coil|sheet|metal|alloy|iron|galvanized|rebar|plate)/i.test(target)
   ) {
@@ -350,6 +373,20 @@ export function isMismatchedProductImageUrl(
   if (
     /(solar[-_]?panel|photovoltaic)/i.test(lowerUrl) &&
     !/(solar|photovoltaic|pv|monocrystalline|polycrystalline|renewable|inverter)/i.test(target)
+  ) {
+    return true;
+  }
+  if (
+    lowerUrl.includes('category-automotive-ev') &&
+    (!/(auto|vehicle|car\b|truck|ev\b|electric\s*vehicle|tire|tyre|brake|motor|engine|chassis)/i.test(target) ||
+      /(clearing|sewer|pool|swim|spa|trench|shoring|leather|belt|food|agri|textile)/i.test(target))
+  ) {
+    return true;
+  }
+  if (
+    lowerUrl.includes('category-electronics-semiconductors') &&
+    (!/(electronic|semiconductor|pcb|chip|circuit|sensor|led|computer|module|controller)/i.test(target) ||
+      /(wood\s*chipper|forestry|mulcher|excavator|trench|pool|leather|food|agri)/i.test(target))
   ) {
     return true;
   }
@@ -1607,6 +1644,104 @@ function buildClientAttachedRegistry(excludeProductId?: string, extraUsed?: Iter
     },
     add: addOne
   };
+}
+
+export interface TradeHeavenImageUsageInfo {
+  inUse: boolean;
+  count: number;
+  ownerIds: string[];
+  ownerTitles: string[];
+  tag: string;
+}
+
+const EXTERNAL_SOURCE_TO_LOCAL_USAGE = new Map<string, string>();
+
+export function recordExternalImageUsedOnTradeHeaven(externalUrl: string, localUrl: string): void {
+  const extClean = String(externalUrl || '').trim().split('?')[0].split('#')[0];
+  const locClean = String(localUrl || '').trim().split('?')[0].split('#')[0];
+  if (extClean && locClean) {
+    EXTERNAL_SOURCE_TO_LOCAL_USAGE.set(extClean, locClean);
+  }
+}
+
+export function getTradeHeavenImageUsageInfo(
+  candidateUrl: string | undefined | null,
+  excludeRecordId?: string,
+  extraUsageMap?: Map<string, Array<{ id: string; title: string }>>
+): TradeHeavenImageUsageInfo {
+  const raw = String(candidateUrl || '').trim();
+  if (!raw) {
+    return { inUse: false, count: 0, ownerIds: [], ownerTitles: [], tag: '' };
+  }
+  hydrateLocalMirrorMap();
+  const clean = raw.split('?')[0].split('#')[0];
+  const mirrored = (LOCAL_MIRROR_MAP.get(raw) || LOCAL_MIRROR_MAP.get(clean) || EXTERNAL_SOURCE_TO_LOCAL_USAGE.get(clean) || '').split('?')[0].split('#')[0];
+  const hashTok = extractClientUploadUrlHashToken(clean) || extractClientUploadUrlHashToken(mirrored);
+  const excl = String(excludeRecordId || '').trim();
+
+  const ownerIds: string[] = [];
+  const ownerTitles: string[] = [];
+  const addOwner = (id: string, title?: string) => {
+    const cid = String(id || '').trim();
+    if (!cid || (excl && cid === excl)) return;
+    if (!ownerIds.includes(cid)) {
+      ownerIds.push(cid);
+      ownerTitles.push(String(title || cid).trim());
+    }
+  };
+
+  if (extraUsageMap) {
+    const directHits = extraUsageMap.get(clean) || (mirrored ? extraUsageMap.get(mirrored) : undefined);
+    if (directHits) {
+      for (const h of directHits) addOwner(h.id, h.title);
+    }
+    if (hashTok) {
+      for (const [uKey, owners] of extraUsageMap.entries()) {
+        if (extractClientUploadUrlHashToken(uKey) === hashTok) {
+          for (const h of owners) addOwner(h.id, h.title);
+        }
+      }
+    }
+  }
+
+  const registry = buildClientAttachedRegistry(excl);
+  const isRegUsed = registry.isUsed(clean) || (mirrored ? registry.isUsed(mirrored) : false);
+  if (isRegUsed && ownerIds.length === 0) {
+    ownerIds.push('catalog-active');
+    ownerTitles.push('Trade Heaven Active Catalog');
+  }
+
+  const inUse = ownerIds.length > 0 || isRegUsed;
+  const count = Math.max(ownerIds.length, inUse ? 1 : 0);
+  return {
+    inUse,
+    count,
+    ownerIds,
+    ownerTitles,
+    tag: inUse
+      ? count > 1
+        ? `IN USE (${count}) · TRADE HEAVEN`
+        : 'IN USE · TRADE HEAVEN'
+      : 'AVAILABLE · UNIQUE'
+  };
+}
+
+export function annotateCandidatesWithTradeHeavenUsage(
+  candidates: VisualProductImageCandidate[],
+  excludeRecordId?: string,
+  extraUsageMap?: Map<string, Array<{ id: string; title: string }>>
+): VisualProductImageCandidate[] {
+  return (candidates || []).map(cand => {
+    const info = getTradeHeavenImageUsageInfo(cand?.url, excludeRecordId, extraUsageMap);
+    return {
+      ...cand,
+      alreadyInUseOnTradeHeaven: info.inUse,
+      usedByCount: info.count,
+      usedByRecordIds: info.ownerIds,
+      usedByTitles: info.ownerTitles,
+      tradeHeavenTag: info.tag
+    };
+  });
 }
 
 /**

@@ -11601,6 +11601,7 @@ app.get('/api.php', async (req, res) => {
   }
 
   if (action === 'get_content' || action === 'site_content' || action === 'get_homepage_config' || action === 'homepage_config') {
+    void pullNewerSiteContentFromLiveServer();
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     return res.json({
       success: true,
@@ -13129,6 +13130,14 @@ Message: ${formattedInquiry.message}`
             sectionLayouts: {
               ...(serverSiteContent?.homepageDisplayConfig?.sectionLayouts || {}),
               ...(cleanPayload.homepageDisplayConfig?.sectionLayouts || {})
+            },
+            sectionStyles: {
+              ...(serverSiteContent?.homepageDisplayConfig?.sectionStyles || {}),
+              ...(cleanPayload.homepageDisplayConfig?.sectionStyles || {})
+            },
+            heroColumnVisibility: {
+              ...(serverSiteContent?.homepageDisplayConfig?.heroColumnVisibility || {}),
+              ...(cleanPayload.homepageDisplayConfig?.heroColumnVisibility || {})
             }
           }
         : serverSiteContent?.homepageDisplayConfig;
@@ -17184,6 +17193,73 @@ async function replicateSiteContentToLiveServer(
   }
 }
 
+let lastLiveSiteContentPullMs = 0;
+let isLiveSiteContentPullInFlight = false;
+
+async function pullNewerSiteContentFromLiveServer(force = false): Promise<boolean> {
+  if (!LIVE_UPSTREAM_PROXY_ENABLED || isLiveSiteContentPullInFlight) return false;
+  const now = Date.now();
+  if (!force && now - lastLiveSiteContentPullMs < 15000) return false;
+  lastLiveSiteContentPullMs = now;
+  isLiveSiteContentPullInFlight = true;
+  try {
+    const res = await fetch(`${LIVE_TRADEHEAVEN_API_URL}?action=get_content&t=${now}`, {
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) return false;
+    const json: any = await res.json().catch(() => null);
+    const remoteContent = json?.data || json?.siteContent;
+    if (!remoteContent || typeof remoteContent !== 'object' || Array.isArray(remoteContent)) return false;
+    const remoteTs = Number(remoteContent.siteContentUpdatedAt || 0);
+    const localTs = Number((serverSiteContent as any)?.siteContentUpdatedAt || 0);
+    if (remoteTs <= 0 || (localTs > 0 && remoteTs <= localTs)) return false;
+
+    const mergedHomepage =
+      remoteContent.homepage && typeof remoteContent.homepage === 'object'
+        ? { ...(serverSiteContent?.homepage || {}), ...remoteContent.homepage }
+        : serverSiteContent?.homepage;
+    const mergedDisplayConfig =
+      remoteContent.homepageDisplayConfig && typeof remoteContent.homepageDisplayConfig === 'object'
+        ? {
+            ...(serverSiteContent?.homepageDisplayConfig || {}),
+            ...remoteContent.homepageDisplayConfig,
+            sectionVisibility: {
+              ...(serverSiteContent?.homepageDisplayConfig?.sectionVisibility || {}),
+              ...(remoteContent.homepageDisplayConfig?.sectionVisibility || {})
+            },
+            sectionLayouts: {
+              ...(serverSiteContent?.homepageDisplayConfig?.sectionLayouts || {}),
+              ...(remoteContent.homepageDisplayConfig?.sectionLayouts || {})
+            },
+            sectionStyles: {
+              ...(serverSiteContent?.homepageDisplayConfig?.sectionStyles || {}),
+              ...(remoteContent.homepageDisplayConfig?.sectionStyles || {})
+            },
+            heroColumnVisibility: {
+              ...(serverSiteContent?.homepageDisplayConfig?.heroColumnVisibility || {}),
+              ...(remoteContent.homepageDisplayConfig?.heroColumnVisibility || {})
+            }
+          }
+        : serverSiteContent?.homepageDisplayConfig;
+
+    serverSiteContent = {
+      ...(serverSiteContent || {}),
+      ...remoteContent,
+      ...(mergedHomepage ? { homepage: mergedHomepage } : {}),
+      ...(mergedDisplayConfig ? { homepageDisplayConfig: mergedDisplayConfig } : {}),
+      siteContentUpdatedAt: remoteTs
+    };
+    syncSiteContentCategoriesToImageOverrides(serverSiteContent);
+    invalidateSiteContentResponseCache();
+    saveServerSiteContentToDisk();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    isLiveSiteContentPullInFlight = false;
+  }
+}
+
 const currentServerImageEdits = new Map<string, number>();
 function recordCurrentServerImageEdit(pid: string | undefined | null, tsMs = Date.now()) {
   const clean = String(pid || '').trim();
@@ -19844,6 +19920,7 @@ function getOrBuildSiteContentResponseCache(): PrecompressedJsonCacheEntry {
 
 // GET /api/site-content
 app.get('/api/site-content', (req, res) => {
+  void pullNewerSiteContentFromLiveServer();
   const cached = getOrBuildSiteContentResponseCache();
   res.setHeader('ETag', cached.etag);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -19938,6 +20015,14 @@ app.put('/api/site-content', async (req, res) => {
           sectionLayouts: {
             ...(serverSiteContent?.homepageDisplayConfig?.sectionLayouts || {}),
             ...(cleanPayload.homepageDisplayConfig?.sectionLayouts || {})
+          },
+          sectionStyles: {
+            ...(serverSiteContent?.homepageDisplayConfig?.sectionStyles || {}),
+            ...(cleanPayload.homepageDisplayConfig?.sectionStyles || {})
+          },
+          heroColumnVisibility: {
+            ...(serverSiteContent?.homepageDisplayConfig?.heroColumnVisibility || {}),
+            ...(cleanPayload.homepageDisplayConfig?.heroColumnVisibility || {})
           }
         }
       : serverSiteContent?.homepageDisplayConfig;

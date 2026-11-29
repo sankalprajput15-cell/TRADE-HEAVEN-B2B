@@ -29,7 +29,11 @@ import {
   Headphones,
   ChevronLeft,
   ChevronRight,
-  Crown
+  Crown,
+  ArrowUp,
+  ArrowDown,
+  EyeOff,
+  Sliders
 } from 'lucide-react';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { securityService } from '../../services/securityService';
@@ -38,8 +42,12 @@ import { productImageManagerService } from '../../services/productImageManagerSe
 import { fixSingleCatalogImage } from '../../services/visualProductImageService';
 import { AdminQuickImageInspectorModal } from '../admin/AdminQuickImageInspectorModal';
 import { useSiteContent } from '../../context/SiteContentContext';
-import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
-import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
+import { DEFAULT_SITE_SECTION_LAYOUTS, DEFAULT_HOMEPAGE_SECTION_ORDER } from '../../data/defaultSiteContent';
+import {
+  mergeHomepageDisplayConfig,
+  getResponsiveGridColsClass,
+  normalizeSectionOrder
+} from '../../utils/gridLayoutUtils';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 import { api, getAllSuppliersWithUsers } from '../../services/apiService';
 import { resolveWorldCountryMeta } from '../../data/countriesData';
@@ -84,7 +92,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   onSelectCountry
 }) => {
   const { t, tText } = useLanguage();
-  const { siteContent } = useSiteContent();
+  const { siteContent, isLiveEditMode, updateSection } = useSiteContent();
   const displayConfig = React.useMemo(
     () => mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig),
     [siteContent?.homepageDisplayConfig]
@@ -94,6 +102,185 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const featuredProductsLayout = sectionLayouts.featuredProducts;
   const recentRfqsLayout = sectionLayouts.recentRfqs;
   const verifiedSuppliersLayout = sectionLayouts.verifiedSuppliers;
+  const sectorShowcasesLayout = sectionLayouts.sectorShowcases || DEFAULT_SITE_SECTION_LAYOUTS.sectorShowcases!;
+  const newlyRegisteredLayout =
+    sectionLayouts.newlyRegisteredCompanies || DEFAULT_SITE_SECTION_LAYOUTS.newlyRegisteredCompanies!;
+  const orderedSectionIds = React.useMemo(
+    () =>
+      normalizeSectionOrder(
+        displayConfig.sectionOrder || DEFAULT_HOMEPAGE_SECTION_ORDER,
+        displayConfig.customBlocks || []
+      ),
+    [displayConfig.sectionOrder, displayConfig.customBlocks]
+  );
+
+  const getSectionOrderIndex = React.useCallback(
+    (sectionId: string) => {
+      const idx = orderedSectionIds.indexOf(sectionId);
+      return idx >= 0 ? idx : 999;
+    },
+    [orderedSectionIds]
+  );
+
+  const handleMoveSectionInLiveEdit = React.useCallback(
+    (sectionId: string, delta: -1 | 1) => {
+      const idx = orderedSectionIds.indexOf(sectionId);
+      if (idx < 0) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= orderedSectionIds.length) return;
+      const nextOrder = [...orderedSectionIds];
+      const [moved] = nextOrder.splice(idx, 1);
+      nextOrder.splice(targetIdx, 0, moved);
+      void updateSection('homepageDisplayConfig', {
+        ...displayConfig,
+        sectionOrder: nextOrder
+      });
+    },
+    [orderedSectionIds, displayConfig, updateSection]
+  );
+
+  const handleHideSectionInLiveEdit = React.useCallback(
+    (sectionId: string) => {
+      void updateSection('homepageDisplayConfig', {
+        ...displayConfig,
+        sectionVisibility: {
+          ...displayConfig.sectionVisibility,
+          [sectionId]: false
+        }
+      });
+    },
+    [displayConfig, updateSection]
+  );
+
+  const handleUpdateSectionLayoutInLiveEdit = React.useCallback(
+    (
+      layoutKey: 'featuredProducts' | 'recentRfqs' | 'verifiedSuppliers' | 'sectorShowcases' | 'newlyRegisteredCompanies',
+      patch: Record<string, any>
+    ) => {
+      const current = (displayConfig.sectionLayouts as any)?.[layoutKey] || {};
+      void updateSection('homepageDisplayConfig', {
+        ...displayConfig,
+        sectionLayouts: {
+          ...displayConfig.sectionLayouts,
+          [layoutKey]: {
+            ...current,
+            ...patch
+          }
+        }
+      });
+    },
+    [displayConfig, updateSection]
+  );
+
+  const renderLiveEditSectionBar = (
+    sectionId: string,
+    label: string,
+    layoutKey?: 'featuredProducts' | 'recentRfqs' | 'verifiedSuppliers' | 'sectorShowcases' | 'newlyRegisteredCompanies'
+  ) => {
+    if (!isLiveEditMode) return null;
+    const idx = orderedSectionIds.indexOf(sectionId);
+    const layoutObj = layoutKey ? (sectionLayouts as any)?.[layoutKey] : null;
+    return (
+      <div className="mb-2 px-3 py-2 rounded-xl bg-slate-900/95 text-white border border-amber-400/50 shadow-md flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-2">
+          <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black uppercase tracking-wider text-[10px]">
+            Section #{idx >= 0 ? idx + 1 : '-'}
+          </span>
+          <span className="font-bold text-white">{label}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {layoutKey && layoutObj && (
+            <div className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+              <Sliders className="w-3 h-3 text-amber-400" />
+              <label className="text-[10px] text-slate-300 font-semibold">Cols:</label>
+              <select
+                value={layoutObj.columns || 4}
+                onChange={e =>
+                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                    columns: Number(e.target.value)
+                  })
+                }
+                className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
+              >
+                {[1, 2, 3, 4, 5, 6].map(n => (
+                  <option key={n} value={n}>
+                    {n} Col
+                  </option>
+                ))}
+              </select>
+
+              <label className="text-[10px] text-slate-300 font-semibold ml-1">Rows:</label>
+              <select
+                value={layoutObj.rows || 2}
+                onChange={e => {
+                  const rows = Number(e.target.value);
+                  const cols = Number(layoutObj.columns) || 4;
+                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                    rows,
+                    itemCount: Math.max(cols * rows, Number(layoutObj.itemCount) || cols * rows)
+                  });
+                }}
+                className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
+              >
+                {[1, 2, 3, 4, 5, 6, 8, 10].map(n => (
+                  <option key={n} value={n}>
+                    {n} Row
+                  </option>
+                ))}
+              </select>
+
+              <label className="text-[10px] text-slate-300 font-semibold ml-1">Total:</label>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={layoutObj.itemCount || 12}
+                onChange={e =>
+                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                    itemCount: Math.max(1, Math.min(60, Number(e.target.value) || 4))
+                  })
+                }
+                className="w-12 bg-slate-900 text-emerald-300 font-bold text-[11px] rounded px-1.5 py-0.5 border border-slate-700 text-center"
+              />
+            </div>
+          )}
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={idx <= 0}
+              onClick={() => handleMoveSectionInLiveEdit(sectionId, -1)}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="Move Section Up"
+            >
+              <ArrowUp className="w-3 h-3" />
+              <span>Up</span>
+            </button>
+            <button
+              type="button"
+              disabled={idx < 0 || idx >= orderedSectionIds.length - 1}
+              onClick={() => handleMoveSectionInLiveEdit(sectionId, 1)}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="Move Section Down"
+            >
+              <ArrowDown className="w-3 h-3" />
+              <span>Down</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleHideSectionInLiveEdit(sectionId)}
+              className="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="Hide Section"
+            >
+              <EyeOff className="w-3 h-3" />
+              <span>Hide</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
   const [selectedCategory, setSelectedCategory] = React.useState<string | null>(null);
   const [showAllSuppliers, setShowAllSuppliers] = React.useState(false);
   const [imageSyncVersion, setImageSyncVersion] = React.useState(0);
@@ -374,9 +561,12 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   }, [rawRfqsSource, currentUser, imageSyncVersion, displayConfig.hiddenRfqIds, displayConfig.pinnedRfqIds]);
 
   const [showAllHomeRfqs, setShowAllHomeRfqs] = React.useState(false);
+  const configuredRfqCount = Math.max(2, Number(recentRfqsLayout.itemCount) || 20);
+  const configuredRfqCols = Math.max(1, Math.min(6, Number(recentRfqsLayout.columns) || 2));
+  const configuredRfqRows = Math.max(1, Math.min(20, Number(recentRfqsLayout.rows) || 5));
 
   const displayedRfqs = React.useMemo(() => {
-    const rfqLimit = showAllHomeRfqs ? Math.max(40, activeRfqsPool.length) : 20;
+    const rfqLimit = showAllHomeRfqs ? Math.max(40, activeRfqsPool.length) : configuredRfqCount;
     const pinnedIds = displayConfig.pinnedRfqIds || [];
     const mode = displayConfig.featuredRfqsMode || 'PINNED_FIRST';
     if (mode !== 'AUTO_LATEST' && pinnedIds.length > 0) {
@@ -390,20 +580,26 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       return [...pinned, ...rest].slice(0, rfqLimit);
     }
     return activeRfqsPool.slice(0, rfqLimit);
-  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, showAllHomeRfqs]);
+  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, showAllHomeRfqs, configuredRfqCount]);
 
-  const [rfqViewMode, setRfqViewMode] = React.useState<'slide' | 'grid'>('slide');
+  const [rfqViewMode, setRfqViewMode] = React.useState<'slide' | 'grid'>(() =>
+    recentRfqsLayout.layoutMode === 'GRID' ? 'grid' : 'slide'
+  );
+  React.useEffect(() => {
+    setRfqViewMode(recentRfqsLayout.layoutMode === 'GRID' ? 'grid' : 'slide');
+  }, [recentRfqsLayout.layoutMode]);
+
   const [rfqSlideIndex, setRfqSlideIndex] = React.useState(0);
   const [rfqSlidePaused, setRfqSlidePaused] = React.useState(false);
 
   const rfqSlides = React.useMemo(() => {
-    const chunkSize = 10; // 2 columns x 5 compact rows fits cleanly under one mobile/desktop screen
+    const chunkSize = Math.max(2, configuredRfqCols * Math.min(5, configuredRfqRows));
     const pages: Array<typeof displayedRfqs> = [];
     for (let i = 0; i < displayedRfqs.length; i += chunkSize) {
       pages.push(displayedRfqs.slice(i, i + chunkSize));
     }
     return pages.length > 0 ? pages : [[]];
-  }, [displayedRfqs]);
+  }, [displayedRfqs, configuredRfqCols, configuredRfqRows]);
 
   React.useEffect(() => {
     if (rfqSlideIndex >= rfqSlides.length) {
@@ -412,12 +608,26 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   }, [rfqSlides.length, rfqSlideIndex]);
 
   React.useEffect(() => {
-    if (rfqViewMode !== 'slide' || rfqSlidePaused || rfqSlides.length <= 1) return;
+    if (
+      rfqViewMode !== 'slide' ||
+      recentRfqsLayout.autoSlide === false ||
+      rfqSlidePaused ||
+      rfqSlides.length <= 1
+    ) {
+      return;
+    }
+    const intervalMs = Math.max(2500, Number(recentRfqsLayout.autoSlideIntervalMs) || 5200);
     const timer = window.setInterval(() => {
       setRfqSlideIndex(prev => (prev + 1) % rfqSlides.length);
-    }, 5200);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [rfqViewMode, rfqSlidePaused, rfqSlides.length]);
+  }, [
+    rfqViewMode,
+    rfqSlidePaused,
+    rfqSlides.length,
+    recentRfqsLayout.autoSlide,
+    recentRfqsLayout.autoSlideIntervalMs
+  ]);
 
   const [liveCompanies, setLiveCompanies] = React.useState(() => {
     try {
@@ -459,6 +669,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const newlyRegisteredCompanies = React.useMemo(() => {
     const mockIds = new Set(MOCK_COMPANIES.map(c => c.id));
     const hiddenSet = new Set(displayConfig.hiddenSupplierIds || []);
+    const limit = Math.max(1, Number(newlyRegisteredLayout.itemCount) || 8);
     return liveCompanies
       .filter(c => {
         if (!c || hiddenSet.has(c.id)) return false;
@@ -469,9 +680,37 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             c.certifications.some(cert => String(cert).toLowerCase().includes('newly registered')));
         return isCustom || isFree;
       })
-      .slice(0, 8)
+      .slice(0, limit)
       .map(c => securityService.gateCompanyProfile(c, currentUser));
-  }, [liveCompanies, currentUser, displayConfig.hiddenSupplierIds]);
+  }, [liveCompanies, currentUser, displayConfig.hiddenSupplierIds, newlyRegisteredLayout.itemCount]);
+
+  // Deduplicate featuredProducts by resolved primary image URL on the first pass so two adjacent cards never repeat the same photo
+  const deduplicateProductsByImage = React.useCallback((list: Product[], limit: number): Product[] => {
+    const seenImg = new Set<string>();
+    const uniqueImgList: Product[] = [];
+    const deferredDuplicates: Product[] = [];
+    for (const p of list) {
+      if (!p) continue;
+      const resolved = productImageManagerService
+        .resolveImageSrc({
+          src: p.images?.[0],
+          productId: p.id,
+          productTitle: p.title,
+          category: p.category,
+          imageIndex: 0
+        })
+        .split('?')[0]
+        .trim();
+      if (resolved && !seenImg.has(resolved)) {
+        seenImg.add(resolved);
+        uniqueImgList.push(p);
+      } else {
+        deferredDuplicates.push(p);
+      }
+      if (uniqueImgList.length >= limit) break;
+    }
+    return [...uniqueImgList, ...deferredDuplicates].slice(0, limit);
+  }, []);
 
   const featuredProducts = React.useMemo(() => {
     const prodLimit = Math.max(1, featuredProductsLayout.itemCount || 12);
@@ -499,13 +738,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       const byId = new Map(topRatedPool.map(p => [p.id, p]));
       const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean) as Product[];
       if (mode === 'PINNED_ONLY' && pinned.length > 0) {
-        return pinned.slice(0, prodLimit);
+        return deduplicateProductsByImage(pinned, prodLimit);
       }
       const pinnedSet = new Set(pinned.map(p => p.id));
       const rest = topRatedPool.filter(p => !pinnedSet.has(p.id));
-      return [...pinned, ...rest].slice(0, prodLimit);
+      return deduplicateProductsByImage([...pinned, ...rest], prodLimit);
     }
-    return topRatedPool.slice(0, prodLimit);
+    return deduplicateProductsByImage(topRatedPool, prodLimit);
   }, [
     products,
     selectedCategory,
@@ -513,7 +752,8 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     displayConfig.pinnedProductIds,
     displayConfig.hiddenProductIds,
     displayConfig.featuredProductsMode,
-    featuredProductsLayout.itemCount
+    featuredProductsLayout.itemCount,
+    deduplicateProductsByImage
   ]);
 
   const displayedCompanies = React.useMemo(() => {
@@ -581,29 +821,39 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   };
 
   return (
-    <div id="tradewheel-homepage-root" className="space-y-6 sm:space-y-8 pb-20 md:pb-4">
+    <div id="tradewheel-homepage-root" className="flex flex-col gap-6 sm:gap-8 pb-20 md:pb-4">
       {/* 1. TRADEWHEEL-STYLE 3-COLUMN PORTAL HERO & OMNIBAR */}
-      <HeroSection
-        onSearch={handleHeroSearch}
-        onOpenCreateRfq={onOpenCreateRfq}
-        onOpenLiveTool={onOpenLiveTool}
-        products={products}
-        rfqs={rawRfqsSource}
-        selectedCurrency={selectedCurrency}
-        onSelectProduct={onSelectProduct}
-        onOpenStorefront={onOpenStorefront}
-        onNavigate={onNavigate}
-        onSelectRfq={onSelectRfq}
-        onOpenRegisterFree={onOpenRegisterFree}
-      />
+      {sectionVisibility.hero !== false && (
+        <div style={{ order: getSectionOrderIndex('hero') }}>
+          {renderLiveEditSectionBar('hero', '3-Column Portal Hero & Omnibar')}
+          <HeroSection
+            onSearch={handleHeroSearch}
+            onOpenCreateRfq={onOpenCreateRfq}
+            onOpenLiveTool={onOpenLiveTool}
+            products={products}
+            rfqs={rawRfqsSource}
+            selectedCurrency={selectedCurrency}
+            onSelectProduct={onSelectProduct}
+            onOpenStorefront={onOpenStorefront}
+            onNavigate={onNavigate}
+            onSelectRfq={onSelectRfq}
+            onOpenRegisterFree={onOpenRegisterFree}
+          />
+        </div>
+      )}
 
       {/* 1.5 ADMIN-PUBLISHED STOREFRONT BANNERS & ANNOUNCEMENTS */}
       {sectionVisibility.announcementBanner && (
-        <PlatformAnnouncementBanner variant="hero-banner" onNavigate={onNavigate} />
+        <div style={{ order: getSectionOrderIndex('announcementBanner') }}>
+          {renderLiveEditSectionBar('announcementBanner', 'Storefront Announcement Banner')}
+          <PlatformAnnouncementBanner variant="hero-banner" onNavigate={onNavigate} />
+        </div>
       )}
 
       {/* 2. TRADEWHEEL-STYLE LATEST BUY OFFERS — DOUBLE COLUMN & SMOOTH SLIDING SO ALL FITS ON SCREEN */}
       {sectionVisibility.recentRfqs && (
+      <div style={{ order: getSectionOrderIndex('recentRfqs') }}>
+      {renderLiveEditSectionBar('recentRfqs', 'Latest Buy Offers (RFQs)', 'recentRfqs')}
       <section
         id="recent-rfqs-section"
         className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3.5 shadow-2xs"
@@ -687,7 +937,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                     {rfqSlides.map((slideItems, slideIdx) => (
                       <div
                         key={`rfq-slide-${slideIdx}`}
-                        className="w-full shrink-0 grid grid-cols-2 gap-1.5 sm:gap-2.5"
+                        className={`w-full shrink-0 grid ${getResponsiveGridColsClass(configuredRfqCols, false, true)} gap-1.5 sm:gap-2.5`}
                       >
                         {slideItems.map((rfq: any) => (
                           <article
@@ -771,8 +1021,8 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               </div>
             ) : (
               <div className="space-y-3">
-                {/* Compact Double-Column Grid (2 columns on mobile AND desktop) */}
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
+                {/* Compact Responsive Grid honoring recentRfqsLayout.columns */}
+                <div className={`grid ${getResponsiveGridColsClass(configuredRfqCols, false, true)} gap-1.5 sm:gap-2.5`}>
                   {displayedRfqs.map((rfq: any) => (
                     <article
                       key={rfq.id}
@@ -877,11 +1127,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </div>
         )}
       </section>
+      </div>
       )}
 
       {/* 3. FEATURED TOP-RATED PRODUCTS AUTO-SLIDING CAROUSEL */}
       {sectionVisibility.featuredProducts && (
-        <>
+        <div style={{ order: getSectionOrderIndex('featuredProducts') }}>
+          {renderLiveEditSectionBar('featuredProducts', 'Latest & Featured Wholesale Products', 'featuredProducts')}
           <FeaturedProductsCarousel
             products={featuredProducts}
             selectedCategory={selectedCategory}
@@ -891,11 +1143,14 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             onViewAllProducts={() => onNavigate('PRODUCT_DIRECTORY')}
             formatPrice={formatPrice}
             isLoading={isLoadingProducts}
-            layoutMode="CAROUSEL"
+            layoutMode={featuredProductsLayout.layoutMode || 'CAROUSEL'}
             desktopColumns={featuredProductsLayout.columns}
             rows={featuredProductsLayout.rows}
             autoSlide={featuredProductsLayout.autoSlide !== false}
             autoSlideIntervalMs={featuredProductsLayout.autoSlideIntervalMs || 4500}
+            customHeading={displayConfig.sectionStyles?.featuredProducts?.customHeading}
+            customEyebrow={displayConfig.sectionStyles?.featuredProducts?.customEyebrow}
+            customSubheading={displayConfig.sectionStyles?.featuredProducts?.customSubheading}
             isAdminUser={isAdminUser}
             fixingProductIds={fixingProductIds}
             uploadingProductIds={uploadingProductIds}
@@ -923,214 +1178,304 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               }}
             />
           )}
-        </>
+        </div>
       )}
 
       {/* 3.2 AUTO-SLIDING COMPANY ADVERTISEMENTS SHOWCASE */}
-      <SlidingCompanyAdsSection
-        onOpenStorefront={onOpenStorefront}
-        onOpenCreateRfq={onOpenCreateRfq}
-        onNavigate={onNavigate}
-      />
+      {sectionVisibility.companyAds !== false && (
+        <div style={{ order: getSectionOrderIndex('companyAds') }}>
+          {renderLiveEditSectionBar('companyAds', 'Auto-Sliding Company Advertisements')}
+          <SlidingCompanyAdsSection
+            onOpenStorefront={onOpenStorefront}
+            onOpenCreateRfq={onOpenCreateRfq}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
 
       {/* 3.4 CONTINUOUSLY GLIDING GLOBAL TRADE EVENTS & EXPOS */}
-      <GlidingTradeEventsSection
-        onNavigate={onNavigate}
-        onOpenCreateRfq={onOpenCreateRfq}
-      />
+      {sectionVisibility.tradeEvents !== false && (
+        <div style={{ order: getSectionOrderIndex('tradeEvents') }}>
+          {renderLiveEditSectionBar('tradeEvents', 'Global Trade Events & Expos')}
+          <GlidingTradeEventsSection
+            onNavigate={onNavigate}
+            onOpenCreateRfq={onOpenCreateRfq}
+          />
+        </div>
+      )}
 
-      {/* 3.5 TRADEWHEEL-STYLE INDUSTRY SECTOR SHOWCASES (FEATURED SUPPLIERS + FEATURED PRODUCTS WITH G / GA / VIP BADGES) */}
+      {/* 3.5 TRADEWHEEL-STYLE INDUSTRY SECTOR SHOWCASES (FEATURED SUPPLIERS + FEATURED PRODUCTS WITH G / GA / VIP BADGES & ZERO DUPLICATE IMAGES) */}
+      {sectionVisibility.sectorShowcases !== false && (
+      <div style={{ order: getSectionOrderIndex('sectorShowcases') }}>
+      {renderLiveEditSectionBar('sectorShowcases', 'Industry Sector Showcases (6 Sectors)', 'sectorShowcases')}
       <section className="space-y-6">
-        {[
-          {
-            id: 'sector-agriculture',
-            title: 'AGRICULTURE & FOOD',
-            keywords: ['agriculture', 'rice', 'grain', 'spice', 'food', 'seed', 'oil', 'agro'],
-            suppliers: displayedCompanies.slice(0, 2)
-          },
-          {
-            id: 'sector-machinery',
-            title: 'MACHINERY & INDUSTRIAL',
-            keywords: ['machinery', 'industrial', 'machine', 'pump', 'cnc', 'generator', 'equipment', 'excavator'],
-            suppliers: displayedCompanies.slice(2, 4)
-          },
-          {
-            id: 'sector-apparel',
-            title: 'APPAREL & TEXTILES',
-            keywords: ['apparel', 'textile', 'garment', 'cotton', 'fabric', 'clothing', 'jacket', 'wear', 'leather'],
-            suppliers: displayedCompanies.slice(1, 3)
-          },
-          {
-            id: 'sector-beauty',
-            title: 'BEAUTY & PERSONAL CARE',
-            keywords: ['beauty', 'cosmetic', 'skin', 'care', 'hair', 'soap', 'essential', 'medical', 'health'],
-            suppliers: displayedCompanies.slice(3, 5)
-          },
-          {
-            id: 'sector-packaging',
-            title: 'PACKAGING, CHEMICALS & MINERALS',
-            keywords: ['packaging', 'chemical', 'mineral', 'jade', 'polymer', 'bottle', 'box', 'paper', 'steel', 'metal'],
-            suppliers: displayedCompanies.slice(0, 2)
-          },
-          {
-            id: 'sector-home-garden',
-            title: 'HOME, ELECTRONICS & SOLAR',
-            keywords: ['home', 'solar', 'electronic', 'led', 'battery', 'furniture', 'appliance', 'lighting'],
-            suppliers: displayedCompanies.slice(2, 4)
+        {(() => {
+          const allCatalog = productImageManagerService.applyOverridesToProductList(
+            products && products.length > 0 ? products : MOCK_PRODUCTS
+          );
+          const allSuppliersPool =
+            liveCompanies && liveCompanies.length > 0 ? liveCompanies : MOCK_COMPANIES;
+
+          // Seed used product IDs and image URLs with top visible featuredProducts so Sector Showcases never repeat the same photo as Latest Products
+          const usedSectorProductIds = new Set<string>();
+          const usedSectorImageUrls = new Set<string>();
+          for (const fp of featuredProducts.slice(0, 6)) {
+            if (!fp) continue;
+            usedSectorProductIds.add(fp.id);
+            const fpImg = productImageManagerService
+              .resolveImageSrc({
+                src: fp.images?.[0],
+                productId: fp.id,
+                productTitle: fp.title,
+                category: fp.category,
+                imageIndex: 0
+              })
+              .split('?')[0]
+              .trim();
+            if (fpImg) usedSectorImageUrls.add(fpImg);
           }
-        ].map((sector, sectorIdx) => {
-          const allCatalog = products && products.length > 0 ? products : MOCK_PRODUCTS;
-          const matchedSectorProducts = allCatalog
-            .filter(p => {
-              if (!p) return false;
+
+          const usedSectorSupplierIds = new Set<string>();
+          const usedSectorSupplierImages = new Set<string>();
+          const cardsPerSector = Math.max(2, Math.min(8, Number(sectorShowcasesLayout.columns) || 4));
+          const sectorGridClass = getResponsiveGridColsClass(cardsPerSector, false, true);
+
+          const sectorDefinitions = [
+            {
+              id: 'sector-agriculture',
+              title: 'AGRICULTURE & FOOD',
+              keywords: ['agriculture', 'rice', 'grain', 'spice', 'food', 'seed', 'oil', 'agro', 'vanilla', 'shrimp', 'sugar', 'mango', 'cashew']
+            },
+            {
+              id: 'sector-machinery',
+              title: 'MACHINERY & INDUSTRIAL',
+              keywords: ['machinery', 'industrial', 'machine', 'pump', 'cnc', 'generator', 'equipment', 'excavator', 'chipper', 'foundry', 'conveyor', 'trench']
+            },
+            {
+              id: 'sector-apparel',
+              title: 'APPAREL & TEXTILES',
+              keywords: ['apparel', 'textile', 'garment', 'cotton', 'fabric', 'clothing', 'jacket', 'wear', 'leather', 'denim', 'embroidery', 'belt']
+            },
+            {
+              id: 'sector-beauty',
+              title: 'BEAUTY, MEDICAL & PERSONAL CARE',
+              keywords: ['beauty', 'cosmetic', 'skin', 'care', 'hair', 'soap', 'essential', 'medical', 'health', 'diagnostic', 'surgical', 'glove', 'kevlar']
+            },
+            {
+              id: 'sector-packaging',
+              title: 'PACKAGING, CHEMICALS & MINERALS',
+              keywords: ['packaging', 'chemical', 'mineral', 'jade', 'polymer', 'bottle', 'solvent', 'steel', 'metal', 'copper', 'coal', 'en590', 'diesel']
+            },
+            {
+              id: 'sector-home-garden',
+              title: 'HOME, ELECTRONICS & SOLAR',
+              keywords: ['home', 'solar', 'electronic', 'led', 'battery', 'pcb', 'pool', 'swimming', 'spa', 'gas', 'generation']
+            }
+          ];
+
+          return sectorDefinitions.map((sector, sectorIdx) => {
+            // 1. Pick distinct products for this sector with distinct resolved image URLs
+            const sectorProducts: Product[] = [];
+            const resolveProdImg = (p: Product) =>
+              productImageManagerService
+                .resolveImageSrc({
+                  src: p.images?.[0],
+                  productId: p.id,
+                  productTitle: p.title,
+                  category: p.category,
+                  imageIndex: 0
+                })
+                .split('?')[0]
+                .trim();
+
+            for (const p of allCatalog) {
+              if (!p || usedSectorProductIds.has(p.id)) continue;
               const hay = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
-              return sector.keywords.some(kw => hay.includes(kw));
-            })
-            .slice(0, 4);
-          const sectorProducts =
-            matchedSectorProducts.length >= 4
-              ? matchedSectorProducts
-              : allCatalog.slice((sectorIdx * 4) % Math.max(1, allCatalog.length), ((sectorIdx * 4) % Math.max(1, allCatalog.length)) + 4);
-          const sectorSuppliers =
-            sector.suppliers.length >= 2 ? sector.suppliers : MOCK_COMPANIES.slice(0, 2);
+              if (!sector.keywords.some(kw => hay.includes(kw))) continue;
+              const img = resolveProdImg(p);
+              if (img && usedSectorImageUrls.has(img)) continue;
+              usedSectorProductIds.add(p.id);
+              if (img) usedSectorImageUrls.add(img);
+              sectorProducts.push(p);
+              if (sectorProducts.length >= cardsPerSector) break;
+            }
 
-          return (
-            <div
-              key={sector.id}
-              className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
-            >
-              {/* Sector Title Header */}
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#EA580C]/10 border border-[#EA580C]/30 text-[#EA580C] flex items-center justify-center shrink-0">
-                    <Building2 className="w-4 h-4" />
+            // Second pass if sector needed more cards: allow any unused product with an unused image URL
+            if (sectorProducts.length < cardsPerSector) {
+              for (const p of allCatalog) {
+                if (!p || usedSectorProductIds.has(p.id)) continue;
+                const img = resolveProdImg(p);
+                if (img && usedSectorImageUrls.has(img)) continue;
+                usedSectorProductIds.add(p.id);
+                if (img) usedSectorImageUrls.add(img);
+                sectorProducts.push(p);
+                if (sectorProducts.length >= cardsPerSector) break;
+              }
+            }
+
+            // 2. Pick distinct suppliers for this sector so ra/liz/macon/OC Power never repeat across sectors
+            const sectorSuppliers: typeof allSuppliersPool = [];
+            for (const supp of allSuppliersPool) {
+              if (!supp || usedSectorSupplierIds.has(supp.id)) continue;
+              const hay = `${supp.companyName || ''} ${supp.businessType || ''} ${supp.description || ''}`.toLowerCase();
+              if (sector.keywords.some(kw => hay.includes(kw))) {
+                usedSectorSupplierIds.add(supp.id);
+                sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
+                if (sectorSuppliers.length >= 2) break;
+              }
+            }
+            if (sectorSuppliers.length < 2) {
+              const startOffset = (sectorIdx * 2) % Math.max(1, allSuppliersPool.length);
+              for (let i = 0; i < allSuppliersPool.length && sectorSuppliers.length < 2; i++) {
+                const candidate = allSuppliersPool[(startOffset + i) % allSuppliersPool.length];
+                if (candidate && !usedSectorSupplierIds.has(candidate.id)) {
+                  usedSectorSupplierIds.add(candidate.id);
+                  sectorSuppliers.push(securityService.gateCompanyProfile(candidate, currentUser));
+                }
+              }
+            }
+
+            return (
+              <div
+                key={sector.id}
+                className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
+              >
+                {/* Sector Title Header */}
+                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#EA580C]/10 border border-[#EA580C]/30 text-[#EA580C] flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <h3 className="text-base sm:text-lg font-black text-[#0F294D] tracking-tight truncate">
+                      {sector.title}
+                    </h3>
                   </div>
-                  <h3 className="text-base sm:text-lg font-black text-[#0F294D] tracking-tight truncate">
-                    {sector.title}
-                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToCategory) {
+                        onNavigateToCategory('ALL', sector.keywords[0]);
+                      } else {
+                        onNavigate('PRODUCT_DIRECTORY');
+                      }
+                    }}
+                    className="text-xs font-bold text-[#EA580C] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <span>View All</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToCategory) {
-                      onNavigateToCategory('ALL', sector.keywords[0]);
-                    } else {
-                      onNavigate('PRODUCT_DIRECTORY');
-                    }
-                  }}
-                  className="text-xs font-bold text-[#EA580C] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <span>View All</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
 
-              {/* Featured Suppliers Row (Clean Monogram Badges — Zero Unwanted Images) */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {sectorSuppliers.map((supp, sIdx) => {
-                    const initials = (supp.companyName || 'TH')
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map(w => w[0] || '')
-                      .join('')
-                      .toUpperCase();
-                    const suppMedia = resolveSupplierProductMedia(supp, products && products.length > 0 ? products : MOCK_PRODUCTS);
-                    return (
-                      <button
-                        key={`${sector.id}-supp-${supp.id || sIdx}`}
-                        type="button"
-                        onClick={() => onOpenStorefront(supp.id)}
-                        className="p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
-                      >
-                        <SafeImage
-                          src={suppMedia.productOfSupplyImage}
-                          fallbackSrc={suppMedia.productOfSupplyImage}
-                          alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
-                          supplierName={supp.companyName}
-                          productId={suppMedia.productOfSupplyId}
-                          productTitle={suppMedia.productOfSupplyTitle}
-                          category={suppMedia.productOfSupplyCategory}
-                          type="product"
-                          isThumbnail={true}
-                          className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 shrink-0 shadow-2xs"
-                          imgClassName="group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
-                            {supp.companyName}
-                          </div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-                            <CountryFlag country={supp.country} size="xs" />
-                            <span className="truncate">{supp.country}</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Featured Products 2x2 / 4-Col Grid with Top-Right Tier Corner Badges (G / GA / VIP) */}
-              <div className="space-y-2 pt-1">
-                <div className="text-xs font-bold text-slate-700">Featured Products</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                  {sectorProducts.map((prod, pIdx) => {
-                    const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
-                    const badgeLabel =
-                      prod.supplierTier === 'VIP'
-                        ? 'VIP'
-                        : prod.supplierTier === 'PLATINUM' || pIdx % 2 === 1
-                        ? 'GA'
-                        : 'G';
-                    return (
-                      <article
-                        key={`${sector.id}-prod-${prod.id || pIdx}`}
-                        onClick={() => onSelectProduct(prod)}
-                        className="bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
-                      >
-                        <div className="relative aspect-square bg-slate-50 border-b border-slate-100 overflow-hidden">
+                {/* Featured Suppliers Row (Sector-Matched & Deduplicated Product-of-Supply Thumbnails) */}
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {sectorSuppliers.map((supp, sIdx) => {
+                      const suppMedia = resolveSupplierProductMedia(
+                        supp,
+                        allCatalog,
+                        usedSectorSupplierImages
+                      );
+                      return (
+                        <button
+                          key={`${sector.id}-supp-${supp.id || sIdx}`}
+                          type="button"
+                          onClick={() => onOpenStorefront(supp.id)}
+                          className="p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
+                        >
                           <SafeImage
-                            src={imgUrl}
-                            alt={prod.title}
-                            productId={prod.id}
-                            productTitle={prod.title}
-                            category={prod.category}
+                            src={suppMedia.productOfSupplyImage}
+                            fallbackSrc={suppMedia.productOfSupplyImage}
+                            alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
+                            supplierName={supp.companyName}
+                            productId={suppMedia.productOfSupplyId}
+                            productTitle={suppMedia.productOfSupplyTitle}
+                            category={suppMedia.productOfSupplyCategory}
                             type="product"
                             isThumbnail={true}
-                            loading="eager"
-                            decoding="async"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 shrink-0 shadow-2xs"
+                            imgClassName="group-hover:scale-105 transition-transform duration-300"
                           />
-                          <div
-                            className={`absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded text-[10px] font-black tracking-tight shadow-2xs border ${
-                              badgeLabel === 'VIP'
-                                ? 'bg-[#0F294D] text-amber-300 border-amber-400/50'
-                                : badgeLabel === 'GA'
-                                ? 'bg-[#EA580C] text-white border-orange-300/50'
-                                : 'bg-amber-400 text-slate-950 border-amber-500/60'
-                            }`}
-                          >
-                            {badgeLabel}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
+                              {supp.companyName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                              <CountryFlag country={supp.country} size="xs" />
+                              <span className="truncate">{supp.country}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="p-3">
-                          <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#0F294D] line-clamp-2 leading-snug min-h-[2rem]">
-                            {prod.title}
-                          </h4>
-                        </div>
-                      </article>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Featured Products Grid with Top-Right Tier Corner Badges (G / GA / VIP) */}
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-bold text-slate-700">Featured Products</div>
+                  <div className={`grid ${sectorGridClass} gap-3.5`}>
+                    {sectorProducts.map((prod, pIdx) => {
+                      const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
+                      const badgeLabel =
+                        prod.supplierTier === 'VIP'
+                          ? 'VIP'
+                          : prod.supplierTier === 'PLATINUM' || pIdx % 2 === 1
+                          ? 'GA'
+                          : 'G';
+                      return (
+                        <article
+                          key={`${sector.id}-prod-${prod.id || pIdx}`}
+                          onClick={() => onSelectProduct(prod)}
+                          className="bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
+                        >
+                          <div className="relative aspect-square bg-slate-50 border-b border-slate-100 overflow-hidden">
+                            <SafeImage
+                              src={imgUrl}
+                              alt={prod.title}
+                              productId={prod.id}
+                              productTitle={prod.title}
+                              category={prod.category}
+                              type="product"
+                              isThumbnail={true}
+                              loading="eager"
+                              decoding="async"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div
+                              className={`absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded text-[10px] font-black tracking-tight shadow-2xs border ${
+                                badgeLabel === 'VIP'
+                                  ? 'bg-[#0F294D] text-amber-300 border-amber-400/50'
+                                  : badgeLabel === 'GA'
+                                  ? 'bg-[#EA580C] text-white border-orange-300/50'
+                                  : 'bg-amber-400 text-slate-950 border-amber-500/60'
+                              }`}
+                            >
+                              {badgeLabel}
+                            </div>
+                          </div>
+                          <div className="p-3">
+                            <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#0F294D] line-clamp-2 leading-snug min-h-[2rem]">
+                              {prod.title}
+                            </h4>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          });
+        })()}
       </section>
+      </div>
+      )}
 
       {/* 3.8 TRADEWHEEL-STYLE INLINE "LET THE RIGHT SUPPLIER FIND YOU WITH RFQ" CARD */}
+      {sectionVisibility.inlineRfqForm !== false && (
+      <div style={{ order: getSectionOrderIndex('inlineRfqForm') }}>
+      {renderLiveEditSectionBar('inlineRfqForm', 'Inline RFQ Requirement Form')}
       <section className="bg-white border-2 border-[#0F294D]/15 rounded-2xl p-5 sm:p-7 shadow-xs">
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="text-center sm:text-left">
@@ -1188,9 +1533,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </form>
         </div>
       </section>
+      </div>
+      )}
 
       {/* 4. VERIFIED B2B INDUSTRIES & CATEGORY SHOWCASE */}
       {sectionVisibility.categoryShowcase && (
+      <div style={{ order: getSectionOrderIndex('categoryShowcase') }}>
+      {renderLiveEditSectionBar('categoryShowcase', 'Verified B2B Industries & Category Showcase')}
       <CategoryMegaMenu
         selectedCategory={selectedCategory}
         onSelectCategory={handleSelectCategoryFromMenu}
@@ -1206,10 +1555,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         onNavigate={onNavigate}
         onOpenCreateRfq={onOpenCreateRfq}
       />
+      </div>
       )}
 
       {/* 4.9 NEWLY REGISTERED GLOBAL COMPANIES — INSTANT RECOGNITION & UPGRADE INSPIRATION */}
-      {newlyRegisteredCompanies.length > 0 && (
+      {sectionVisibility.newlyRegistered !== false && newlyRegisteredCompanies.length > 0 && (
+        <div style={{ order: getSectionOrderIndex('newlyRegistered') }}>
+        {renderLiveEditSectionBar('newlyRegistered', 'Latest Registered Companies', 'newlyRegisteredCompanies')}
         <section className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
             <div>
@@ -1245,15 +1597,18 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {newlyRegisteredCompanies.map((company, idx) => {
-              const compMedia = resolveSupplierProductMedia(
-                company,
-                products && products.length > 0 ? products : MOCK_PRODUCTS
-              );
-              const isFree = String(company.tier || '').toUpperCase() === 'FREE';
-              const countryMeta = resolveWorldCountryMeta(company.country || 'global');
-              return (
+          <div className={`grid ${getResponsiveGridColsClass(newlyRegisteredLayout.columns || 4, false, true)} gap-3`}>
+            {(() => {
+              const usedNewRegImages = new Set<string>();
+              return newlyRegisteredCompanies.map((company, idx) => {
+                const compMedia = resolveSupplierProductMedia(
+                  company,
+                  products && products.length > 0 ? products : MOCK_PRODUCTS,
+                  usedNewRegImages
+                );
+                const isFree = String(company.tier || '').toUpperCase() === 'FREE';
+                const countryMeta = resolveWorldCountryMeta(company.country || 'global');
+                return (
                 <article
                   key={`newly-reg-${company.id || idx}`}
                   onClick={() => onOpenStorefront(company.id)}
@@ -1330,14 +1685,18 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                     )}
                   </div>
                 </article>
-              );
-            })}
+                );
+              });
+            })()}
           </div>
         </section>
+        </div>
       )}
 
       {/* 5. AUDITED GLOBAL MANUFACTURERS & SUPPLIERS SHOWCASE */}
       {sectionVisibility.verifiedSuppliers && (
+      <div style={{ order: getSectionOrderIndex('verifiedSuppliers') }}>
+      {renderLiveEditSectionBar('verifiedSuppliers', 'Audited Global Manufacturers & Suppliers', 'verifiedSuppliers')}
       <section className="cv-auto bg-[#F8FAFC] text-slate-900 rounded-2xl p-5 sm:p-8 space-y-6 border border-slate-200 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
@@ -1364,11 +1723,17 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         </div>
 
         <div className={`grid ${getResponsiveGridColsClass(verifiedSuppliersLayout.columns)} gap-4`}>
-          {displayedCompanies.map((company, index) => {
-            const compMedia = resolveSupplierProductMedia(company, products && products.length > 0 ? products : MOCK_PRODUCTS);
-            const isFreeCompany = String(company.tier || '').toUpperCase() === 'FREE';
-            const countryMeta = resolveWorldCountryMeta(company.country || 'global');
-            return (
+          {(() => {
+            const usedAuditedSupplierImages = new Set<string>();
+            return displayedCompanies.map((company, index) => {
+              const compMedia = resolveSupplierProductMedia(
+                company,
+                products && products.length > 0 ? products : MOCK_PRODUCTS,
+                usedAuditedSupplierImages
+              );
+              const isFreeCompany = String(company.tier || '').toUpperCase() === 'FREE';
+              const countryMeta = resolveWorldCountryMeta(company.country || 'global');
+              return (
             <article
               key={company.id || index}
               onClick={() => onOpenStorefront(company.id)}
@@ -1473,8 +1838,9 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 </span>
               </div>
             </article>
-            );
-          })}
+              );
+            });
+          })()}
         </div>
 
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
@@ -1503,10 +1869,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </div>
         </div>
       </section>
+      </div>
       )}
 
       {/* 6. PARTNER ONBOARDING BANNER */}
       {sectionVisibility.onboardingBanner && (
+      <div style={{ order: getSectionOrderIndex('onboardingBanner') }}>
+      {renderLiveEditSectionBar('onboardingBanner', 'Partner Onboarding Banner')}
       <section className="cv-auto bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-2xs">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 max-w-2xl text-center sm:text-left">
@@ -1570,15 +1939,21 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </div>
         </div>
       </section>
+      </div>
       )}
 
       {/* 7. DYNAMIC FAQS ACCORDION */}
       {sectionVisibility.faqSection && (
-        <DynamicFaqSection onOpenContactModal={onOpenCreateRfq} />
+        <div style={{ order: getSectionOrderIndex('faqSection') }}>
+          {renderLiveEditSectionBar('faqSection', 'Dynamic FAQs Accordion')}
+          <DynamicFaqSection onOpenContactModal={onOpenCreateRfq} />
+        </div>
       )}
 
       {/* 8. WHY CHOOSE TRADE HEAVEN & DIRECT DESK */}
       {sectionVisibility.whyChooseSection && (
+      <div style={{ order: getSectionOrderIndex('whyChooseSection') }}>
+      {renderLiveEditSectionBar('whyChooseSection', 'Why Choose Trade Heaven & Direct Desk')}
       <section className="cv-auto bg-white text-slate-900 rounded-2xl p-6 sm:p-9 space-y-7 border border-slate-200 shadow-2xs">
         <div className="max-w-3xl space-y-2">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
@@ -1651,10 +2026,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </a>
         </div>
       </section>
+      </div>
       )}
 
       {/* 9. GLOBAL BUYERS & SUPPLIERS BY REGION BAR */}
       {sectionVisibility.regionBar && (
+      <div style={{ order: getSectionOrderIndex('regionBar') }}>
+      {renderLiveEditSectionBar('regionBar', 'Global Buyers & Suppliers by Region Bar')}
       <SuppliersByRegionBar
         onSelectCountry={(countryId) => {
           if (onSelectCountry) {
@@ -1673,7 +2051,73 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
+      </div>
       )}
+
+      {/* 10. CUSTOM PROMO BLOCKS CREATED VIA DRAG & DROP PAGE BUILDER */}
+      {(displayConfig.customBlocks || [])
+        .filter(block => block && sectionVisibility[block.id] !== false)
+        .map(block => {
+          const themeClasses =
+            block.surface === 'navy'
+              ? 'bg-[#0F294D] text-white border-[#0F294D]'
+              : block.surface === 'amber'
+              ? 'bg-gradient-to-r from-[#EA580C] to-amber-600 text-white border-orange-500'
+              : block.surface === 'slate'
+              ? 'bg-slate-900 text-white border-slate-800'
+              : 'bg-white text-slate-900 border-slate-200';
+          return (
+            <div key={block.id} style={{ order: getSectionOrderIndex(block.id) }}>
+              {renderLiveEditSectionBar(block.id, `Custom Block: ${block.title}`)}
+              <section className={`rounded-2xl p-6 sm:p-8 border shadow-2xs ${themeClasses}`}>
+                <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 max-w-2xl text-center sm:text-left">
+                    {block.imageUrl && (
+                      <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-white/20 bg-slate-100">
+                        <SafeImage
+                          src={block.imageUrl}
+                          alt={block.title}
+                          type="product"
+                          className="w-full h-full"
+                          imgClassName="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="space-y-1.5">
+                      {(block.eyebrow || block.subtitle) && (
+                        <div className="text-[11px] font-bold uppercase tracking-wider opacity-85">
+                          {block.eyebrow || block.subtitle}
+                        </div>
+                      )}
+                      <h2 className="text-xl sm:text-2xl font-black leading-tight">{block.title}</h2>
+                      {block.body && (
+                        <p className="text-xs sm:text-sm opacity-90 leading-relaxed">{block.body}</p>
+                      )}
+                    </div>
+                  </div>
+                  {block.ctaLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (block.ctaView === 'POST_BUY_REQUIREMENT') onOpenCreateRfq();
+                        else if (block.ctaView) onNavigate(block.ctaView as ActiveView);
+                        else onNavigate('PRODUCT_DIRECTORY');
+                      }}
+                      className={`px-5 py-3 rounded-xl font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
+                        block.surface === 'white'
+                          ? 'bg-[#0F294D] hover:bg-blue-900 text-white'
+                          : 'bg-white hover:bg-slate-100 text-slate-900'
+                      }`}
+                    >
+                      <span>{block.ctaLabel}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
+          );
+        })}
     </div>
   );
 };

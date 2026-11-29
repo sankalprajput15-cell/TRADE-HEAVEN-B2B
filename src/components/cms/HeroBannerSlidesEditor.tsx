@@ -22,10 +22,17 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 
-const BUNDLED_FALLBACK_SLIDES = [
+export const BUNDLED_FALLBACK_SLIDES = [
   heroLogisticsBanner,
   heroFactoryBanner,
   heroAgriBanner
+];
+
+const MISSING_HERO_UPLOAD_PATTERNS = [
+  'trade-heaven-global-cargo-shipping-port-logistics-f05e0ba6460a.webp',
+  '/assets/uploads/b2b_bulk_trade_hero_',
+  '/assets/uploads/b2b_factory_machinery_hero_',
+  '/assets/uploads/b2b_global_logistics_hero_'
 ];
 
 /**
@@ -40,7 +47,14 @@ export function resolveHeroSlideImageSrc(
   const cleanCustom = (url?: string) => {
     const trimmed = (url || '').trim();
     if (!trimmed) return '';
-    if (trimmed.includes('unsplash.com') || trimmed.includes('vecteezy_')) return '';
+    const lower = trimmed.toLowerCase();
+    if (
+      lower.includes('unsplash.com') ||
+      lower.includes('vecteezy_') ||
+      MISSING_HERO_UPLOAD_PATTERNS.some(pat => lower.includes(pat))
+    ) {
+      return '';
+    }
     return trimmed.replace(/^\/assets\/aistudio\//, '/assets/uploads/');
   };
 
