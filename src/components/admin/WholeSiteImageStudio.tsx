@@ -290,18 +290,26 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const selectedRowsUploadInputRef = useRef<HTMLInputElement | null>(null);
   const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const refreshFromServerRef = useRef(refreshFromServer);
+  refreshFromServerRef.current = refreshFromServer;
+  const loadInventoryInFlightRef = useRef<Promise<void> | null>(null);
+
   const loadAllInventory = useCallback(async (forceSync = false) => {
-    setIsLoadingInventory(true);
-    try {
-      if (forceSync) {
-        await Promise.allSettled([
-          productImageManagerService.syncFromServer(true, false, {
-            bypassCooldown: true,
-            emitEvenIfUnchanged: true
-          }),
-          refreshFromServer()
-        ]);
-      } else {
+    if (loadInventoryInFlightRef.current) {
+      return loadInventoryInFlightRef.current;
+    }
+    const run = (async () => {
+      setIsLoadingInventory(true);
+      try {
+        if (forceSync) {
+          await Promise.allSettled([
+            productImageManagerService.syncFromServer(true, false, {
+              bypassCooldown: true,
+              emitEvenIfUnchanged: true
+            }),
+            refreshFromServerRef.current()
+          ]);
+        } else {
         await productImageManagerService.syncFromServer(true, false, {
           bypassCooldown: true,
           emitEvenIfUnchanged: true
@@ -430,10 +438,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       setRfqs(Array.from(mergedRfqMap.values()));
       setBrokenThumbUrls({});
       setStateVersion(v => v + 1);
-    } finally {
-      setIsLoadingInventory(false);
-    }
-  }, [refreshFromServer]);
+      } finally {
+        setIsLoadingInventory(false);
+        loadInventoryInFlightRef.current = null;
+      }
+    })();
+    loadInventoryInFlightRef.current = run;
+    return run;
+  }, []);
 
   useEffect(() => {
     void loadAllInventory(true);
@@ -692,12 +704,29 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       });
     }
 
-    // Count URL frequencies across catalog items to detect genuine duplicates
+    // Count URL and visual content-hash frequencies across catalog items to detect both exact-URL and byte-identical/alias duplicates
+    const getVisualSignatureKey = (item: Omit<UnifiedSiteImageItem, 'status' | 'statusDetail'>): string => {
+      const u = String(item.currentUrl || '').split('?')[0].split('#')[0].trim();
+      if (!u || isGenericOrPlaceholderImageUrl(u)) return '';
+      const ov = overrides[item.id];
+      const hash = String(ov?.imageContentHash || '').trim();
+      if (hash && hash.length >= 12) {
+        return `hash:${hash.slice(0, 32)}`;
+      }
+      return `url:${u}`;
+    };
+
     const urlUsageCount = new Map<string, number>();
+    const visualKeyUsageCount = new Map<string, number>();
     for (const item of rawList) {
       if (item.type === 'SITE_ASSET' || item.type === 'HERO_SLIDE') continue;
       if (item.currentUrl && !isGenericOrPlaceholderImageUrl(item.currentUrl)) {
-        urlUsageCount.set(item.currentUrl, (urlUsageCount.get(item.currentUrl) || 0) + 1);
+        const cleanU = item.currentUrl.split('?')[0].trim();
+        urlUsageCount.set(cleanU, (urlUsageCount.get(cleanU) || 0) + 1);
+        const vKey = getVisualSignatureKey(item);
+        if (vKey) {
+          visualKeyUsageCount.set(vKey, (visualKeyUsageCount.get(vKey) || 0) + 1);
+        }
       }
     }
 
@@ -729,6 +758,8 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
     return rawList.map(item => {
       const u = item.currentUrl;
+      const cleanU = String(u || '').split('?')[0].trim();
+      const vKey = getVisualSignatureKey(item);
       const ov = overrides[item.id];
       const isManualUpload = Boolean(ov && u && ov.updatedBy === 'admin-manual');
       const isManualOrLocked = Boolean(
@@ -742,7 +773,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       const isMismatched =
         item.type !== 'SITE_ASSET' &&
         item.type !== 'HERO_SLIDE' &&
-        isClientCrossCategoryMismatch(u, item.title, item.category);
+        isClientCrossCategoryMismatch(cleanU, item.title, item.category);
       if (
         !isOptionalEmptySiteAsset &&
         (!u ||
@@ -768,16 +799,17 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         };
       }
 
+      const dupCount = Math.max(urlUsageCount.get(cleanU) || 0, vKey ? (visualKeyUsageCount.get(vKey) || 0) : 0);
       if (
         item.type !== 'SITE_ASSET' &&
         item.type !== 'HERO_SLIDE' &&
-        (urlUsageCount.get(u) || 0) > 1
+        dupCount > 1
       ) {
         return {
           ...item,
           isManualUpload,
           status: 'DUPLICATE' as const,
-          statusDetail: `Shared across ${urlUsageCount.get(u)} records`
+          statusDetail: `Shared across ${dupCount} records`
         };
       }
 
@@ -796,12 +828,24 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   }, [products, rfqs, siteContent, stateVersion, sessionChanges, brokenThumbUrls]);
 
   const duplicatePeersByUrl = useMemo(() => {
-    const map = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType }>>();
+    const overrides = productImageManagerService.getState().overrides || {};
+    const byKey = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType; url: string }>>();
     for (const it of allItems) {
       if (it.type === 'SITE_ASSET' || it.type === 'HERO_SLIDE' || !it.currentUrl) continue;
-      const list = map.get(it.currentUrl) || [];
-      list.push({ id: it.id, title: it.title, type: it.type });
-      map.set(it.currentUrl, list);
+      const ov = overrides[it.id];
+      const hash = String(ov?.imageContentHash || '').trim();
+      const cleanU = it.currentUrl.split('?')[0].trim();
+      const key = hash && hash.length >= 12 ? `hash:${hash.slice(0, 32)}` : `url:${cleanU}`;
+      const list = byKey.get(key) || [];
+      list.push({ id: it.id, title: it.title, type: it.type, url: it.currentUrl });
+      byKey.set(key, list);
+    }
+    const map = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType }>>();
+    for (const group of byKey.values()) {
+      const peers = group.map(({ id, title, type }) => ({ id, title, type }));
+      for (const member of group) {
+        map.set(member.url, peers);
+      }
     }
     return map;
   }, [allItems]);

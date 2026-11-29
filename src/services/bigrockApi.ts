@@ -15,11 +15,45 @@ const nativeFetch = typeof window !== 'undefined' && typeof window.fetch === 'fu
   ? window.fetch.bind(window)
   : (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
 
+const isAbortOrTimeoutError = (err: any): boolean =>
+  Boolean(
+    err?.name === 'AbortError' ||
+      err?.name === 'TimeoutError' ||
+      /abort|timed?\s*out/i.test(String(err?.message || ''))
+  );
+
+// In-flight deduplication + short client TTL cache to prevent concurrent component mounts from stampeding /api.php
+const CLIENT_READ_CACHE_TTL_MS = 15000;
+let cachedRfqsData: RfqRequirement[] | null = null;
+let cachedRfqsAt = 0;
+let inFlightRfqsPromise: Promise<RfqRequirement[]> | null = null;
+
+let cachedListingsData: any[] | null = null;
+let cachedListingsAt = 0;
+let inFlightListingsPromise: Promise<any[]> | null = null;
+
+let cachedUsersData: any[] | null = null;
+let cachedUsersAt = 0;
+let inFlightUsersPromise: Promise<any[]> | null = null;
+
+const invalidateRfqsCache = () => {
+  cachedRfqsData = null;
+  cachedRfqsAt = 0;
+};
+const invalidateListingsCache = () => {
+  cachedListingsData = null;
+  cachedListingsAt = 0;
+};
+const invalidateUsersCache = () => {
+  cachedUsersData = null;
+  cachedUsersAt = 0;
+};
+
 const fetch = async (resource: RequestInfo | URL, options: RequestInit = {}): Promise<Response> => {
   if (!nativeFetch) {
     throw new Error('Fetch API is not available in the current environment');
   }
-  const timeout = 25000; // 25 seconds timeout to prevent premature aborts on slow environments or cold starts
+  const timeout = 15000; // 15 seconds timeout (server caches upstream reads for fast responses)
   const controller = new AbortController();
   let timedOut = false;
   const id = setTimeout(() => {
@@ -436,11 +470,16 @@ export const bigrockApi = {
         const json = await safeParseJson(response);
         if (json && json.success && json.data) return json.data;
       }
-    } catch (err) { console.warn('[BigRock API getUser]:', err); }
+    } catch (err) {
+      if (!isAbortOrTimeoutError(err)) {
+        console.warn('[BigRock API getUser]:', err);
+      }
+    }
     return null;
   },
 
   async updateProfile(updates: Partial<DbUser>): Promise<{ success: boolean; message?: string }> {
+    invalidateUsersCache();
     try {
       const response = await fetch(`${BIGROCK_API_URL}?action=update_profile`, {
         method: 'POST',
@@ -470,22 +509,56 @@ export const bigrockApi = {
     };
     const deleted = getDeletedSet();
 
-    try {
-      const response = await fetch(`${BIGROCK_API_URL}?action=get_users`);
-      if (response.ok) {
-        const json = await safeParseJson(response);
-        if (json) {
-          const list: DbUser[] = Array.isArray(json) ? json : (json.data || []);
-          if (list.length > 0) {
-            return list.filter(u => {
-              const uid = String(u.id || '').trim();
-              const em = String(u.email || '').toLowerCase().trim();
-              return !deleted.ids.has(uid) && !deleted.emails.has(em);
-            });
+    if (cachedUsersData && Date.now() - cachedUsersAt < CLIENT_READ_CACHE_TTL_MS) {
+      return cachedUsersData.filter(u => {
+        const uid = String(u.id || '').trim();
+        const em = String(u.email || '').toLowerCase().trim();
+        return !deleted.ids.has(uid) && !deleted.emails.has(em);
+      });
+    }
+
+    if (inFlightUsersPromise) {
+      const shared = await inFlightUsersPromise;
+      return shared.filter(u => {
+        const uid = String(u.id || '').trim();
+        const em = String(u.email || '').toLowerCase().trim();
+        return !deleted.ids.has(uid) && !deleted.emails.has(em);
+      });
+    }
+
+    const runUsersFetch = (async (): Promise<DbUser[]> => {
+      try {
+        const response = await fetch(`${BIGROCK_API_URL}?action=get_users`);
+        if (response.ok) {
+          const json = await safeParseJson(response);
+          if (json) {
+            const list: DbUser[] = Array.isArray(json) ? json : (json.data || []);
+            if (list.length > 0) {
+              cachedUsersData = list;
+              cachedUsersAt = Date.now();
+              return list;
+            }
           }
         }
+      } catch (err) {
+        if (!isAbortOrTimeoutError(err)) {
+          console.warn('[BigRock API fetchUsers]:', err);
+        }
+      } finally {
+        inFlightUsersPromise = null;
       }
-    } catch (err) { console.warn('[BigRock API fetchUsers]:', err); }
+      return [];
+    })();
+
+    inFlightUsersPromise = runUsersFetch;
+    const liveUsers = await runUsersFetch;
+    if (liveUsers.length > 0) {
+      return liveUsers.filter(u => {
+        const uid = String(u.id || '').trim();
+        const em = String(u.email || '').toLowerCase().trim();
+        return !deleted.ids.has(uid) && !deleted.emails.has(em);
+      });
+    }
 
     const fallbackList: DbUser[] = [
       {
@@ -698,61 +771,85 @@ export const bigrockApi = {
   // ==========================================
   // 2. RFQS / BUYING REQUIREMENTS
   // ==========================================
-  async fetchRfqs(): Promise<RfqRequirement[]> {
-    try {
-      let response: Response;
-      try {
-        response = await fetch(`${BIGROCK_API_URL}?action=get_rfqs`, {
-          method: 'GET',
-          headers: { 'Accept': 'application/json' }
-        });
-      } catch {
-        response = await fetch(`${DIRECT_BIGROCK_URL}?action=get_rfqs`, {
-          method: 'GET',
-          headers: { 'Accept': 'application/json' }
-        });
-      }
-
-      if (!response.ok) {
-        return [];
-      }
-
-      const json = await safeParseJson(response);
-      if (!json) return [];
-      if (Array.isArray(json.deletedRfqIds) && typeof window !== 'undefined') {
-        try {
-          const cleanIds = Array.from(new Set(json.deletedRfqIds.map((x: any) => String(x || '').trim()).filter(Boolean)));
-          const w = window as any;
-          if (!(w.__TRADEHEAVEN_DELETED_RFQ_IDS__ instanceof Set)) {
-            w.__TRADEHEAVEN_DELETED_RFQ_IDS__ = new Set<string>();
-          }
-          w.__TRADEHEAVEN_DELETED_RFQ_IDS__.clear();
-          cleanIds.forEach((id: any) => {
-            const s = String(id);
-            w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(s);
-            const stripped = s.replace(/^rfq-/i, '');
-            if (stripped) {
-              w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(stripped);
-              w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(`rfq-${stripped}`);
-            }
-          });
-          window.localStorage?.setItem('trade_heaven_deleted_rfq_ids', JSON.stringify(cleanIds));
-        } catch {}
-      }
-      const rawList = Array.isArray(json) ? json : (json.data || json.rfqs || []);
-
-      if (Array.isArray(rawList)) {
-        return rawList.map((item, idx) => mapInquiryToRfq(item, idx));
-      }
-
-      return [];
-    } catch (err) {
-      console.warn('[BigRock API get_rfqs fetch]:', err);
-      return [];
+  async fetchRfqs(forceFresh = false): Promise<RfqRequirement[]> {
+    if (!forceFresh && cachedRfqsData && Date.now() - cachedRfqsAt < CLIENT_READ_CACHE_TTL_MS) {
+      return cachedRfqsData;
     }
+    if (inFlightRfqsPromise) {
+      return inFlightRfqsPromise;
+    }
+
+    const run = (async (): Promise<RfqRequirement[]> => {
+      try {
+        let response: Response;
+        try {
+          response = await fetch(`${BIGROCK_API_URL}?action=get_rfqs`, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' }
+          });
+        } catch (primaryErr) {
+          if (DIRECT_BIGROCK_URL !== BIGROCK_API_URL) {
+            response = await fetch(`${DIRECT_BIGROCK_URL}?action=get_rfqs`, {
+              method: 'GET',
+              headers: { 'Accept': 'application/json' }
+            });
+          } else {
+            throw primaryErr;
+          }
+        }
+
+        if (!response.ok) {
+          return cachedRfqsData || [];
+        }
+
+        const json = await safeParseJson(response);
+        if (!json) return cachedRfqsData || [];
+        if (Array.isArray(json.deletedRfqIds) && typeof window !== 'undefined') {
+          try {
+            const cleanIds = Array.from(new Set(json.deletedRfqIds.map((x: any) => String(x || '').trim()).filter(Boolean)));
+            const w = window as any;
+            if (!(w.__TRADEHEAVEN_DELETED_RFQ_IDS__ instanceof Set)) {
+              w.__TRADEHEAVEN_DELETED_RFQ_IDS__ = new Set<string>();
+            }
+            w.__TRADEHEAVEN_DELETED_RFQ_IDS__.clear();
+            cleanIds.forEach((id: any) => {
+              const s = String(id);
+              w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(s);
+              const stripped = s.replace(/^rfq-/i, '');
+              if (stripped) {
+                w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(stripped);
+                w.__TRADEHEAVEN_DELETED_RFQ_IDS__.add(`rfq-${stripped}`);
+              }
+            });
+            window.localStorage?.setItem('trade_heaven_deleted_rfq_ids', JSON.stringify(cleanIds));
+          } catch {}
+        }
+        const rawList = Array.isArray(json) ? json : (json.data || json.rfqs || []);
+
+        if (Array.isArray(rawList)) {
+          const mapped = rawList.map((item, idx) => mapInquiryToRfq(item, idx));
+          cachedRfqsData = mapped;
+          cachedRfqsAt = Date.now();
+          return mapped;
+        }
+
+        return cachedRfqsData || [];
+      } catch (err) {
+        if (!isAbortOrTimeoutError(err)) {
+          console.warn('[BigRock API get_rfqs fetch]:', err);
+        }
+        return cachedRfqsData || [];
+      } finally {
+        inFlightRfqsPromise = null;
+      }
+    })();
+
+    inFlightRfqsPromise = run;
+    return run;
   },
 
   async submitRfq(payload: BigRockRfqPayload): Promise<{ success: boolean; status: string; message?: string; data?: any; id?: any }> {
+    invalidateRfqsCache();
     const resolvedProductName = payload.product_name || payload.subject || payload.title || 'Wholesale Commodity';
     const resolvedCategory = payload.category || 'Industrial Machinery & CNC';
     let initialImgUrl =
@@ -881,31 +978,43 @@ export const bigrockApi = {
   // ==========================================
   // 3. PRODUCT LISTINGS / OFFERS
   // ==========================================
-  async fetchListings(): Promise<DbListing[]> {
-    try {
-      const response = await fetch(`${BIGROCK_API_URL}?action=get_listings&_t=${Date.now()}`, {
-        cache: 'no-store'
-      });
-      if (response.ok) {
-        const json = await safeParseJson(response);
-        if (json) {
-          const list = Array.isArray(json) ? json : (json.data || []);
-          return Array.isArray(list) ? list : [];
-        }
-      }
-    } catch (err: any) {
-      const isAbortOrTimeout =
-        err?.name === 'AbortError' ||
-        err?.name === 'TimeoutError' ||
-        /abort|timed?\s*out/i.test(String(err?.message || ''));
-      if (!isAbortOrTimeout) {
-        console.warn('[BigRock API fetchListings]:', err);
-      }
+  async fetchListings(forceFresh = false): Promise<DbListing[]> {
+    if (!forceFresh && cachedListingsData && Date.now() - cachedListingsAt < CLIENT_READ_CACHE_TTL_MS) {
+      return cachedListingsData;
     }
-    return [];
+    if (inFlightListingsPromise) {
+      return inFlightListingsPromise;
+    }
+    const run = (async (): Promise<DbListing[]> => {
+      try {
+        const response = await fetch(`${BIGROCK_API_URL}?action=get_listings&_t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (response.ok) {
+          const json = await safeParseJson(response);
+          if (json) {
+            const list = Array.isArray(json) ? json : (json.data || []);
+            const resolved = Array.isArray(list) ? list : [];
+            cachedListingsData = resolved;
+            cachedListingsAt = Date.now();
+            return resolved;
+          }
+        }
+      } catch (err: any) {
+        if (!isAbortOrTimeoutError(err)) {
+          console.warn('[BigRock API fetchListings]:', err);
+        }
+      } finally {
+        inFlightListingsPromise = null;
+      }
+      return cachedListingsData || [];
+    })();
+    inFlightListingsPromise = run;
+    return run;
   },
 
   async submitListing(listing: DbListing): Promise<{ success: boolean; data?: DbListing; error?: string; id?: any }> {
+    invalidateListingsCache();
     try {
       const richListing = { ...listing };
       if (!richListing.owner_email || !richListing.owner_id) {
@@ -947,6 +1056,7 @@ export const bigrockApi = {
   },
 
   async updateListing(id: string | number, listing: Partial<DbListing>): Promise<{ success: boolean; data?: DbListing; error?: string }> {
+    invalidateListingsCache();
     const rawId = String(id ?? '').trim();
     if (!rawId) return { success: false, error: 'Missing listing ID' };
     try {
@@ -966,6 +1076,7 @@ export const bigrockApi = {
   },
 
   async deleteListing(id: string | number): Promise<{ success: boolean; error?: string }> {
+    invalidateListingsCache();
     const rawId = String(id ?? '').trim();
     if (!rawId) return { success: false, error: 'Missing listing ID' };
     try {

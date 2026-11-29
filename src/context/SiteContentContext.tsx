@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { SiteContent, DEFAULT_SITE_CONTENT } from '../data/defaultSiteContent';
 import { AuthUser, CmsAuthorizedUser, CmsAccessRequest, CmsPermissionScope, UserRole } from '../types';
 import { useAuth, isStrictVerifiedRootAdmin } from './AuthContext';
@@ -359,8 +359,10 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isLoading, setIsLoading] = useState(false);
   const lastLocalSaveTsRef = useRef<number>(0);
 
+  const refreshFromServerInFlightRef = useRef<Promise<boolean> | null>(null);
+
   // Fetch latest content and permissions from backend API on mount
-  const refreshPermissions = async () => {
+  const refreshPermissions = useCallback(async () => {
     try {
       const data = await api.getCmsPermissions();
       if (data && data.authorizedUsers) {
@@ -372,7 +374,7 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } catch {
       // offline fallback
     }
-  };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -550,38 +552,52 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, []);
 
-  const refreshFromServer = async (): Promise<boolean> => {
-    try {
-      const contentRes = await apiClient.getSiteContent(true);
-      if (
-        contentRes.success &&
-        contentRes.data &&
-        typeof contentRes.data === 'object' &&
-        !Array.isArray(contentRes.data)
-      ) {
-        setSiteContent(prev => {
-          const prevTs = Number((prev as any)?.siteContentUpdatedAt || 0);
-          const incomingTs = Number((contentRes.data as any)?.siteContentUpdatedAt || 0);
-          if (hasLocalSiteMutationRef.current && prevTs > 0 && incomingTs > 0 && prevTs > incomingTs) {
-            return prev;
-          }
-          const merged = normalizeHeroImage({ ...DEFAULT_SITE_CONTENT, ...prev, ...contentRes.data });
-          if (incomingTs > 0) {
-            lastLocalSaveTsRef.current = Math.max(lastLocalSaveTsRef.current, incomingTs);
-          }
-          hasLocalSiteMutationRef.current = false;
-          try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
-          } catch {}
-          return merged;
-        });
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+  const refreshFromServer = useCallback(async (): Promise<boolean> => {
+    if (refreshFromServerInFlightRef.current) {
+      return refreshFromServerInFlightRef.current;
     }
-  };
+    const run = (async (): Promise<boolean> => {
+      try {
+        const contentRes = await apiClient.getSiteContent(true);
+        if (
+          contentRes.success &&
+          contentRes.data &&
+          typeof contentRes.data === 'object' &&
+          !Array.isArray(contentRes.data)
+        ) {
+          setSiteContent(prev => {
+            const prevTs = Number((prev as any)?.siteContentUpdatedAt || 0);
+            const incomingTs = Number((contentRes.data as any)?.siteContentUpdatedAt || 0);
+            if (hasLocalSiteMutationRef.current && prevTs > 0 && incomingTs > 0 && prevTs > incomingTs) {
+              return prev;
+            }
+            const merged = normalizeHeroImage({ ...DEFAULT_SITE_CONTENT, ...prev, ...contentRes.data });
+            if (incomingTs > 0) {
+              lastLocalSaveTsRef.current = Math.max(lastLocalSaveTsRef.current, incomingTs);
+            }
+            hasLocalSiteMutationRef.current = false;
+            try {
+              const prevJson = JSON.stringify(prev);
+              const nextJson = JSON.stringify(merged);
+              if (prevJson === nextJson) {
+                return prev;
+              }
+              localStorage.setItem(LOCAL_STORAGE_KEY, nextJson);
+            } catch {}
+            return merged;
+          });
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      } finally {
+        refreshFromServerInFlightRef.current = null;
+      }
+    })();
+    refreshFromServerInFlightRef.current = run;
+    return run;
+  }, []);
 
   // Gate admin-only background auto-fix polling and CMS permissions fetches strictly behind verified root admin session
   const isVerifiedAdminUser = isStrictVerifiedRootAdmin(currentUser);

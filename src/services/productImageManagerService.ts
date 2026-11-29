@@ -51,6 +51,9 @@ export interface ProductImageOverrideEntry {
   serverVerified?: boolean;
   verifiedAt?: string;
   replacedOldUrls?: string[];
+  imageSource?: string;
+  sourceUrl?: string;
+  imageContentHash?: string;
 }
 
 export interface MediaLibraryItem {

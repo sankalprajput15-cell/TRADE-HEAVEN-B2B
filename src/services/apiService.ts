@@ -650,7 +650,9 @@ function loadStoredRfqs(): RfqRequirement[] {
 
 function persistStoredRfqs(rfqs: RfqRequirement[]) {
   try {
-    localStorage.setItem(RFQS_STORAGE_KEY, JSON.stringify(rfqs));
+    // Cap localStorage cache to 60 recent RFQs so large live feeds never exhaust the 5MB browser quota
+    const capped = Array.isArray(rfqs) ? rfqs.slice(0, 60) : [];
+    localStorage.setItem(RFQS_STORAGE_KEY, JSON.stringify(capped));
   } catch {}
 }
 

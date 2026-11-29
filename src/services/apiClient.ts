@@ -203,7 +203,9 @@ export const apiClient = {
         message: json.message
       };
     } catch (e: any) {
-      console.warn('[apiClient] getSiteContent error:', e);
+      if (e?.name !== 'AbortError' && e?.name !== 'TimeoutError' && !/abort|timed?\s*out/i.test(String(e?.message || ''))) {
+        console.warn('[apiClient] getSiteContent error:', e);
+      }
       return { success: false, message: e.message || 'Failed to fetch site content' };
     }
   },
@@ -291,8 +293,10 @@ export const apiClient = {
         return json.data;
       }
       return [];
-    } catch (e) {
-      console.warn('[apiClient] getRfqs network error, returning empty list:', e);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError' && e?.name !== 'TimeoutError' && !/abort|timed?\s*out/i.test(String(e?.message || ''))) {
+        console.warn('[apiClient] getRfqs network error, returning empty list:', e);
+      }
       return [];
     }
   },

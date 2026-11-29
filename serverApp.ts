@@ -8397,23 +8397,27 @@ function standardizeServerRfq(r: any) {
     serverProductImageState?.overrides?.[String(resolvedProductName).toLowerCase().trim()] ||
     (cleanSubj ? serverProductImageState?.overrides?.[cleanSubj] : undefined);
 
-  const rawOwnImg = String(
+  const rawOwnImgCandidate = String(
     r.image ||
       r.image_url ||
       r.imageUrl ||
       (Array.isArray(r.images) && r.images.length > 0 ? r.images[0] : '') ||
       ''
   ).trim();
+  const rawOwnImg = isBlockedAdminUploadServerAsset(rawOwnImgCandidate) ? '' : rawOwnImgCandidate;
 
   const savedOverridePrimary =
-    (overrideById?.primary && String(overrideById.primary).startsWith('/assets/uploads/') ? overrideById.primary : '') ||
+    (overrideById?.primary && String(overrideById.primary).startsWith('/assets/uploads/') && !isBlockedAdminUploadServerAsset(overrideById.primary) ? overrideById.primary : '') ||
     (rawOwnImg && rawOwnImg.startsWith('/assets/uploads/') ? rawOwnImg : '') ||
-    (overrideByTitle?.primary && String(overrideByTitle.primary).startsWith('/assets/uploads/') ? overrideByTitle.primary : '');
+    (overrideByTitle?.primary && String(overrideByTitle.primary).startsWith('/assets/uploads/') && !isBlockedAdminUploadServerAsset(overrideByTitle.primary) ? overrideByTitle.primary : '');
 
   const rawPrimaryImg = savedOverridePrimary || rawOwnImg;
 
-  const resolvedGallery = Array.isArray(r.images) && r.images.length > 0
-    ? (savedOverridePrimary ? [savedOverridePrimary, ...r.images.filter((u: any) => u && u !== savedOverridePrimary)] : r.images)
+  const cleanInputImages = Array.isArray(r.images)
+    ? r.images.filter((u: any) => typeof u === 'string' && u.trim() && !isBlockedAdminUploadServerAsset(u))
+    : [];
+  const resolvedGallery = cleanInputImages.length > 0
+    ? (savedOverridePrimary ? [savedOverridePrimary, ...cleanInputImages.filter((u: any) => u && u !== savedOverridePrimary)] : cleanInputImages)
     : rawPrimaryImg
     ? [rawPrimaryImg]
     : [];
@@ -10163,6 +10167,91 @@ async function getSupplierDailyMessageQuota(params: {
   };
 }
 
+// Server-side short TTL + single-flight cache for read-only upstream /api.php GET requests
+// Prevents slow external BigRock PHP calls from timing out or saturating when multiple tabs/components mount
+const UPSTREAM_FAST_READ_CACHE_TTL_MS = 20_000;
+const upstreamFastReadCache = new Map<string, { status: number; bodyText: string; cachedAt: number }>();
+const upstreamFastReadInFlight = new Map<string, Promise<{ status: number; bodyText: string } | null>>();
+
+const UPSTREAM_RFQS_CACHE_TTL_MS = 90_000;
+let upstreamRfqsCache: any[] | null = null;
+let upstreamRfqsCacheAt = 0;
+let upstreamRfqsInFlight: Promise<any[]> | null = null;
+
+function invalidateUpstreamRfqsCache(): void {
+  upstreamRfqsCacheAt = 0;
+}
+
+function invalidateUpstreamReadCacheForMutation(action: string): void {
+  const a = String(action || '').toLowerCase();
+  if (a.includes('listing') || a.includes('product')) {
+    for (const key of Array.from(upstreamFastReadCache.keys())) {
+      if (key.includes('listing') || key.includes('product')) upstreamFastReadCache.delete(key);
+    }
+  } else if (a.includes('user') || a.includes('profile')) {
+    for (const key of Array.from(upstreamFastReadCache.keys())) {
+      if (key.includes('user')) upstreamFastReadCache.delete(key);
+    }
+  } else if (a.includes('rfq')) {
+    invalidateUpstreamRfqsCache();
+  } else if (a.includes('faq') || a.includes('setting')) {
+    upstreamFastReadCache.clear();
+  }
+}
+
+async function fetchUpstreamRfqsCached(): Promise<any[]> {
+  if (!LIVE_UPSTREAM_PROXY_ENABLED) return [];
+  const now = Date.now();
+  // 1. Fresh cache hit -> instant response
+  if (upstreamRfqsCache && now - upstreamRfqsCacheAt < UPSTREAM_RFQS_CACHE_TTL_MS) {
+    return upstreamRfqsCache;
+  }
+
+  const startRefresh = (): Promise<any[]> => {
+    if (upstreamRfqsInFlight) return upstreamRfqsInFlight;
+    upstreamRfqsInFlight = (async () => {
+      try {
+        const upstreamRes = await executeUpstreamHttpRequest(
+          `${LIVE_TRADEHEAVEN_API_URL}?action=get_rfqs`,
+          'GET',
+          { Accept: 'application/json', 'User-Agent': 'TradeHeaven-Live-Gateway/1.0' },
+          undefined,
+          4500,
+          1
+        );
+        if (upstreamRes.status >= 200 && upstreamRes.status < 300) {
+          const parsed = JSON.parse(upstreamRes.body.toString('utf8'));
+          const upstreamList = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray(parsed?.data)
+            ? parsed.data
+            : Array.isArray(parsed?.rfqs)
+            ? parsed.rfqs
+            : [];
+          upstreamRfqsCache = upstreamList;
+          upstreamRfqsCacheAt = Date.now();
+          return upstreamList;
+        }
+      } catch {
+        // Keep last good cached upstream list if upstream is slow/unreachable
+      } finally {
+        upstreamRfqsInFlight = null;
+      }
+      return upstreamRfqsCache || [];
+    })();
+    return upstreamRfqsInFlight;
+  };
+
+  // 2. Stale-while-revalidate: return warm cached list immediately and refresh in background
+  if (upstreamRfqsCache) {
+    void startRefresh();
+    return upstreamRfqsCache;
+  }
+
+  // 3. Cold start: single-flight await (capped at 4.5s)
+  return startRefresh();
+}
+
 async function forwardApiPhpToLiveUpstream(
   req: express.Request,
   res: express.Response,
@@ -10172,6 +10261,10 @@ async function forwardApiPhpToLiveUpstream(
 ): Promise<boolean> {
   if (!LIVE_UPSTREAM_PROXY_ENABLED) return false;
   if (!options?.forceProxy && !LIVE_UPSTREAM_PROXY_ACTIONS.has(action)) return false;
+
+  if (method === 'POST') {
+    invalidateUpstreamReadCacheForMutation(action);
+  }
 
   try {
     const searchParams = new URLSearchParams();
@@ -10358,22 +10451,92 @@ async function forwardApiPhpToLiveUpstream(
         'listings',
         'products',
         'get_products',
+        'get_users',
+        'users',
         'get_rfqs',
         'rfqs',
         'stats',
         'get_stats',
+        'get_faqs',
+        'faqs',
+        'get_settings',
+        'site_settings',
         'commodity_indices',
         'flash_deals'
       ].includes(action);
-    const upstreamRes = await executeUpstreamHttpRequest(
-      targetUrl,
-      method,
-      headers,
-      bodyBuffer,
-      isFastReadAction ? 4500 : 12000,
-      isFastReadAction ? 1 : 2
-    );
-    const rawText = upstreamRes.body.toString('utf8');
+
+    let upstreamResStatus = 200;
+    let rawText = '';
+
+    if (isFastReadAction) {
+      const normalizedParams = new URLSearchParams();
+      for (const [k, v] of Array.from(searchParams.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (k === '_t' || k === 't' || k === 'ts' || k === '_') continue;
+        normalizedParams.append(k, v);
+      }
+      const cacheKey = `${action}::${normalizedParams.toString()}`;
+      const cachedEntry = upstreamFastReadCache.get(cacheKey);
+      const nowMs = Date.now();
+      const refreshFastRead = () => {
+        const existingPromise = upstreamFastReadInFlight.get(cacheKey);
+        if (existingPromise) return existingPromise;
+        const p = (async () => {
+          try {
+            const resFetch = await executeUpstreamHttpRequest(
+              targetUrl,
+              method,
+              headers,
+              bodyBuffer,
+              4500,
+              1
+            );
+            const text = resFetch.body.toString('utf8');
+            if (resFetch.status >= 200 && resFetch.status < 300) {
+              upstreamFastReadCache.set(cacheKey, {
+                status: resFetch.status,
+                bodyText: text,
+                cachedAt: Date.now()
+              });
+            }
+            return { status: resFetch.status, bodyText: text };
+          } catch {
+            return null;
+          } finally {
+            upstreamFastReadInFlight.delete(cacheKey);
+          }
+        })();
+        upstreamFastReadInFlight.set(cacheKey, p);
+        return p;
+      };
+
+      if (cachedEntry && nowMs - cachedEntry.cachedAt < UPSTREAM_FAST_READ_CACHE_TTL_MS) {
+        upstreamResStatus = cachedEntry.status;
+        rawText = cachedEntry.bodyText;
+      } else if (cachedEntry) {
+        // Stale-while-revalidate: serve immediately and refresh in background
+        upstreamResStatus = cachedEntry.status;
+        rawText = cachedEntry.bodyText;
+        void refreshFastRead();
+      } else {
+        const fresh = await refreshFastRead();
+        if (!fresh) return false;
+        upstreamResStatus = fresh.status;
+        rawText = fresh.bodyText;
+      }
+    } else {
+      const upstreamRes = await executeUpstreamHttpRequest(
+        targetUrl,
+        method,
+        headers,
+        bodyBuffer,
+        12000,
+        2
+      );
+      upstreamResStatus = upstreamRes.status;
+      rawText = upstreamRes.body.toString('utf8');
+    }
+
+    const upstreamRes = { status: upstreamResStatus };
     let parsed: any = null;
     try {
       parsed = JSON.parse(rawText);
@@ -11086,6 +11249,19 @@ app.get('/api.php', async (req, res) => {
       const std = standardizeServerRfq(rawItem);
       const idKey = String(std.id || '').trim();
       if (isRfqDeleted(idKey) || isRfqDeleted(rawItem.id)) return;
+      const ov =
+        (idKey && serverProductImageState?.overrides?.[idKey]) ||
+        (rawItem.id && serverProductImageState?.overrides?.[String(rawItem.id)]);
+      if (ov?.primary) {
+        const cleanPrimary = normalizeServerAssetUrl(ov.primary);
+        if (cleanPrimary) {
+          std.image = cleanPrimary;
+          std.image_url = cleanPrimary;
+          std.images = Array.isArray(ov.gallery) && ov.gallery.length > 0
+            ? ov.gallery.map((u: string) => normalizeServerAssetUrl(u)).filter(Boolean)
+            : [cleanPrimary];
+        }
+      }
       const titleKey = `${String(std.productName || std.title || '').toLowerCase().trim()}::${String(std.buyerEmail || std.buyerCountry || '').toLowerCase().trim()}`;
       if (idKey && mergedMap.has(idKey)) return;
       if (titleKey.length > 4 && seenTitleBuyer.has(titleKey)) return;
@@ -11097,25 +11273,11 @@ app.get('/api.php', async (req, res) => {
     // 1. Always include local serverRfqsStore (includes persisted auto-generated RFQs from rfq-market-store.json)
     serverRfqsStore.forEach(addRfqToMerged);
 
-    // 2. Also merge live upstream RFQs if proxy is enabled
+    // 2. Also merge live upstream RFQs via stale-while-revalidate + single-flight cache
     if (LIVE_UPSTREAM_PROXY_ENABLED) {
       try {
-        const upstreamRes = await executeUpstreamHttpRequest(
-          `${LIVE_TRADEHEAVEN_API_URL}?action=get_rfqs`,
-          'GET',
-          { Accept: 'application/json', 'User-Agent': 'TradeHeaven-Live-Gateway/1.0' },
-          undefined,
-          8000
-        );
-        if (upstreamRes.status >= 200 && upstreamRes.status < 300) {
-          const parsed = JSON.parse(upstreamRes.body.toString('utf8'));
-          const upstreamList = Array.isArray(parsed)
-            ? parsed
-            : Array.isArray(parsed?.data)
-            ? parsed.data
-            : Array.isArray(parsed?.rfqs)
-            ? parsed.rfqs
-            : [];
+        const upstreamList = await fetchUpstreamRfqsCached();
+        if (Array.isArray(upstreamList)) {
           upstreamList.forEach(addRfqToMerged);
         }
       } catch {}
@@ -12449,6 +12611,7 @@ Registered At: ${new Date().toISOString()}`
       serverRfqsStore.unshift(formattedRfq);
     }
     saveRfqMarketStoreToDisk();
+    invalidateUpstreamRfqsCache();
 
     if (source !== 'auto_generated') {
       logServerActivity(req, 'RFQ_LISTED', buyerEmail, 'BUYER', `/api.php?action=submit_rfq`, `New B2B RFQ listed for: "${productName}" - Vol: ${quantity} ${unit}.`, 'SUCCESS');
@@ -17229,6 +17392,7 @@ function buildSlimPublicProductImageState(state: ProductImageSystemState) {
     if ((ov as any).updatedBy) entry.updatedBy = (ov as any).updatedBy;
     if ((ov as any).updatedAt) entry.updatedAt = (ov as any).updatedAt;
     if ((ov as any).imageUpdatedAt) entry.imageUpdatedAt = (ov as any).imageUpdatedAt;
+    if ((ov as any).imageContentHash) entry.imageContentHash = String((ov as any).imageContentHash).slice(0, 32);
     if ((ov as any).deleted) entry.deleted = true;
     slimOverrides[k] = entry;
   }
@@ -27407,7 +27571,17 @@ export interface CatalogAuditLogEntry {
 function normalizeAuditImageUrl(rawUrl: string | undefined | null): string {
   const clean = String(rawUrl || '').trim();
   if (!clean) return '';
-  return normalizeServerAssetUrl(clean).split('?')[0].split('#')[0].trim();
+  const normalized = normalizeServerAssetUrl(clean).split('?')[0].split('#')[0].trim();
+  if (normalized.startsWith('/assets/uploads/')) {
+    let cur = path.basename(normalized);
+    let hops = 0;
+    while (virtualImageAliasesMap[cur] && hops < 8) {
+      cur = path.basename(String(virtualImageAliasesMap[cur]));
+      hops++;
+    }
+    return `/assets/uploads/${cur}`;
+  }
+  return normalized;
 }
 
 function collectAllUsedCatalogImageUrls(excludeRecordId?: string): Map<string, { id: string; title: string; type: string }> {
@@ -27697,7 +27871,7 @@ function detectCatalogImageIssue(
     }
   }
 
-  // 5. Duplicate detection across entire catalog
+  // 5. Duplicate detection across entire catalog (both normalized/alias-resolved URL and visual content hash)
   const existingClaim = seenUrls.get(cleanUrl);
   if (existingClaim && existingClaim.id !== record.id) {
     return {
@@ -27705,6 +27879,22 @@ function detectCatalogImageIssue(
       issueType: 'DUPLICATE',
       reason: `Duplicate image_url already used by ${existingClaim.type} "${existingClaim.title}" (${existingClaim.id})`
     };
+  }
+
+  const recordOv = serverProductImageState?.overrides?.[record.id];
+  const recordContentHash =
+    String(recordOv?.imageContentHash || '').trim() ||
+    (cleanUrl.startsWith('/assets/uploads/') && !opts?.skipDiskStat ? getLocalUploadFileSha256(cleanUrl) : '');
+  if (recordContentHash && recordContentHash.length >= 12) {
+    const hashKey = `hash:${recordContentHash.slice(0, 32)}`;
+    const existingHashClaim = seenUrls.get(hashKey);
+    if (existingHashClaim && existingHashClaim.id !== record.id) {
+      return {
+        flagged: true,
+        issueType: 'DUPLICATE',
+        reason: `Visually identical duplicate image already used by ${existingHashClaim.type} "${existingHashClaim.title}" (${existingHashClaim.id})`
+      };
+    }
   }
 
   return { flagged: false };
@@ -28282,10 +28472,14 @@ async function materializeUniqueCategoryRealPhoto(params: {
     virtualImageAliasesDirty = true;
 
     let fileSize = 24000;
+    let contentHash = '';
     try {
       fileSize = fs.statSync(params.templateEntry.fullPath).size || 24000;
+      contentHash = getLocalUploadFileSha256(`/assets/uploads/${masterFileName}`) || '';
     } catch {}
-    const contentHash = crypto.createHash('sha256').update(`alias::${outFileName}::${masterFileName}`).digest('hex');
+    if (!contentHash) {
+      contentHash = crypto.createHash('sha256').update(`master::${masterFileName}`).digest('hex');
+    }
     categoryFallbackUsageCounts.set(
       params.templateEntry.webUrl,
       (categoryFallbackUsageCounts.get(params.templateEntry.webUrl) || 0) + 1
@@ -29004,6 +29198,22 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
   const LIVE_NETWORK_WALL_DEADLINE_MS = 6000;
   const networkWallDeadline = auditStartedAt + LIVE_NETWORK_WALL_DEADLINE_MS;
   const seenUrls = new Map<string, { id: string; title: string; type: string }>();
+  const getAuditHashKey = (recordId: string, imgUrl: string, ov?: ProductImageOverrideEntry | null): string => {
+    const rawHash =
+      String(ov?.imageContentHash || serverProductImageState?.overrides?.[recordId]?.imageContentHash || '').trim() ||
+      (imgUrl.startsWith('/assets/uploads/') ? getLocalUploadFileSha256(imgUrl) : '');
+    return rawHash && rawHash.length >= 12 ? `hash:${rawHash.slice(0, 32)}` : '';
+  };
+  const markAuditImageSeen = (
+    imgUrl: string,
+    claim: { id: string; title: string; type: string },
+    ov?: ProductImageOverrideEntry | null
+  ) => {
+    if (!imgUrl) return;
+    seenUrls.set(imgUrl, claim);
+    const hk = getAuditHashKey(claim.id, imgUrl, ov);
+    if (hk) seenUrls.set(hk, claim);
+  };
   const usedUrlsSet = new Set<string>(
     dryRun ? [] : Array.from(collectAllUsedCatalogImageUrls().keys())
   );
@@ -29072,6 +29282,9 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     if (prevEntry?.primary && prevEntry.primary !== args.newUrl) {
       auditOldUploadCandidates.push(prevEntry.primary);
     }
+    const newFileHash = args.newUrl.startsWith('/assets/uploads/')
+      ? getLocalUploadFileSha256(args.newUrl)
+      : '';
     const updatedOverride: ProductImageOverrideEntry = {
       ...(prevEntry || {}),
       primary: args.newUrl,
@@ -29080,6 +29293,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
       updatedAt: nowIso,
       imageUpdatedAt: nowMs,
       updatedBy: 'catalog-image-auditor',
+      ...(newFileHash ? { imageContentHash: newFileHash } : {}),
       locked: true,
       serverVerified: true,
       verifiedAt: nowIso,
@@ -29094,7 +29308,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
       syncCategoryHeaderUrlIntoSiteContent(args.id, args.title, args.newUrl);
     }
     snapshotUpdates.push({ id: args.id, imageUrl: args.newUrl, gallery: [args.newUrl] });
-    seenUrls.set(args.newUrl, { id: args.id, title: args.title, type: args.recordType });
+    markAuditImageSeen(normalizeAuditImageUrl(args.newUrl) || args.newUrl, { id: args.id, title: args.title, type: args.recordType }, updatedOverride);
     usedUrlsSet.add(args.newUrl);
     recordsFixed++;
     newlyFixedCount++;
@@ -29158,6 +29372,8 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     if (!ov || !currentImg) return false;
     if (isGenericOrPlaceholderServerUrl(currentImg)) return false;
     if (seenUrls.has(currentImg)) return false;
+    const hashKey = getAuditHashKey(record.id, currentImg, ov);
+    if (hashKey && seenUrls.has(hashKey)) return false;
     if (currentImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(currentImg)) {
       return false;
     }
@@ -29207,7 +29423,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     const category = String(listing.category || 'General');
 
     if (isVerifiedCleanOverride(ov, currentImg, { id: lid, type: 'PRODUCT', title, category })) {
-      seenUrls.set(currentImg, { id: lid, title, type: 'PRODUCT' });
+      markAuditImageSeen(currentImg, { id: lid, title, type: 'PRODUCT' }, ov);
       usedUrlsSet.add(currentImg);
       const wasExplicitlyFixed = isAuditVerifiedOverrideEntry(ov);
       if (wasExplicitlyFixed) recordsFixed++;
@@ -29234,7 +29450,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     );
 
     if (!check.flagged) {
-      seenUrls.set(currentImg, { id: lid, title, type: 'PRODUCT' });
+      markAuditImageSeen(currentImg, { id: lid, title, type: 'PRODUCT' }, ov);
       usedUrlsSet.add(currentImg);
       if (includeCatalog) {
         catalogRecords.push({
@@ -29318,7 +29534,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     const category = String(prod.category || 'General');
 
     if (isVerifiedCleanOverride(ov, currentImg, { id: pid, type: 'PRODUCT', title, category })) {
-      seenUrls.set(currentImg, { id: pid, title, type: 'PRODUCT' });
+      markAuditImageSeen(currentImg, { id: pid, title, type: 'PRODUCT' }, ov);
       usedUrlsSet.add(currentImg);
       const wasExplicitlyFixed = isAuditVerifiedOverrideEntry(ov);
       if (wasExplicitlyFixed) recordsFixed++;
@@ -29345,7 +29561,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     );
 
     if (!check.flagged) {
-      seenUrls.set(currentImg, { id: pid, title, type: 'PRODUCT' });
+      markAuditImageSeen(currentImg, { id: pid, title, type: 'PRODUCT' }, ov);
       usedUrlsSet.add(currentImg);
       if (includeCatalog) {
         catalogRecords.push({
@@ -29430,7 +29646,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     const category = String(rfq.category || 'Global Sourcing');
 
     if (isVerifiedCleanOverride(ov, currentImg, { id: rid, type: 'RFQ', title, category })) {
-      seenUrls.set(currentImg, { id: rid, title, type: 'RFQ' });
+      markAuditImageSeen(currentImg, { id: rid, title, type: 'RFQ' }, ov);
       usedUrlsSet.add(currentImg);
       const wasExplicitlyFixed = isAuditVerifiedOverrideEntry(ov);
       if (wasExplicitlyFixed) recordsFixed++;
@@ -29457,7 +29673,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     );
 
     if (!check.flagged) {
-      seenUrls.set(currentImg, { id: rid, title, type: 'RFQ' });
+      markAuditImageSeen(currentImg, { id: rid, title, type: 'RFQ' }, ov);
       usedUrlsSet.add(currentImg);
       if (includeCatalog) {
         catalogRecords.push({
@@ -29564,7 +29780,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     const category = String(item.category || 'General');
 
     if (isVerifiedCleanOverride(ov, currentImg, { id: cid, type: rType, title, category })) {
-      seenUrls.set(currentImg, { id: cid, title, type: rType });
+      markAuditImageSeen(currentImg, { id: cid, title, type: rType }, ov);
       usedUrlsSet.add(currentImg);
       const wasExplicitlyFixed = isAuditVerifiedOverrideEntry(ov);
       if (wasExplicitlyFixed) recordsFixed++;
@@ -29591,7 +29807,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     );
 
     if (!check.flagged) {
-      seenUrls.set(currentImg, { id: cid, title, type: rType });
+      markAuditImageSeen(currentImg, { id: cid, title, type: rType }, ov);
       usedUrlsSet.add(currentImg);
       if (includeCatalog) {
         catalogRecords.push({
@@ -29670,13 +29886,15 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     const isIdLikeKey = /^(prod-|th-|rfq-|listing-|item-|cat-)/i.test(key);
     const currentImg = normalizeAuditImageUrl(entry.primary);
 
+    const entryHashKey = getAuditHashKey(key, currentImg, entry);
     if (!isIdLikeKey) {
       // Title-based keys that are broken, placeholder, or duplicate an ID-keyed image must be pruned so they never re-create duplicates
       if (
         !currentImg ||
         isGenericOrPlaceholderServerUrl(currentImg) ||
         (currentImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(currentImg)) ||
-        seenUrls.has(currentImg)
+        seenUrls.has(currentImg) ||
+        (entryHashKey && seenUrls.has(entryHashKey))
       ) {
         if (!dryRun) {
           delete serverProductImageState.overrides[key];
@@ -29685,7 +29903,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
         scannedIds.add(key);
         totalScanned++;
         productsScanned++;
-        seenUrls.set(currentImg, { id: key, title: key, type: 'OVERRIDE' });
+        markAuditImageSeen(currentImg, { id: key, title: key, type: 'OVERRIDE' }, entry);
         usedUrlsSet.add(currentImg);
       }
       continue;
@@ -29700,12 +29918,13 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
       if (rType === 'RFQ') rfqsScanned++;
       else if (rType === 'CATEGORY') categoriesScanned++;
       else productsScanned++;
-      seenUrls.set(currentImg, { id: key, title: key, type: 'OVERRIDE' });
+      markAuditImageSeen(currentImg, { id: key, title: key, type: 'OVERRIDE' }, entry);
       usedUrlsSet.add(currentImg);
       continue;
     }
 
     const ovCheckUrl = normalizeAuditImageUrl(entry.primary);
+    const ovCheckHashKey = getAuditHashKey(key, ovCheckUrl, entry);
     const isBrokenOrGeneric =
       !ovCheckUrl ||
       isGenericOrPlaceholderServerUrl(ovCheckUrl) ||
@@ -29718,7 +29937,8 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
             return true;
           }
         })()) ||
-      seenUrls.has(ovCheckUrl);
+      seenUrls.has(ovCheckUrl) ||
+      Boolean(ovCheckHashKey && seenUrls.has(ovCheckHashKey));
 
     if (isBrokenOrGeneric) {
       if (!dryRun) {
@@ -29732,7 +29952,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     if (rType === 'RFQ') rfqsScanned++;
     else if (rType === 'CATEGORY') categoriesScanned++;
     else productsScanned++;
-    seenUrls.set(ovCheckUrl, { id: key, title: key, type: 'OVERRIDE' });
+    markAuditImageSeen(ovCheckUrl, { id: key, title: key, type: 'OVERRIDE' }, entry);
     usedUrlsSet.add(ovCheckUrl);
   }
 
@@ -32212,6 +32432,7 @@ app.post('/api/v1/admin/site-items/delete-listing', (req, res) => {
           return true;
         });
         rfqsDirty = true;
+        invalidateUpstreamRfqsCache();
         deletedSummary.push({ id, type });
       } else if (type === 'HERO_SLIDE') {
         allRemovedIdsForSnapshot.add(id);
