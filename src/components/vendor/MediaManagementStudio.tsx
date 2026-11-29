@@ -12,6 +12,11 @@ import {
   formatBytes,
   saveCustomVendorProfile
 } from '../../utils/mediaUploadUtils';
+import { SafeImage } from '../common/SafeImage';
+import {
+  resolveSupplierProductMedia,
+  isGenuineUploadedSupplierImage
+} from '../../utils/supplierProductImage';
 import { 
   X, 
   Upload, 
@@ -64,6 +69,11 @@ export const MediaManagementStudio: React.FC<Props> = ({
 
   const [tourGallery, setTourGallery] = useState<FactoryTourImage[]>(
     vendorProfile.factoryDetails?.tourGallery || []
+  );
+
+  const supplierMedia = React.useMemo(
+    () => resolveSupplierProductMedia(vendorProfile, products),
+    [vendorProfile, products]
   );
 
   // New certificate inputs
@@ -155,7 +165,7 @@ export const MediaManagementStudio: React.FC<Props> = ({
         issueDate: new Date().toISOString().split('T')[0],
         expiryDate: newCertExpiry || '2027-12-31',
         documentUrl: dataUrl,
-        thumbnailUrl: isPdf ? 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=320&q=75' : dataUrl,
+        thumbnailUrl: isPdf ? supplierMedia.productOfSupplyImage : dataUrl,
         type: isPdf ? 'PDF' : 'IMAGE',
         verified: true,
         fileSizeMb: parseFloat((file.size / (1024 * 1024)).toFixed(2))
@@ -439,18 +449,17 @@ export const MediaManagementStudio: React.FC<Props> = ({
                       : 'border-slate-300 bg-slate-50 hover:border-slate-400'
                   }`}
                 >
-                  {bannerUrl && bannerUrl.trim() ? (
-                    <img
-                      src={bannerUrl.trim()}
-                      alt="Cover Banner Preview"
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 bg-slate-800 flex items-center justify-center">
-                      <Building2 className="w-12 h-12 text-slate-600" />
-                    </div>
-                  )}
+                  <SafeImage
+                    src={isGenuineUploadedSupplierImage(bannerUrl) ? bannerUrl : supplierMedia.storefrontBannerImage}
+                    fallbackSrc={supplierMedia.productOfSupplyImage}
+                    alt="Cover Banner Preview"
+                    productTitle={supplierMedia.productOfSupplyTitle}
+                    category={supplierMedia.productOfSupplyCategory}
+                    type="product"
+                    targetWidth={960}
+                    className="absolute inset-0 w-full h-full"
+                    imgClassName="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
+                  />
                   <div className="absolute inset-0 bg-slate-950/40 group-hover:bg-slate-950/60 transition-colors flex flex-col items-center justify-center p-4 text-white text-center">
                     <Upload className="w-8 h-8 mb-2 opacity-90 group-hover:scale-110 transition-transform" />
                     <p className="text-xs font-bold">
@@ -504,18 +513,18 @@ export const MediaManagementStudio: React.FC<Props> = ({
                         : 'border-slate-300 bg-slate-50 hover:border-slate-400'
                     }`}
                   >
-                    {logoUrl && logoUrl.trim() ? (
-                      <img
-                        src={logoUrl.trim()}
+                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 shadow-md mb-2 bg-white">
+                      <SafeImage
+                        src={isGenuineUploadedSupplierImage(logoUrl) ? logoUrl : supplierMedia.storefrontLogoImage}
+                        fallbackSrc={supplierMedia.productOfSupplyImage}
                         alt="Logo Preview"
-                        referrerPolicy="no-referrer"
-                        className="w-20 h-20 rounded-xl object-cover border border-slate-200 shadow-md mb-2 bg-white"
+                        productTitle={supplierMedia.productOfSupplyTitle}
+                        category={supplierMedia.productOfSupplyCategory}
+                        type="product"
+                        isThumbnail
+                        className="w-full h-full object-cover"
                       />
-                    ) : (
-                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white flex items-center justify-center mb-2 text-slate-400 shadow-sm">
-                        <Building2 className="w-8 h-8" />
-                      </div>
-                    )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => logoInputRef.current?.click()}
@@ -667,12 +676,14 @@ export const MediaManagementStudio: React.FC<Props> = ({
                     >
                       <div>
                         <div className="relative h-32 rounded-xl overflow-hidden bg-slate-100 mb-3 border border-slate-100">
-                          <img
-                            src={cert.thumbnailUrl || cert.documentUrl || '/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg?w=320'}
+                          <SafeImage
+                            src={isGenuineUploadedSupplierImage(cert.thumbnailUrl) ? cert.thumbnailUrl : (isGenuineUploadedSupplierImage(cert.documentUrl) ? cert.documentUrl : supplierMedia.productOfSupplyImage)}
+                            fallbackSrc={supplierMedia.productOfSupplyImage}
                             alt={cert.name}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
+                            productTitle={supplierMedia.productOfSupplyTitle}
+                            category={supplierMedia.productOfSupplyCategory}
+                            type="product"
+                            isThumbnail
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
                           <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black uppercase shadow-xs flex items-center gap-1">
@@ -817,12 +828,14 @@ export const MediaManagementStudio: React.FC<Props> = ({
                   >
                     <div>
                       <div className="relative h-36 rounded-xl overflow-hidden bg-slate-100 mb-2 border border-slate-100">
-                        <img
-                          src={img.imageUrl || 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=480&q=75'}
+                        <SafeImage
+                          src={isGenuineUploadedSupplierImage(img.imageUrl) ? img.imageUrl : supplierMedia.productOfSupplyImage}
+                          fallbackSrc={supplierMedia.productOfSupplyImage}
                           alt={img.title}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
+                          productTitle={img.title || supplierMedia.productOfSupplyTitle}
+                          category={img.department || supplierMedia.productOfSupplyCategory}
+                          type="product"
+                          isThumbnail
                           className="w-full h-full object-cover"
                         />
                         <button

@@ -53,9 +53,9 @@ export const EditableImage: React.FC<EditableImageProps> = ({
   const currentSrc = useMemo((): string => {
     const pick = (): string => {
       if (imgFallbackStage === 2) {
-        return defaultSrc && defaultSrc.trim()
+        return defaultSrc && defaultSrc.trim() && !defaultSrc.includes('unsplash.com')
           ? defaultSrc.trim()
-          : 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=480&auto=format&fit=crop&q=75';
+          : '/assets/uploads/category-machinery-industrial.jpg';
       }
 
       if (localEditedSrc) {
@@ -84,7 +84,7 @@ export const EditableImage: React.FC<EditableImageProps> = ({
         return resolvedDefault || defaultSrc.trim();
       }
 
-      return 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=480&auto=format&fit=crop&q=75';
+      return '/assets/uploads/category-machinery-industrial.jpg';
     };
 
     const chosen = pick();
@@ -312,7 +312,7 @@ export const EditableImage: React.FC<EditableImageProps> = ({
         <img
           src={currentSrc}
           alt={alt}
-          loading="lazy"
+          loading="eager"
           decoding="async"
           onError={handleImageError}
           className={`w-full h-full object-cover rounded-inherit ${imgClassName}`}

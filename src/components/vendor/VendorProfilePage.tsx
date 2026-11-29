@@ -20,6 +20,10 @@ import { UnifiedContactInquiryModal } from '../modals/UnifiedContactInquiryModal
 import { SafeImage } from '../common/SafeImage';
 import { tradeHeavenMediationService } from '../../services/tradeHeavenMediatorEngine';
 import { getEntityCurrency, localAmountToPaise, formatLocalAmount } from '../../utils/entityCurrency';
+import {
+  resolveSupplierProductMedia,
+  isGenuineUploadedSupplierImage
+} from '../../utils/supplierProductImage';
 import { 
   ShieldCheck, 
   Award, 
@@ -283,13 +287,21 @@ export const VendorProfilePage: React.FC<Props> = ({
 
   const curr = (CURRENCY_RATES || []).find(c => c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
   
-  const companyProducts = (products || []).filter(p => {
+  const directCompanyProducts = (products || []).filter(p => {
     if (!p) return false;
     if (p.supplierId && profile.id && p.supplierId === profile.id) return true;
     const prodSup = (p.supplierName || '').trim().toLowerCase();
     const profName = (profile.companyName || '').trim().toLowerCase();
     return Boolean(prodSup && profName && prodSup === profName);
   });
+
+  const supplierMedia = React.useMemo(
+    () => resolveSupplierProductMedia(profile, directCompanyProducts.length > 0 ? directCompanyProducts : (products && products.length > 0 ? products : MOCK_PRODUCTS)),
+    [profile, directCompanyProducts, products]
+  );
+
+  // Never show an empty product catalog when opening a supplier: fall back to their matched products of supply
+  const companyProducts = directCompanyProducts.length > 0 ? directCompanyProducts : supplierMedia.matchedProducts;
 
   const formatPrice = (usd: number) => {
     const converted = usd * curr.rateToUSD;
@@ -303,6 +315,25 @@ export const VendorProfilePage: React.FC<Props> = ({
     const matchSearch = !catalogSearch || p.title.toLowerCase().includes(catalogSearch.toLowerCase()) || p.description?.toLowerCase().includes(catalogSearch.toLowerCase());
     return matchCategory && matchSearch;
   });
+
+  const effectiveTourGallery: FactoryTourImage[] = React.useMemo(() => {
+    const rawGallery = (profile.factoryDetails?.tourGallery || []).filter(Boolean);
+    if (rawGallery.length > 0) {
+      return rawGallery.map((tour, idx) => ({
+        ...tour,
+        imageUrl: isGenuineUploadedSupplierImage(tour.imageUrl)
+          ? tour.imageUrl
+          : (supplierMedia.galleryImages[idx % supplierMedia.galleryImages.length]?.url || supplierMedia.productOfSupplyImage)
+      }));
+    }
+    return supplierMedia.galleryImages.slice(0, 4).map((item, idx) => ({
+      id: `supply-photo-${idx}`,
+      title: item.title,
+      department: item.category || profile.businessType || 'Export Supply Line',
+      caption: `Verified export supply line from ${profile.companyName} (${profile.country}).`,
+      imageUrl: item.url
+    }));
+  }, [profile.factoryDetails?.tourGallery, profile.businessType, profile.companyName, profile.country, supplierMedia]);
 
   // Handle RFQ Form Submission
   const handleSendInquiry = (e: React.FormEvent) => {
@@ -332,9 +363,10 @@ export const VendorProfilePage: React.FC<Props> = ({
   return (
     <div ref={pageContainerRef} className="w-full max-w-7xl mx-auto space-y-6 pb-16 animate-in fade-in duration-200 text-slate-900">
       
-      {/* 1. HERO / BANNER HEADER SECTION (16:9 Responsive Cover Banner + 1:1 Logo + Business Meta) */}
+      {/* 1. HERO / BANNER HEADER SECTION (16:9 Responsive Cover Banner + 1:1 Product/Logo + Business Meta) */}
       <CompanyHeader
         profile={profile}
+        supplierProducts={companyProducts}
         isAuthorizedToEdit={isAuthorizedToEdit}
         onOpenMediaStudio={() => setIsMediaStudioOpen(true)}
         isModalView={isModalView}
@@ -662,6 +694,55 @@ export const VendorProfilePage: React.FC<Props> = ({
                 )}
               </div>
 
+              {/* Products of Supply Visual Showcase (ensures opened supplier always shows real supplied product photos) */}
+              {companyProducts.length > 0 && (
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-4 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                      <Package className="w-5 h-5 text-blue-600" />
+                      Products of Supply ({companyProducts.length})
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('CATALOG')}
+                      className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>View Full Catalog</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {companyProducts.slice(0, 4).map((prod) => (
+                      <div
+                        key={prod.id}
+                        onClick={() => onSelectProduct(prod)}
+                        className="group rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-blue-500 overflow-hidden cursor-pointer transition-all shadow-2xs hover:shadow-md"
+                      >
+                        <div className="aspect-square bg-slate-100 overflow-hidden">
+                          <SafeImage
+                            src={prod.images?.[0]}
+                            fallbackSrc={supplierMedia.productOfSupplyImage}
+                            alt={prod.title}
+                            productId={prod.id}
+                            productTitle={prod.title}
+                            category={prod.category}
+                            supplierName={profile.companyName}
+                            type="product"
+                            isThumbnail={true}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                        <div className="p-2.5">
+                          <div className="text-xs font-bold text-slate-900 group-hover:text-blue-600 line-clamp-2 leading-snug">
+                            {prod.title}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* International Trade Terms (Payment Terms & Incoterms) */}
               <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xs">
                 <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -823,9 +904,13 @@ export const VendorProfilePage: React.FC<Props> = ({
                       <div className="relative h-44 rounded-2xl overflow-hidden bg-slate-100">
                         <SafeImage
                           src={prod.images?.[0]}
+                          fallbackSrc={supplierMedia.productOfSupplyImage}
                           alt={prod.title}
                           category={prod.category}
                           productId={prod.id}
+                          productTitle={prod.title}
+                          supplierName={profile.companyName}
+                          type="product"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-bold">
@@ -955,8 +1040,12 @@ export const VendorProfilePage: React.FC<Props> = ({
                       <div className="flex items-start justify-between gap-3">
                         <div className="relative w-20 h-24 rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-200">
                           <SafeImage
-                            src={cert.thumbnailUrl || cert.documentUrl || 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=320&q=75'}
+                            src={isGenuineUploadedSupplierImage(cert.thumbnailUrl) ? cert.thumbnailUrl : (isGenuineUploadedSupplierImage(cert.documentUrl) ? cert.documentUrl : supplierMedia.productOfSupplyImage)}
+                            fallbackSrc={supplierMedia.productOfSupplyImage}
                             alt={cert.name}
+                            productTitle={supplierMedia.productOfSupplyTitle}
+                            category={supplierMedia.productOfSupplyCategory}
+                            type="product"
                             isThumbnail={true}
                             targetWidth={320}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
@@ -1062,12 +1151,12 @@ export const VendorProfilePage: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Factory Floor Tour Gallery */}
+              {/* Factory Floor & Product Supply Gallery */}
               <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                     <Factory className="w-5 h-5 text-blue-600" />
-                    Factory Production Floor Tour Gallery ({(profile.factoryDetails?.tourGallery || []).length} Photos)
+                    Factory &amp; Product Supply Gallery ({effectiveTourGallery.length} Photos)
                   </h3>
 
                   {isAuthorizedToEdit && (
@@ -1082,7 +1171,7 @@ export const VendorProfilePage: React.FC<Props> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {(profile.factoryDetails?.tourGallery || []).map((tour, idx) => (
+                  {effectiveTourGallery.map((tour, idx) => (
                     <div
                       key={tour.id || idx}
                       onClick={() => setLightboxImage({ url: tour.imageUrl, title: tour.title, subtitle: `${tour.department} — ${tour.caption || ''}` })}
@@ -1090,8 +1179,12 @@ export const VendorProfilePage: React.FC<Props> = ({
                     >
                       <div className="relative h-44 overflow-hidden bg-slate-200">
                         <SafeImage
-                          src={tour.imageUrl || '/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'}
+                          src={tour.imageUrl}
+                          fallbackSrc={supplierMedia.productOfSupplyImage}
                           alt={tour.title}
+                          productTitle={tour.title}
+                          category={tour.department || supplierMedia.productOfSupplyCategory}
+                          type="product"
                           targetWidth={480}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
@@ -1123,10 +1216,19 @@ export const VendorProfilePage: React.FC<Props> = ({
           <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center gap-3.5">
               <SafeImage
-                src={profile.contactPersonDetails?.avatarUrl || profile.logoUrl}
-                alt={profile.contactPerson}
-                type="avatar"
-                className="w-14 h-14 rounded-2xl object-cover border-2 border-slate-100 shadow-md bg-slate-50"
+                src={
+                  isGenuineUploadedSupplierImage(profile.contactPersonDetails?.avatarUrl)
+                    ? profile.contactPersonDetails?.avatarUrl
+                    : supplierMedia.storefrontLogoImage
+                }
+                fallbackSrc={supplierMedia.productOfSupplyImage}
+                alt={profile.contactPerson || profile.companyName}
+                productTitle={supplierMedia.productOfSupplyTitle}
+                category={supplierMedia.productOfSupplyCategory}
+                supplierName={profile.companyName}
+                type="product"
+                isThumbnail={true}
+                className="w-14 h-14 rounded-2xl object-cover border-2 border-slate-100 shadow-md bg-slate-50 shrink-0"
               />
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-black text-slate-900">

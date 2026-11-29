@@ -12,11 +12,13 @@ import {
   generateContextualPageRfqs
 } from '../../data/worldCountriesAndBuyOrders';
 import { MOCK_COMPANIES } from '../../data/mockData';
-import { Product, RfqRequirement } from '../../types';
+import { Product, RfqRequirement, CompanyProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { CountryFlag } from '../common/CountryFlag';
 import { SafeImage } from '../common/SafeImage';
 import { formatRequirementDate } from '../../utils/rfqDateUtils';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
+import { api, getAllSuppliersWithUsers } from '../../services/apiService';
 import {
   CountryPortalCmsManager,
   CountryCmsSectionTab
@@ -79,13 +81,17 @@ const REGION_HERO_IMAGE: Record<WorldCountryMeta['region'], string> = {
 function matchesCountryName(candidate: string | undefined, profile: CountryTradeProfile): boolean {
   if (!candidate) return false;
   const sc = candidate.toLowerCase().trim();
-  const targetName = profile.name.toLowerCase();
-  if (sc === targetName || sc.includes(targetName)) return true;
-  if (profile.code === 'GB' && (sc === 'uk' || sc.includes('united kingdom') || sc.includes('britain'))) return true;
-  if (profile.code === 'US' && (sc === 'usa' || sc === 'us' || sc.includes('united states'))) return true;
-  if (profile.code === 'AE' && (sc === 'uae' || sc.includes('arab emirates') || sc.includes('dubai'))) return true;
-  if (profile.code === 'TR' && (sc.includes('türkiye') || sc.includes('turkey'))) return true;
-  if (profile.code === 'KR' && (sc.includes('south korea') || sc === 'korea')) return true;
+  const targetName = profile.name.toLowerCase().trim();
+  const targetId = profile.id.toLowerCase().replace(/-/g, ' ').trim();
+  if (sc === targetName || sc.includes(targetName) || targetName.includes(sc) && sc.length >= 4) return true;
+  if (sc === targetId || sc.includes(targetId)) return true;
+  if (profile.code === 'GB' && (sc === 'uk' || sc.includes('united kingdom') || sc.includes('britain') || sc.includes('england'))) return true;
+  if (profile.code === 'US' && (sc === 'usa' || sc === 'us' || sc.includes('united states') || sc.includes('america'))) return true;
+  if (profile.code === 'AE' && (sc === 'uae' || sc.includes('arab emirates') || sc.includes('dubai') || sc.includes('abu dhabi'))) return true;
+  if (profile.code === 'TR' && (sc.includes('türkiye') || sc.includes('turkiye') || sc.includes('turkey'))) return true;
+  if (profile.code === 'KR' && (sc.includes('south korea') || sc === 'korea' || sc.includes('republic of korea'))) return true;
+  if (profile.code === 'RU' && (sc.includes('russia') || sc.includes('russian federation'))) return true;
+  if (profile.code === 'SA' && (sc === 'ksa' || sc.includes('saudi'))) return true;
   return false;
 }
 
@@ -113,16 +119,45 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
   onViewAllBuyers,
   onOpenAllCountriesDirectory
 }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, currentUser } = useAuth();
   const [cmsRevision, setCmsRevision] = useState(0);
   const [adminEditorOpen, setAdminEditorOpen] = useState(false);
   const [adminEditorSection, setAdminEditorSection] = useState<CountryCmsSectionTab>('hero');
+  const [liveCompanies, setLiveCompanies] = useState<CompanyProfile[]>(() => {
+    try {
+      const initial = getAllSuppliersWithUsers();
+      return initial.length > 0 ? initial : MOCK_COMPANIES;
+    } catch {
+      return MOCK_COMPANIES;
+    }
+  });
 
   useEffect(() => {
+    let isMounted = true;
+    const syncSuppliers = async () => {
+      try {
+        const fetched = await api.getSuppliers(currentUser);
+        if (isMounted && Array.isArray(fetched) && fetched.length > 0) {
+          setLiveCompanies(fetched);
+        }
+      } catch {}
+    };
+    syncSuppliers();
+
     const handleCountryUpdate = () => setCmsRevision(v => v + 1);
+    const handleCompanyUpdate = () => syncSuppliers();
     window.addEventListener(COUNTRY_DATA_UPDATED_EVENT, handleCountryUpdate);
-    return () => window.removeEventListener(COUNTRY_DATA_UPDATED_EVENT, handleCountryUpdate);
-  }, []);
+    window.addEventListener('th-registered-companies-updated', handleCompanyUpdate);
+    window.addEventListener('tradeheaven_auth_changed', handleCompanyUpdate);
+    window.addEventListener('tradeheaven_users_updated', handleCompanyUpdate);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(COUNTRY_DATA_UPDATED_EVENT, handleCountryUpdate);
+      window.removeEventListener('th-registered-companies-updated', handleCompanyUpdate);
+      window.removeEventListener('tradeheaven_auth_changed', handleCompanyUpdate);
+      window.removeEventListener('tradeheaven_users_updated', handleCompanyUpdate);
+    };
+  }, [currentUser]);
 
   const profile = useMemo(
     () => getCountryTradeProfile(countryId),
@@ -190,25 +225,43 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
     });
   }, [switcherQuery, switcherRegion]);
 
-  // Merge real live companies matching this country with country profile suppliers
+  // Merge real live & newly registered companies matching this country with country profile suppliers
   const mergedLatestSuppliers = useMemo<CountrySupplier[]>(() => {
-    const realMatching: CountrySupplier[] = MOCK_COMPANIES.filter(comp =>
-      matchesCountryName(comp.country, profile)
-    ).map((comp, idx) => ({
-      id: `live-comp-${comp.id}`,
-      name: comp.companyName,
-      city: comp.city || profile.primaryPort.split('/')[0].trim(),
-      country: profile.name,
-      tier: comp.isVerifiedKYC || comp.tier === 'GOLD' || comp.tier === 'PLATINUM' || comp.tier === 'VIP'
+    const mockIds = new Set(MOCK_COMPANIES.map(c => c.id));
+    const realMatching: CountrySupplier[] = (liveCompanies || []).filter(comp =>
+      comp && matchesCountryName(comp.country, profile)
+    ).map((comp, idx) => {
+      const tierUpper = String(comp.tier || 'FREE').toUpperCase();
+      const isFree = tierUpper === 'FREE';
+      const isNewlyReg =
+        !mockIds.has(comp.id) ||
+        (Array.isArray(comp.certifications) &&
+          comp.certifications.some(cert => String(cert).toLowerCase().includes('newly registered')));
+      const mappedTier: CountrySupplier['tier'] = isFree
+        ? 'Free Member'
+        : tierUpper === 'VIP'
+        ? 'VIP Member'
+        : comp.isVerifiedKYC || tierUpper === 'GOLD' || tierUpper === 'PLATINUM'
         ? 'Gold Member'
-        : 'Silver Member',
-      verified: Boolean(comp.isVerifiedKYC),
-      mainProduct: comp.description
-        ? comp.description.slice(0, 96)
-        : comp.businessType || 'Wholesale Industrial Trade',
-      responseRate: comp.responseRate || `${97 + (idx % 3)}%`,
-      yearsActive: comp.establishedYear ? Math.max(2, 2026 - comp.establishedYear) : 8
-    }));
+        : 'Silver Member';
+
+      return {
+        id: `live-comp-${comp.id}`,
+        name: comp.companyName,
+        city: comp.city && comp.city !== comp.country ? comp.city : profile.primaryPort.split('/')[0].trim(),
+        country: profile.name,
+        tier: mappedTier,
+        verified: Boolean(comp.isVerifiedKYC) && !isFree,
+        isNewlyRegistered: isNewlyReg,
+        isFreeMember: isFree,
+        mainProduct: comp.description
+          ? comp.description.slice(0, 110)
+          : comp.businessType || 'Wholesale Industrial Trade',
+        logo: comp.logoUrl,
+        responseRate: comp.responseRate || `${97 + (idx % 3)}%`,
+        yearsActive: comp.establishedYear ? Math.max(1, new Date().getFullYear() - comp.establishedYear) : 1
+      };
+    });
 
     const seen = new Set(realMatching.map(s => s.name.toLowerCase()));
     const combined = [...realMatching];
@@ -219,7 +272,7 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
       }
     });
     return combined;
-  }, [profile]);
+  }, [profile, liveCompanies]);
 
   // Merge REAL live marketplace products matching this country FIRST, then curated export catalog
   const mergedProducts = useMemo<
@@ -833,28 +886,36 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {visiblePremiumSuppliers.map((sup, idx) => (
+                    {visiblePremiumSuppliers.map((sup) => {
+                      const suppMedia = resolveSupplierProductMedia(
+                        {
+                          id: sup.id,
+                          companyName: sup.name,
+                          country: sup.country || profile.name,
+                          description: sup.mainProduct,
+                          logoUrl: sup.logo
+                        },
+                        products
+                      );
+                      return (
                       <article
                         key={sup.id}
                         className="bg-white rounded-xl border border-slate-200 hover:border-slate-400 p-4 flex flex-col justify-between gap-3.5 transition-colors group"
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-start justify-between gap-2.5">
-                            <div
-                              className={`w-11 h-11 rounded-lg flex items-center justify-center font-black text-sm tracking-tight shrink-0 overflow-hidden ${
-                                sup.logo ? 'bg-white border border-slate-200' : MONOGRAM_ACCENTS[idx % MONOGRAM_ACCENTS.length]
-                              }`}
-                            >
-                              {sup.logo ? (
-                                <img src={sup.logo} alt={`${sup.name} logo`} className="w-full h-full object-cover" />
-                              ) : (
-                                sup.name
-                                  .split(/\s+/)
-                                  .slice(0, 2)
-                                  .map(w => w[0])
-                                  .join('')
-                                  .toUpperCase()
-                              )}
+                            <div className="w-11 h-11 rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">
+                              <SafeImage
+                                src={suppMedia.storefrontLogoImage}
+                                fallbackSrc={suppMedia.productOfSupplyImage}
+                                alt={sup.name}
+                                productTitle={suppMedia.productOfSupplyTitle}
+                                category={suppMedia.productOfSupplyCategory}
+                                supplierName={sup.name}
+                                type="product"
+                                isThumbnail
+                                className="w-full h-full object-cover"
+                              />
                             </div>
                             <div className="text-right">
                               <div
@@ -904,7 +965,8 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                           <ExternalLink className="w-3 h-3" />
                         </button>
                       </article>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -927,27 +989,34 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-6">
-                    {visibleLatestSuppliers.map((sup, idx) => (
+                    {visibleLatestSuppliers.map((sup) => {
+                      const suppMedia = resolveSupplierProductMedia(
+                        {
+                          id: sup.id,
+                          companyName: sup.name,
+                          country: sup.country || profile.name,
+                          description: sup.mainProduct,
+                          logoUrl: sup.logo
+                        },
+                        products
+                      );
+                      return (
                       <div
                         key={sup.id}
                         className="flex items-start gap-3.5 group"
                       >
-                        <div
-                          className={`w-14 h-14 rounded-lg border border-slate-200 flex items-center justify-center font-black text-lg shrink-0 overflow-hidden ${
-                            sup.logo
-                              ? 'bg-white'
-                              : idx % 3 === 0
-                              ? 'bg-slate-100 text-[#0F294D]'
-                              : idx % 3 === 1
-                              ? 'bg-[#0F294D] text-white'
-                              : 'bg-blue-50 text-blue-800'
-                          }`}
-                        >
-                          {sup.logo ? (
-                            <img src={sup.logo} alt={`${sup.name} logo`} className="w-full h-full object-cover" />
-                          ) : (
-                            sup.name.charAt(0).toUpperCase()
-                          )}
+                        <div className="w-14 h-14 rounded-lg border border-slate-200 bg-white shrink-0 overflow-hidden">
+                          <SafeImage
+                            src={suppMedia.storefrontLogoImage}
+                            fallbackSrc={suppMedia.productOfSupplyImage}
+                            alt={sup.name}
+                            productTitle={suppMedia.productOfSupplyTitle}
+                            category={suppMedia.productOfSupplyCategory}
+                            supplierName={sup.name}
+                            type="product"
+                            isThumbnail
+                            className="w-full h-full object-cover"
+                          />
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
@@ -960,6 +1029,26 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                           >
                             {sup.name}
                           </button>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {sup.tier === 'Free Member' || sup.isFreeMember ? (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 text-[9px] font-black uppercase tracking-wide">
+                                Free Member
+                              </span>
+                            ) : sup.tier === 'VIP Member' ? (
+                              <span className="px-1.5 py-0.5 rounded bg-[#0F294D] text-amber-300 border border-amber-400/50 text-[9px] font-black uppercase tracking-wide">
+                                VIP Verified
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 text-[9px] font-black uppercase tracking-wide">
+                                {sup.tier}
+                              </span>
+                            )}
+                            {sup.isNewlyRegistered && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-bold">
+                                Newly Registered
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
                             <span className="font-semibold text-slate-800">Main Products: </span>
                             {sup.mainProduct}
@@ -970,7 +1059,8 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                           </p>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}

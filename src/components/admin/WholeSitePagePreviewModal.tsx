@@ -15,6 +15,7 @@ import { Product, RfqRequirement } from '../../types';
 import { SiteContent, HomepageDisplayConfig, DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { getResponsiveGridColsClass, mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
 import { SafeImage } from '../common/SafeImage';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 
 export interface PreviewSupplierItem {
   id: string;
@@ -453,13 +454,18 @@ export const WholeSitePagePreviewModal: React.FC<WholeSitePagePreviewModalProps>
                           : getResponsiveGridColsClass(layouts.verifiedSuppliers.columns)
                       }`}
                     >
-                      {homepageSuppliers.map((comp, idx) => (
+                      {homepageSuppliers.map((comp, idx) => {
+                        const suppMedia = resolveSupplierProductMedia(comp, catalogProducts);
+                        return (
                         <div key={comp.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
                           <div className="flex items-center gap-3">
                             <SafeImage
-                              src={comp.logoUrl}
+                              src={suppMedia.storefrontLogoImage}
+                              fallbackSrc={suppMedia.productOfSupplyImage}
                               alt={comp.companyName}
-                              type="logo"
+                              productTitle={suppMedia.productOfSupplyTitle}
+                              category={suppMedia.productOfSupplyCategory}
+                              type="product"
                               isThumbnail={true}
                               disableLiveUpload={true}
                               className="w-10 h-10 rounded-md border border-slate-200 bg-white shrink-0"
@@ -474,7 +480,8 @@ export const WholeSitePagePreviewModal: React.FC<WholeSitePagePreviewModalProps>
                             </div>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 ) : (
@@ -617,12 +624,17 @@ export const WholeSitePagePreviewModal: React.FC<WholeSitePagePreviewModalProps>
                   draft.suppliersPage?.auditGuaranteeText
                 )}
                 <div className={`grid gap-4 ${viewportMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'}`}>
-                  {homepageSuppliers.map(comp => (
+                  {homepageSuppliers.map(comp => {
+                    const suppMedia = resolveSupplierProductMedia(comp, catalogProducts);
+                    return (
                     <div key={comp.id} className="p-4 bg-white border border-slate-200 rounded-lg flex items-center gap-3">
                       <SafeImage
-                        src={comp.logoUrl}
+                        src={suppMedia.storefrontLogoImage}
+                        fallbackSrc={suppMedia.productOfSupplyImage}
                         alt={comp.companyName}
-                        type="logo"
+                        productTitle={suppMedia.productOfSupplyTitle}
+                        category={suppMedia.productOfSupplyCategory}
+                        type="product"
                         isThumbnail={true}
                         disableLiveUpload={true}
                         className="w-11 h-11 rounded-md border border-slate-200 shrink-0"
@@ -632,7 +644,8 @@ export const WholeSitePagePreviewModal: React.FC<WholeSitePagePreviewModalProps>
                         <div className="text-[11px] text-slate-500">{comp.country} · {comp.tier}</div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

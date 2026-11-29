@@ -38,7 +38,7 @@ import {
 } from '../cms/HeroBannerSlidesEditor';
 import { DEFAULT_HERO_BANNER_SLIDES } from '../../data/defaultSiteContent';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
-import { CATEGORIES_TREE, MOCK_COMPANIES, MOCK_RFQS, CURRENCY_RATES, GLOBAL_B2B_TRADE_METRICS } from '../../data/mockData';
+import { CATEGORIES_TREE, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS, CURRENCY_RATES, GLOBAL_B2B_TRADE_METRICS } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
 import { Product, Currency, ActiveView, CompanyProfile, RfqRequirement } from '../../types';
 import { useSiteContent } from '../../context/SiteContentContext';
@@ -50,6 +50,7 @@ import { EditableImage } from '../EditableImage';
 import { OptimizedHeroImage } from '../common/OptimizedHeroImage';
 import { getDynamicHeroImageForView } from '../../utils/heroImageOptimization';
 import { optimizeImageUrl } from '../../services/productImageManagerService';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 import {
   useSearchAutoSuggest,
   HighlightedMatch,
@@ -1541,6 +1542,7 @@ export const HeroSection: React.FC<Props> = ({
                               (supp as any).membershipStatus === 'paid'
                             );
                             const hidePaidData = isPaidMember && !isRegistered;
+                            const suppMedia = resolveSupplierProductMedia(supp, products && products.length > 0 ? products : MOCK_PRODUCTS);
                             return (
                               <div
                                 key={supp.id}
@@ -1549,7 +1551,18 @@ export const HeroSection: React.FC<Props> = ({
                               >
                                 <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
                                   <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
-                                    <SafeImage src={supp.logoUrl} alt={supp.companyName} className="w-full h-full object-cover" />
+                                    <SafeImage
+                                      src={suppMedia.productOfSupplyImage}
+                                      fallbackSrc={suppMedia.productOfSupplyImage}
+                                      alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
+                                      supplierName={supp.companyName}
+                                      productId={suppMedia.productOfSupplyId}
+                                      productTitle={suppMedia.productOfSupplyTitle}
+                                      category={suppMedia.productOfSupplyCategory}
+                                      type="product"
+                                      isThumbnail={true}
+                                      className="w-full h-full object-cover"
+                                    />
                                   </div>
                                   <div className="min-w-0 flex-1 space-y-0.5 overflow-hidden">
                                     <div className="text-xs sm:text-sm font-bold text-slate-900 group-hover/item:text-amber-700 transition-colors line-clamp-1 truncate">

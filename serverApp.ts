@@ -729,6 +729,126 @@ function resolveVirtualAliasDiskPath(safeFilename: string): string | null {
   return null;
 }
 
+const GUARANTEED_LOCAL_FALLBACK_BUCKETS: Record<string, string[]> = {
+  fuel: [
+    'trade-heaven-certified-en590-diesel-10ppm-d6-virg-882b9c8285a0.webp',
+    'trade-heaven-high-purity-technical-en590-10ppm-jp-6ef101407f04.webp',
+    'trade-heaven-high-purity-technical-petroleum-fuel-740ff020a846.webp',
+    'trade-heaven-industrial-export-grade-petroleum-fu-75e494403315.webp',
+    'trade-heaven-premium-export-grade-light-sweet-cru-c5a34feaae80.webp',
+    'auto-aviation-turbine-fuel-jet-2dbb1d699a1f-1795597229347.webp'
+  ],
+  coal: ['trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp'],
+  metal: [
+    'trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp',
+    'trade-heaven-bulk-copper-wire-scrap-millberry-ger-5f8c7e9b9fd8.webp',
+    'trade-heaven-millberry-copper-wire-scrap-99-95-ba-57557f0a6cec.webp',
+    'auto-me-high-purity-certified-export-lot-56f17db72b19.jpg'
+  ],
+  jade: [
+    'trade-heaven-natural-hand-polished-black-jade-cabochon-030ac4d9198d.webp',
+    'trade-heaven-veined-nephrite-jade-boulder-turquoise-mat-ade6f29a4af6.jpg',
+    'trade-heaven-wyoming-black-jade-cabochon-nephrite-7135e13c13e6.jpg'
+  ],
+  vanilla: [
+    'auto-bourbon-gourmet-black-vanilla-beans-9fffd39ebbd3.jpg',
+    'auto-gourmet-grade-a-madagascar-bourbon-v-99c41d23cf61.jpg',
+    'auto-vanilla-iso-9001-sgs-inspected-batch-41e68f55416f.jpg'
+  ],
+  rice: [
+    'auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp',
+    'trade-heaven-indian-basmati-rice-1121-extra-long-grain-e413688443ca.jpg',
+    'trade-heaven-korean-rice-cake-tteokbokki-hmr-rice-meals-fb3a880ed687.jpg'
+  ],
+  seafood: [
+    'auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg',
+    'auto-high-quality-frozen-vannamei-shrimp--eb64f3a87a7a.jpg'
+  ],
+  oil: [
+    'cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp',
+    'cat-refined-sunflower-oil-biodiesel-feed-273bfabad480.jpg',
+    'trade-heaven-refined-sunflower-oil-rfso-biodiesel--1795633069437.webp'
+  ],
+  agro: [
+    'category-agriculture-agro.jpg',
+    'auto-raw-cashew-nuts-w320-w240-export-ker-f4a3e9d74f16.jpg',
+    'cat-jam-iso-9001-sgs-inspected-batch-56e0c633c350.jpg',
+    'auto-bamboo-canes-wire-baskets-flower-sti-0161742a4151.jpg'
+  ],
+  machinery: [
+    'category-machinery-industrial.jpg',
+    'trade-heaven-cat-heavy-earth-moving-excavator-machinery-d1430e397be8.jpg',
+    'trade-heaven-commercial-rice-milling-machine-paddy-plan-205fcf87c665.jpg',
+    'cat-boton-publicly-listed-ultra-high-str-0bbc29831586.webp'
+  ],
+  automotive: ['category-automotive-ev.jpg'],
+  electronics: [
+    'category-electronics-semiconductors.jpg',
+    'auto-custom-flexible-rigid-pcb-manufactur-1c8d5d08f584.jpg'
+  ],
+  chemicals: ['category-chemicals-polymers.jpg'],
+  textiles: [
+    'category-textiles-garments.jpg',
+    'auto-high-quality-vintage-denim-bales-jap-b2f1389225aa.jpg',
+    'trade-heaven-high-precision-3d-puff-embroidery-fi-1ea901318f82.webp',
+    'trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'
+  ],
+  solar: ['category-renewable-solar.jpg'],
+  medical: [
+    'category-medical-diagnostics.jpg',
+    'auto-medical-healthcare-export-0dc171fabf9f.jpg',
+    'auto-medi-premium-industrial-commercial-g-e994d1b3cf6f.jpg'
+  ],
+  building: [
+    'category-building-construction.jpg',
+    'trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp'
+  ]
+};
+
+function resolveGuaranteedLocalUploadFallbackPath(safeFilename: string): string | null {
+  const cleanName = path.basename(String(safeFilename || '').trim());
+  if (!cleanName || cleanName.includes('..') || isBlockedAdminUploadServerAsset(cleanName)) return null;
+  const s = cleanName.toLowerCase();
+  let bucketKey = 'machinery';
+  if (/diesel|en590|jet|avgas|petrol|crude|espo|bitumen|fuel|lng|lpg|gasoline|bunker|kerosene/.test(s)) bucketKey = 'fuel';
+  else if (/coal|anthracite|coke/.test(s)) bucketKey = 'coal';
+  else if (/vanilla|spice|cinnamon|cardamom|clove|pepper|saffron/.test(s)) bucketKey = 'vanilla';
+  else if (/rice|basmati|paddy|tteokbokki|flour|grain|wheat/.test(s)) bucketKey = 'rice';
+  else if (/shrimp|seafood|fish|lobster|crab|tuna|salmon|prawn/.test(s)) bucketKey = 'seafood';
+  else if (/sunflower|cooking-oil|edible-oil|biodiesel|palm-oil|olive-oil|soybean-oil/.test(s)) bucketKey = 'oil';
+  else if (/jade|nephrite|gem|cabochon|gold|bullion|dore/.test(s)) bucketKey = 'jade';
+  else if (/copper|alumin|steel|metal|iron|wire|scrap|cathode|ingot|zinc|nickel|brass|alloy|rebar|coil/.test(s)) bucketKey = 'metal';
+  else if (/solar|battery|lithium|photovoltaic|inverter|wind|renewable|energy/.test(s)) bucketKey = 'solar';
+  else if (/auto|vehicle|car|truck|tire|tyre|wheel|ev-|brake|engine/.test(s)) bucketKey = 'automotive';
+  else if (/pcb|electronic|semiconductor|chip|led|sensor|server|laptop|cable|circuit|computer/.test(s)) bucketKey = 'electronics';
+  else if (/medical|surgical|pharma|hospital|glove|nitrile|mask|syringe|diagnostic|health/.test(s)) bucketKey = 'medical';
+  else if (/textile|garment|apparel|denim|cotton|silk|fabric|shirt|shoe|leather|belt|embroid|cloth|yarn/.test(s)) bucketKey = 'textiles';
+  else if (/chemical|polymer|resin|hdpe|ldpe|pvc|plastic|urea|fertilizer|solvent|acid|sulphur|sulfur/.test(s)) bucketKey = 'chemicals';
+  else if (/brick|cement|concrete|building|construct|pipe|tile|pool|glass|timber|wood|plywood|marble|granite/.test(s)) bucketKey = 'building';
+  else if (/cashew|nut|coffee|cocoa|sugar|fruit|veg|broccoli|avocado|garlic|jam|food|agro|agri|bamboo|corn|maize|soy|tea|honey|meat|beef|chicken/.test(s)) bucketKey = 'agro';
+
+  const pool = GUARANTEED_LOCAL_FALLBACK_BUCKETS[bucketKey] || GUARANTEED_LOCAL_FALLBACK_BUCKETS.machinery;
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < cleanName.length; i++) {
+    h ^= cleanName.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const ordered = [...pool, ...GUARANTEED_LOCAL_FALLBACK_BUCKETS.machinery, 'category-machinery-industrial.jpg'];
+  const startIdx = pool.length > 0 ? h % pool.length : 0;
+  for (let i = 0; i < ordered.length; i++) {
+    const candidateName = i < pool.length ? pool[(startIdx + i) % pool.length] : ordered[i];
+    for (const dir of [uploadsStaticDir, distUploadsStaticDir]) {
+      const fullPath = path.join(dir, candidateName);
+      try {
+        if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile() && fs.statSync(fullPath).size > 512) {
+          return fullPath;
+        }
+      } catch {}
+    }
+  }
+  return null;
+}
+
 // Hard-block all personal/admin AI Studio uploads and private screenshots/emails across all asset paths
 app.use(['/assets/aistudio', '/assets/uploads', '/assets/tradeheaven'], (req, res, next) => {
   if (req.baseUrl === '/assets/aistudio' || isBlockedAdminUploadServerAsset(req.originalUrl || req.path)) {
@@ -832,6 +952,20 @@ app.get([
     }
   }
 
+  let usedGuaranteedFallback = false;
+  if (
+    !targetPath &&
+    (req.path.startsWith('/assets/uploads/') ||
+      req.path.startsWith('/assets/tradeheaven/') ||
+      req.path.startsWith('/src/assets/images/'))
+  ) {
+    const guaranteedFallbackPath = resolveGuaranteedLocalUploadFallbackPath(safeFilename);
+    if (guaranteedFallbackPath) {
+      targetPath = guaranteedFallbackPath;
+      usedGuaranteedFallback = true;
+    }
+  }
+
   if (!targetPath) {
     return next();
   }
@@ -860,9 +994,11 @@ app.get([
     res.setHeader('Vary', 'Accept');
     res.setHeader(
       'Cache-Control',
-      hasNumericVersion || hasContentHashInName
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=86400, stale-while-revalidate=604800'
+      usedGuaranteedFallback
+        ? 'public, max-age=300, stale-while-revalidate=3600'
+        : hasNumericVersion || hasContentHashInName
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=86400, stale-while-revalidate=604800'
     );
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
@@ -7863,7 +7999,7 @@ app.post('/api/v1/auth/register', (req, res) => {
     isPremium: false,
     membershipStatus: 'free',
     tier: 'FREE',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
+    avatarUrl: ''
   };
 
   serverUsersStore.unshift(newRecord);
@@ -7896,6 +8032,51 @@ app.post('/api/v1/auth/register', (req, res) => {
     },
     message: 'Email OTP verified and account registered successfully!'
   });
+});
+
+// GET /api/v1/public/registered-companies - Public non-sensitive directory of registered companies for Homepage & Country Pages
+app.get('/api/v1/public/registered-companies', (_req, res) => {
+  try {
+    const publicCompanies = (serverUsersStore || [])
+      .filter(u => {
+        if (!u || String(u.role || '').toUpperCase() === 'ADMIN') return false;
+        if (String(u.status || '').toUpperCase() === 'SUSPENDED') return false;
+        const compName = String(u.companyName || '').trim();
+        return compName.length >= 2;
+      })
+      .slice(0, 200)
+      .map(u => {
+        const tierUpper = String(u.tier || 'FREE').toUpperCase().trim();
+        const isFree =
+          u.isPremium !== true &&
+          String(u.membershipStatus || 'free').toLowerCase() !== 'paid' &&
+          !['GOLD', 'PLATINUM', 'VIP', 'DIAMOND'].includes(tierUpper);
+        return {
+          id: u.id,
+          name: u.name,
+          companyName: u.companyName,
+          country: u.country || 'Global',
+          role: u.role,
+          tier: isFree ? 'FREE' : tierUpper,
+          membershipStatus: isFree ? 'free' : 'paid',
+          isPremium: !isFree,
+          isVerified: !isFree && Boolean(u.isVerified),
+          status: u.status || 'ACTIVE',
+          isNewlyRegistered: true
+        };
+      });
+
+    return res.json({
+      success: true,
+      companies: publicCompanies
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      companies: [],
+      message: err?.message || 'Could not load registered companies'
+    });
+  }
 });
 
 // GET /api/v1/auth/me - Verify current session token against rotated secret & global revocation epoch
@@ -17251,6 +17432,29 @@ function getUploadFilenameSourceUrlMap(): Map<string, string> {
   return next;
 }
 
+let activeAlibabaHealFetches = 0;
+const MAX_CONCURRENT_ALIBABA_HEALS = 12;
+const alibabaHealWaiters: Array<() => void> = [];
+
+async function acquireAlibabaHealSlot(): Promise<void> {
+  if (activeAlibabaHealFetches < MAX_CONCURRENT_ALIBABA_HEALS) {
+    activeAlibabaHealFetches += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    alibabaHealWaiters.push(() => {
+      activeAlibabaHealFetches += 1;
+      resolve();
+    });
+  });
+}
+
+function releaseAlibabaHealSlot(): void {
+  activeAlibabaHealFetches = Math.max(0, activeAlibabaHealFetches - 1);
+  const next = alibabaHealWaiters.shift();
+  if (next) next();
+}
+
 async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Promise<string | null> {
   const cleanFn = path.basename(String(safeFilename || '').trim());
   if (!cleanFn || cleanFn.includes('..')) return null;
@@ -17269,6 +17473,7 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
   if (!srcUrl) return null;
 
   const task = (async (): Promise<string | null> => {
+    await acquireAlibabaHealSlot();
     try {
       const resp = await fetch(srcUrl, {
         headers: {
@@ -17278,7 +17483,7 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
           Referer: 'https://www.alibaba.com/'
         },
         redirect: 'follow',
-        signal: AbortSignal.timeout(7000)
+        signal: AbortSignal.timeout(4500)
       });
       if (!resp.ok) return null;
       const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
@@ -17314,6 +17519,7 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
     } catch {
       return null;
     } finally {
+      releaseAlibabaHealSlot();
       inFlightAlibabaUploadHeals.delete(cleanFn);
     }
   })();

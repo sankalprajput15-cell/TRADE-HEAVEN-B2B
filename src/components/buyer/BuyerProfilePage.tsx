@@ -13,6 +13,7 @@ import { PremiumContactGate } from '../common/PremiumContactGate';
 import { SafeImage } from '../common/SafeImage';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { isPaidEntity } from '../../services/freeLeadService';
+import { pickVerifiedSectorImage, isGenuineUploadedSupplierImage } from '../../utils/supplierProductImage';
 import { 
   ShieldCheck, 
   Award, 
@@ -236,8 +237,9 @@ export const BuyerProfilePage: React.FC<Props> = ({
         {/* Banner */}
         <div className="relative h-48 sm:h-64 lg:h-72 w-full bg-slate-900 overflow-hidden">
           <SafeImage
-            src={profile.bannerUrl || 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=1280&q=80'}
+            src={isGenuineUploadedSupplierImage(profile.bannerUrl) ? profile.bannerUrl : pickVerifiedSectorImage(`${profile.companyName} ${(profile.targetCategories || []).join(' ')}`, `${profile.id}-banner`)}
             alt={profile.companyName}
+            type="product"
             targetWidth={1280}
             className="w-full h-full opacity-85"
             imgClassName="object-center"
@@ -264,11 +266,12 @@ export const BuyerProfilePage: React.FC<Props> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 -mt-12 sm:-mt-16 mb-6">
             <div className="flex items-end gap-4">
               <SafeImage
-                src={profile.logoUrl}
+                src={isGenuineUploadedSupplierImage(profile.logoUrl) ? profile.logoUrl : pickVerifiedSectorImage(`${profile.companyName} ${(profile.targetCategories || []).join(' ')}`, profile.id)}
                 alt={profile.companyName}
-                type="logo"
+                type="product"
+                isThumbnail
                 className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl border-4 border-white bg-white shadow-xl relative z-10 shrink-0"
-                imgClassName="object-contain p-1"
+                imgClassName="object-cover"
               />
               <div className="space-y-1 min-w-0 flex-1 pb-1 sm:pb-0">
                 <div className="flex flex-wrap items-center gap-2.5">

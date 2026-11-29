@@ -106,10 +106,10 @@ export const DEFAULT_SITE_SECTION_LAYOUTS: SiteSectionLayouts = {
   },
   recentRfqs: {
     layoutMode: 'GRID',
-    columns: 4,
-    rows: 2,
-    itemCount: 8,
-    autoSyncCount: true
+    columns: 2,
+    rows: 10,
+    itemCount: 20,
+    autoSyncCount: false
   },
   categoryShowcase: {
     layoutMode: 'GRID',
@@ -135,8 +135,8 @@ export const DEFAULT_SITE_SECTION_LAYOUTS: SiteSectionLayouts = {
   buyLeadsDirectory: {
     layoutMode: 'GRID',
     columns: 3,
-    rows: 17,
-    itemCount: 50,
+    rows: 7,
+    itemCount: 20,
     autoSyncCount: false
   },
   suppliersDirectory: {
@@ -445,7 +445,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
       name: "Elena Rostova",
       title: "Global Sourcing Director",
       quote: "Assisting enterprise buyers with verified factory matchmaking & Incoterms CIF logistics.",
-      avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80",
+      avatar: "/assets/uploads/b2b_bulk_trade_hero_1795156798871.jpg",
       badge: "Verified Trade Specialist"
     },
     bannerImageCol1: "/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg",
@@ -455,7 +455,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     bannerTitleCol2: "2026 Global Sourcing & Manufacturing Expo",
     bannerSubtitleCol2: "Connect directly with 10,000+ verified Asian & European production plants.",
     bannerBadgeCol2: "FEATURED GLOBAL TRADE EVENT",
-    bannerImageCol3: "https://images.unsplash.com/photo-1610375461246-83df859d849d?w=800&auto=format&fit=crop&q=80",
+    bannerImageCol3: "/assets/uploads/b2b_factory_machinery_hero_1795156798466.jpg",
     bannerTitleCol3: "Gold Exporter Membership",
     bannerDescCol3: "Get 30 daily high-priority quotes and first-page catalog placement.",
     verifiedBuyersCount: "5,200,000+",
@@ -602,7 +602,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         company: "Nordic Industrial Logistics AB",
         country: "Sweden",
         countryFlag: "🇸🇪",
-        avatar: "https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80",
+        avatar: "/assets/uploads/category-chemicals-polymers.jpg",
         quote: "We sourced thirty 40HQ containers of high-purity industrial chemicals through Trade Heaven. The trade protection custody and third-party TÜV pre-shipment inspection gave our board 100% peace of mind.",
         rating: 5,
         verifiedDealSize: "$420,000 CIF Gothenburg",
@@ -615,7 +615,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         company: "Apex Solar & Infrastructure UK",
         country: "United Kingdom",
         countryFlag: "🇬🇧",
-        avatar: "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80",
+        avatar: "/assets/uploads/category-renewable-solar.jpg",
         quote: "The H2H Key Account Manager assigned to our company coordinated daily with the Shanghai solar factory to streamline our customs proforma invoice and Bill of Lading.",
         rating: 5,
         verifiedDealSize: "$1,850,000 CIF Southampton",
@@ -628,7 +628,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         company: "MexAgro Importers S.A.",
         country: "Mexico",
         countryFlag: "🇲🇽",
-        avatar: "https://images.unsplash.com/photo-1509391366360-2e959784a276?w=800&auto=format&fit=crop&q=80",
+        avatar: "/assets/uploads/category-agriculture-agro.jpg",
         quote: "Zero broker markups and true factory direct pricing. We cut our raw material procurement lead time by 18 days and saved $64,000 on our first quarter orders.",
         rating: 5,
         verifiedDealSize: "$310,000 FOB Santos",
@@ -639,7 +639,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   productsPage: {
     title: "Global Wholesale Product Catalog",
     subtitle: "Explore verified industrial machinery, raw chemicals, electronics, textiles, and green energy products directly from audited production facilities.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1555664424-778a1e5e1b48?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/category-machinery-industrial.jpg",
     badgeText: "Factory-Direct Wholesale Catalog",
     ctaBannerTitle: "Looking for Custom Specifications or OEM / ODM?",
     ctaBannerDesc: "Post a tailored Request for Quotation (RFQ) to receive competing proposals from verified manufacturers within 24 hours.",
@@ -648,7 +648,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   buyLeadsPage: {
     title: "Live Global Buy Leads & Purchasing RFQs",
     subtitle: "Real-time buying tenders broadcasted by verified international procurement managers seeking immediate container shipments.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/b2b_global_logistics_hero_1795156803921.jpg",
     badgeText: "Real-Time Sourcing Tenders",
     urgentNoticeText: "🔥 24 Urgent Buy Leads Added in the Last 3 Hours from North America & EU Buyers",
     postRfqButtonText: "Post New Sourcing Tender"
@@ -656,14 +656,14 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   suppliersPage: {
     title: "Audited Global Exporters & Manufacturing Directory",
     subtitle: "Partner with ISO 9001, CE, and SGS audited production facilities across 180+ countries with verified export records.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1624365169364-0640dd10e180?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/b2b_factory_machinery_hero_1795156798466.jpg",
     badgeText: "Vetted Manufacturing Facilities",
     auditGuaranteeText: "Every Gold and VIP supplier on Trade Heaven undergoes rigorous on-site factory verification, corporate registry audits, and financial solvency checks."
   },
   postRfqPage: {
     title: "Post Your Sourcing Requirement (RFQ)",
     subtitle: "Submit your product specifications, target volume, and preferred Incoterm to receive competitive quotes from verified global manufacturers.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1610375461246-83df859d849d?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/b2b_bulk_trade_hero_1795156798871.jpg",
     badgeText: "Zero Broker Fee Sourcing",
     step1Title: "1. Specify Product & Quantity",
     step2Title: "2. Delivery & Incoterms Requirements",
@@ -673,7 +673,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   postSellOfferPage: {
     title: "Post a Wholesale Product / Sell Offer",
     subtitle: "List your manufactured goods and container lots in Trade Heaven's global B2B directory to receive direct RFQ inquiries.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/category-electronics-semiconductors.jpg",
     badgeText: "Global Exporter Listing Suite",
     sellerNotice: "High-resolution product imagery, exact HS codes, and verified compliance certifications result in 4x higher buyer inquiry rates.",
     complianceTip: "Ensure your FOB / CIF price ranges and minimum order quantities (MOQ) accurately reflect current production capacity."
@@ -681,7 +681,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   premiumPlansPage: {
     title: "Trade Heaven Exporter Membership & Growth Plans",
     subtitle: "Accelerate your international trade revenue with high-priority buy lead quotes, dedicated Account Managers, and premier catalog positioning.",
-    bannerImageUrl: "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80",
+    bannerImageUrl: "/assets/uploads/country_hero_europe_trade_1795254805670.jpg",
     annualDiscountBadge: "Save 20% with Annual B2B Exporter Billing",
     tiers: [],
     creditPacks: [],

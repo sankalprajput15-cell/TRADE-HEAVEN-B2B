@@ -394,34 +394,34 @@
       "productsDirectory": {
         "layoutMode": "GRID",
         "columns": 6,
-        "rows": 10,
-        "itemCount": 50,
-        "autoSyncCount": false,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
       },
       "buyLeadsDirectory": {
         "layoutMode": "GRID",
         "columns": 6,
-        "rows": 10,
-        "itemCount": 50,
-        "autoSyncCount": false,
+        "rows": 4,
+        "itemCount": 24,
+        "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
       },
       "suppliersDirectory": {
         "layoutMode": "GRID",
-        "columns": 6,
-        "rows": 10,
-        "itemCount": 50,
-        "autoSyncCount": false,
+        "columns": 4,
+        "rows": 1,
+        "itemCount": 4,
+        "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
       }
     },
     "hiddenCategoryIds": []
   },
-  "siteContentUpdatedAt": 1795935097362,
+  "siteContentUpdatedAt": 1795960182371,
   "escrow": {
     "bannerImage": "/assets/uploads/trade-heaven-secure-global-trade-logistics-freigh-1722dc45f044.webp"
   },

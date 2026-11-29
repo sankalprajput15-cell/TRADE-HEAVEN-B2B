@@ -127,12 +127,13 @@ export const BuyLeadsView: React.FC<Props> = ({
         ?.buyLeadsDirectory || DEFAULT_SITE_SECTION_LAYOUTS.buyLeadsDirectory,
     [siteContent?.homepageDisplayConfig]
   );
-  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(10, buyLeadsLayout.itemCount || 50));
+  const [itemsPerPage, setItemsPerPage] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
-  const prevConfiguredCountRef = useRef<number>(buyLeadsLayout.itemCount || 50);
+  const [showAllRfqsExpanded, setShowAllRfqsExpanded] = useState(false);
+  const prevConfiguredCountRef = useRef<number>(20);
 
   useEffect(() => {
-    const nextRaw = buyLeadsLayout.itemCount || 50;
+    const nextRaw = Math.min(20, buyLeadsLayout.itemCount || 20);
     if (prevConfiguredCountRef.current !== nextRaw) {
       prevConfiguredCountRef.current = nextRaw;
       setItemsPerPage(Math.max(10, nextRaw));
@@ -141,7 +142,7 @@ export const BuyLeadsView: React.FC<Props> = ({
   }, [buyLeadsLayout.itemCount]);
 
   const rfqItemsPerPageOptions = useMemo(() => {
-    const base = [10, 25, 50, 75, 100, Math.max(10, buyLeadsLayout.itemCount || 50)];
+    const base = [10, 20, 25, 50, 75, 100, Math.max(10, buyLeadsLayout.itemCount || 20)];
     return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
   }, [buyLeadsLayout.itemCount]);
   const [searchTerm, setSearchTerm] = useState(() => {
@@ -1708,20 +1709,38 @@ export const BuyLeadsView: React.FC<Props> = ({
             })}
           </div>
 
-        {/* Pagination Controls */}
-        <PaginationControls
-          currentPage={safeCurrentPage}
-          totalPages={sanitizeSearchKeyword(searchTerm) || minBudget !== '' || maxBudget !== '' || selectedBudgetRange !== 'ALL' ? totalPages : Math.max(totalPages, safeCurrentPage + 1)}
-          totalItems={filtered.length}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-          onItemsPerPageChange={setItemsPerPage}
-          itemsPerPageOptions={rfqItemsPerPageOptions}
-          itemLabel="leads"
-          scrollTargetId="buy-leads-view-root"
-          continuousNext={!sanitizeSearchKeyword(searchTerm) && minBudget === '' && maxBudget === '' && selectedBudgetRange === 'ALL'}
-          onLoadNextPage={ensurePageHorizon}
-        />
+        {/* Read More & Pagination Controls */}
+        <div className="space-y-4 pt-4">
+          {!showAllRfqsExpanded && filtered.length > currentItems.length && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAllRfqsExpanded(true);
+                  setItemsPerPage(prev => Math.max(prev, filtered.length));
+                }}
+                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2"
+              >
+                <span>Read More ({filtered.length - currentItems.length} more active RFQs available)</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <PaginationControls
+            currentPage={safeCurrentPage}
+            totalPages={sanitizeSearchKeyword(searchTerm) || minBudget !== '' || maxBudget !== '' || selectedBudgetRange !== 'ALL' ? totalPages : Math.max(totalPages, safeCurrentPage + 1)}
+            totalItems={filtered.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            onItemsPerPageChange={setItemsPerPage}
+            itemsPerPageOptions={rfqItemsPerPageOptions}
+            itemLabel="leads"
+            scrollTargetId="buy-leads-view-root"
+            continuousNext={!sanitizeSearchKeyword(searchTerm) && minBudget === '' && maxBudget === '' && selectedBudgetRange === 'ALL'}
+            onLoadNextPage={ensurePageHorizon}
+          />
+        </div>
         </div>
           )}
 

@@ -20,6 +20,10 @@ import { validateMediaFile, fileToDataUrl, saveCustomVendorProfile } from '../..
 import { isManuallyUploadedImageUrl, ensureUniqueVerifiedProductImageForUpload } from '../../services/visualProductImageService';
 import { productImageManagerService } from '../../services/productImageManagerService';
 import {
+  resolveSupplierProductMedia,
+  isGenuineUploadedSupplierImage
+} from '../../utils/supplierProductImage';
+import {
   resolveUserStorefrontId,
   buildVendorProfileForUser,
   doesProductBelongToStorefront,
@@ -148,6 +152,11 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
   const storefrontProducts = useMemo(() => {
     return (globalProducts || []).filter(p => doesProductBelongToStorefront(p, storefrontId, currentUser));
   }, [globalProducts, storefrontId, currentUser]);
+
+  const supplierMedia = useMemo(
+    () => resolveSupplierProductMedia(vendorProfile, storefrontProducts.length > 0 ? storefrontProducts : globalProducts),
+    [vendorProfile, storefrontProducts, globalProducts]
+  );
 
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
@@ -628,9 +637,13 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
         <div className="flex items-start sm:items-center gap-4 min-w-0">
           <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
             <SafeImage
-              src={vendorProfile.logoUrl}
+              src={isGenuineUploadedSupplierImage(vendorProfile.logoUrl) ? vendorProfile.logoUrl : supplierMedia.storefrontLogoImage}
+              fallbackSrc={supplierMedia.productOfSupplyImage}
               alt={vendorProfile.companyName}
-              type="logo"
+              productTitle={supplierMedia.productOfSupplyTitle}
+              category={supplierMedia.productOfSupplyCategory}
+              supplierName={vendorProfile.companyName}
+              type="product"
               isThumbnail
               className="w-full h-full object-cover"
             />
@@ -922,13 +935,17 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
                 16:9 Storefront Cover Banner
               </label>
               <div className="relative h-44 rounded-xl border border-dashed border-slate-300 bg-slate-100 overflow-hidden group">
-                {brandBannerUrl ? (
-                  <img
-                    src={brandBannerUrl}
-                    alt="Storefront Banner Preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : null}
+                <SafeImage
+                  src={isGenuineUploadedSupplierImage(brandBannerUrl) ? brandBannerUrl : supplierMedia.storefrontBannerImage}
+                  fallbackSrc={supplierMedia.productOfSupplyImage}
+                  alt="Storefront Banner Preview"
+                  productTitle={supplierMedia.productOfSupplyTitle}
+                  category={supplierMedia.productOfSupplyCategory}
+                  type="product"
+                  targetWidth={960}
+                  className="w-full h-full"
+                  imgClassName="w-full h-full object-cover"
+                />
                 <div className="absolute inset-0 bg-slate-950/45 flex flex-col items-center justify-center p-4 text-white text-center">
                   <button
                     type="button"
@@ -961,9 +978,13 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
               <div className="h-44 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 flex flex-col items-center justify-center text-center gap-2.5">
                 <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white overflow-hidden">
                   <SafeImage
-                    src={brandLogoUrl}
+                    src={isGenuineUploadedSupplierImage(brandLogoUrl) ? brandLogoUrl : supplierMedia.storefrontLogoImage}
+                    fallbackSrc={supplierMedia.productOfSupplyImage}
                     alt="Company Logo Preview"
-                    type="logo"
+                    productTitle={supplierMedia.productOfSupplyTitle}
+                    category={supplierMedia.productOfSupplyCategory}
+                    type="product"
+                    isThumbnail
                     className="w-full h-full object-cover"
                   />
                 </div>

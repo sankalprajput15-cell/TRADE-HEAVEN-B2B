@@ -26,7 +26,10 @@ import {
   MessageCircle,
   ExternalLink,
   Lock,
-  Headphones
+  Headphones,
+  ChevronLeft,
+  ChevronRight,
+  Crown
 } from 'lucide-react';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { securityService } from '../../services/securityService';
@@ -37,6 +40,9 @@ import { AdminQuickImageInspectorModal } from '../admin/AdminQuickImageInspector
 import { useSiteContent } from '../../context/SiteContentContext';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
+import { api, getAllSuppliersWithUsers } from '../../services/apiService';
+import { resolveWorldCountryMeta } from '../../data/countriesData';
 
 interface Props {
   products: Product[];
@@ -367,8 +373,10 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     return enriched.slice(0, 40);
   }, [rawRfqsSource, currentUser, imageSyncVersion, displayConfig.hiddenRfqIds, displayConfig.pinnedRfqIds]);
 
+  const [showAllHomeRfqs, setShowAllHomeRfqs] = React.useState(false);
+
   const displayedRfqs = React.useMemo(() => {
-    const rfqLimit = Math.max(1, recentRfqsLayout.itemCount || 8);
+    const rfqLimit = showAllHomeRfqs ? Math.max(40, activeRfqsPool.length) : 20;
     const pinnedIds = displayConfig.pinnedRfqIds || [];
     const mode = displayConfig.featuredRfqsMode || 'PINNED_FIRST';
     if (mode !== 'AUTO_LATEST' && pinnedIds.length > 0) {
@@ -382,7 +390,88 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       return [...pinned, ...rest].slice(0, rfqLimit);
     }
     return activeRfqsPool.slice(0, rfqLimit);
-  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, recentRfqsLayout.itemCount]);
+  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, showAllHomeRfqs]);
+
+  const [rfqViewMode, setRfqViewMode] = React.useState<'slide' | 'grid'>('slide');
+  const [rfqSlideIndex, setRfqSlideIndex] = React.useState(0);
+  const [rfqSlidePaused, setRfqSlidePaused] = React.useState(false);
+
+  const rfqSlides = React.useMemo(() => {
+    const chunkSize = 10; // 2 columns x 5 compact rows fits cleanly under one mobile/desktop screen
+    const pages: Array<typeof displayedRfqs> = [];
+    for (let i = 0; i < displayedRfqs.length; i += chunkSize) {
+      pages.push(displayedRfqs.slice(i, i + chunkSize));
+    }
+    return pages.length > 0 ? pages : [[]];
+  }, [displayedRfqs]);
+
+  React.useEffect(() => {
+    if (rfqSlideIndex >= rfqSlides.length) {
+      setRfqSlideIndex(0);
+    }
+  }, [rfqSlides.length, rfqSlideIndex]);
+
+  React.useEffect(() => {
+    if (rfqViewMode !== 'slide' || rfqSlidePaused || rfqSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setRfqSlideIndex(prev => (prev + 1) % rfqSlides.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [rfqViewMode, rfqSlidePaused, rfqSlides.length]);
+
+  const [liveCompanies, setLiveCompanies] = React.useState(() => {
+    try {
+      const initial = getAllSuppliersWithUsers();
+      return initial.length > 0 ? initial : MOCK_COMPANIES;
+    } catch {
+      return MOCK_COMPANIES;
+    }
+  });
+
+  React.useEffect(() => {
+    let isMounted = true;
+    const loadLiveCompanies = async () => {
+      try {
+        const fetched = await api.getSuppliers(currentUser);
+        if (isMounted && Array.isArray(fetched) && fetched.length > 0) {
+          setLiveCompanies(fetched);
+        }
+      } catch {
+        // Keep existing list on transient error
+      }
+    };
+    loadLiveCompanies();
+
+    const handleRefresh = () => {
+      loadLiveCompanies();
+    };
+    window.addEventListener('th-registered-companies-updated', handleRefresh);
+    window.addEventListener('tradeheaven_auth_changed', handleRefresh);
+    window.addEventListener('tradeheaven_users_updated', handleRefresh);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('th-registered-companies-updated', handleRefresh);
+      window.removeEventListener('tradeheaven_auth_changed', handleRefresh);
+      window.removeEventListener('tradeheaven_users_updated', handleRefresh);
+    };
+  }, [currentUser]);
+
+  const newlyRegisteredCompanies = React.useMemo(() => {
+    const mockIds = new Set(MOCK_COMPANIES.map(c => c.id));
+    const hiddenSet = new Set(displayConfig.hiddenSupplierIds || []);
+    return liveCompanies
+      .filter(c => {
+        if (!c || hiddenSet.has(c.id)) return false;
+        const isCustom = !mockIds.has(c.id);
+        const isFree =
+          String(c.tier || '').toUpperCase() === 'FREE' ||
+          (Array.isArray(c.certifications) &&
+            c.certifications.some(cert => String(cert).toLowerCase().includes('newly registered')));
+        return isCustom || isFree;
+      })
+      .slice(0, 8)
+      .map(c => securityService.gateCompanyProfile(c, currentUser));
+  }, [liveCompanies, currentUser, displayConfig.hiddenSupplierIds]);
 
   const featuredProducts = React.useMemo(() => {
     const prodLimit = Math.max(1, featuredProductsLayout.itemCount || 12);
@@ -430,7 +519,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const displayedCompanies = React.useMemo(() => {
     const supplierLimit = Math.max(1, verifiedSuppliersLayout.itemCount || 6);
     const hiddenSet = new Set(displayConfig.hiddenSupplierIds || []);
-    const visible = MOCK_COMPANIES.filter(c => !hiddenSet.has(c.id));
+    const visible = liveCompanies.filter(c => c && !hiddenSet.has(c.id));
     const pinnedIds = displayConfig.pinnedSupplierIds || [];
     let ordered = visible;
     if (pinnedIds.length > 0) {
@@ -443,6 +532,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       securityService.gateCompanyProfile(c, currentUser)
     );
   }, [
+    liveCompanies,
     currentUser,
     showAllSuppliers,
     displayConfig.pinnedSupplierIds,
@@ -512,18 +602,22 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         <PlatformAnnouncementBanner variant="hero-banner" onNavigate={onNavigate} />
       )}
 
-      {/* 2. TRADEWHEEL-STYLE LATEST BUY OFFERS (SHOW ALL) — CLEAN FLAG + TITLE + DATE FEED */}
+      {/* 2. TRADEWHEEL-STYLE LATEST BUY OFFERS — DOUBLE COLUMN & SMOOTH SLIDING SO ALL FITS ON SCREEN */}
       {sectionVisibility.recentRfqs && (
       <section
         id="recent-rfqs-section"
-        className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-4 shadow-2xs"
+        className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3.5 shadow-2xs"
+        onMouseEnter={() => setRfqSlidePaused(true)}
+        onMouseLeave={() => setRfqSlidePaused(false)}
+        onTouchStart={() => setRfqSlidePaused(true)}
+        onTouchEnd={() => setRfqSlidePaused(false)}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
+            <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
               Live Global Demand · Verified Importer Inquiries
             </div>
-            <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5 flex items-center gap-2">
+            <h2 className="text-base sm:text-xl font-black text-[#0F294D] mt-0.5 flex items-center gap-2 flex-wrap">
               <span>Latest Buy Offers</span>
               <button
                 type="button"
@@ -535,11 +629,36 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Smooth Slide vs Double-Col Grid Switcher */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setRfqViewMode('slide')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  rfqViewMode === 'slide'
+                    ? 'bg-[#0F294D] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Smooth Slide
+              </button>
+              <button
+                type="button"
+                onClick={() => setRfqViewMode('grid')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  rfqViewMode === 'grid'
+                    ? 'bg-[#0F294D] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                All 20 (2-Col)
+              </button>
+            </div>
             <button
               type="button"
               onClick={onOpenCreateRfq}
-              className="px-3.5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Post Buy Offer</span>
@@ -547,7 +666,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => onNavigate('BUY_LEADS')}
-              className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+              className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
             >
               <span>{t('viewAllRfqs')} ({activeRfqsPool.length})</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -556,44 +675,164 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         </div>
 
         {displayedRfqs && displayedRfqs.length > 0 ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 divide-y md:divide-y-0 divide-slate-100">
-              {displayedRfqs.map((rfq: any) => (
-                <article
-                  key={rfq.id}
-                  onClick={() => (onSelectRfq ? onSelectRfq(rfq) : onNavigate('BUY_LEADS'))}
-                  className="py-2.5 px-3 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/80 transition-colors cursor-pointer flex items-center justify-between gap-3 group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <CountryFlag country={rfq.buyerCountry} size="sm" flagClassName="shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#0F294D] truncate">
-                        {rfq.productName}
-                      </h3>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 truncate mt-0.5">
-                        <span className="font-medium text-slate-700">
-                          {Number(rfq?.targetQuantity || 0).toLocaleString()} {rfq?.quantityUnit || 'Units'}
-                        </span>
-                        <span>·</span>
-                        <span className="truncate">{rfq.buyerCountry}</span>
+          <div className="space-y-3">
+            {rfqViewMode === 'slide' ? (
+              <div className="space-y-2.5">
+                {/* Smooth Horizontal Auto-Sliding 2-Column Track (10 RFQs per screen-fitted slide) */}
+                <div className="overflow-hidden rounded-xl">
+                  <div
+                    className="flex transition-transform duration-500 ease-out will-change-transform"
+                    style={{ transform: `translateX(-${rfqSlideIndex * 100}%)` }}
+                  >
+                    {rfqSlides.map((slideItems, slideIdx) => (
+                      <div
+                        key={`rfq-slide-${slideIdx}`}
+                        className="w-full shrink-0 grid grid-cols-2 gap-1.5 sm:gap-2.5"
+                      >
+                        {slideItems.map((rfq: any) => (
+                          <article
+                            key={rfq.id}
+                            onClick={() => (onSelectRfq ? onSelectRfq(rfq) : onNavigate('BUY_LEADS'))}
+                            className="p-2 sm:p-2.5 rounded-lg bg-slate-50/70 hover:bg-blue-50/60 border border-slate-200/80 hover:border-[#0F294D]/40 transition-colors cursor-pointer flex flex-col justify-between gap-1 group min-w-0"
+                          >
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              <CountryFlag country={rfq.buyerCountry} size="xs" flagClassName="shrink-0 mt-0.5" />
+                              <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-[#0F294D] leading-tight line-clamp-2 min-w-0 flex-1">
+                                {rfq.productName}
+                              </h3>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px] text-slate-500 min-w-0">
+                              <span className="truncate font-medium text-slate-700">
+                                {Number(rfq?.targetQuantity || 0).toLocaleString()} {rfq?.quantityUnit || 'Units'} · {rfq.buyerCountry}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-orange-50 group-hover:bg-[#EA580C] text-[#EA580C] group-hover:text-white text-[9px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0">
+                                Quote
+                              </span>
+                            </div>
+                          </article>
+                        ))}
                       </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Slide Pagination Controls + Read More */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Previous RFQs slide"
+                      onClick={() =>
+                        setRfqSlideIndex(prev => (prev - 1 + rfqSlides.length) % rfqSlides.length)
+                      }
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <div className="flex items-center gap-1 px-1">
+                      {rfqSlides.map((_, idx) => (
+                        <button
+                          key={`rfq-dot-${idx}`}
+                          type="button"
+                          onClick={() => setRfqSlideIndex(idx)}
+                          aria-label={`Slide ${idx + 1}`}
+                          className={`h-2 rounded-full transition-all cursor-pointer ${
+                            idx === rfqSlideIndex
+                              ? 'w-6 bg-[#0F294D]'
+                              : 'w-2 bg-slate-300 hover:bg-slate-400'
+                          }`}
+                        />
+                      ))}
                     </div>
+                    <button
+                      type="button"
+                      aria-label="Next RFQs slide"
+                      onClick={() => setRfqSlideIndex(prev => (prev + 1) % rfqSlides.length)}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums ml-1">
+                      Slide {rfqSlideIndex + 1}/{rfqSlides.length}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-                      {getFreshRfqDate(rfq)}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-md bg-orange-50 group-hover:bg-[#EA580C] text-[#EA580C] group-hover:text-white text-[11px] font-bold transition-colors whitespace-nowrap">
-                      Quote
-                    </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('BUY_LEADS')}
+                      className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <span>Read More RFQs</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </article>
-              ))}
-            </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Compact Double-Column Grid (2 columns on mobile AND desktop) */}
+                <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
+                  {displayedRfqs.map((rfq: any) => (
+                    <article
+                      key={rfq.id}
+                      onClick={() => (onSelectRfq ? onSelectRfq(rfq) : onNavigate('BUY_LEADS'))}
+                      className="p-2 sm:p-2.5 rounded-lg bg-slate-50/70 hover:bg-blue-50/60 border border-slate-200/80 hover:border-[#0F294D]/40 transition-colors cursor-pointer flex flex-col justify-between gap-1 group min-w-0"
+                    >
+                      <div className="flex items-start gap-1.5 min-w-0">
+                        <CountryFlag country={rfq.buyerCountry} size="xs" flagClassName="shrink-0 mt-0.5" />
+                        <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-[#0F294D] leading-tight line-clamp-2 min-w-0 flex-1">
+                          {rfq.productName}
+                        </h3>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px] text-slate-500 min-w-0">
+                        <span className="truncate font-medium text-slate-700">
+                          {Number(rfq?.targetQuantity || 0).toLocaleString()} {rfq?.quantityUnit || 'Units'} · {rfq.buyerCountry}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-orange-50 group-hover:bg-[#EA580C] text-[#EA580C] group-hover:text-white text-[9px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0">
+                          Quote
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Compact Read More Toggle / Full RFQ Directory Button */}
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  {!showAllHomeRfqs && activeRfqsPool.length > 20 ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHomeRfqs(true)}
+                      className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+                    >
+                      <span>Read More RFQs ({activeRfqsPool.length - displayedRfqs.length} More)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('BUY_LEADS')}
+                      className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+                    >
+                      <span>Read More in Full RFQ Directory</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {showAllHomeRfqs && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHomeRfqs(false)}
+                      className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Show 20 Only
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Tell Us Your Buying Requirement Bottom Strip */}
-            <div className="p-4 rounded-xl bg-[#0F294D] text-white flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-[#0F294D] text-white flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="text-center sm:text-left">
                 <div className="text-xs sm:text-sm font-bold text-white">
                   Cannot find the exact specification? Broadcast a custom Buying Request to 12,500+ factories.
@@ -797,6 +1036,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       .map(w => w[0] || '')
                       .join('')
                       .toUpperCase();
+                    const suppMedia = resolveSupplierProductMedia(supp, products && products.length > 0 ? products : MOCK_PRODUCTS);
                     return (
                       <button
                         key={`${sector.id}-supp-${supp.id || sIdx}`}
@@ -804,9 +1044,19 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                         onClick={() => onOpenStorefront(supp.id)}
                         className="p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-[#0F294D] text-amber-300 font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                          {initials}
-                        </div>
+                        <SafeImage
+                          src={suppMedia.productOfSupplyImage}
+                          fallbackSrc={suppMedia.productOfSupplyImage}
+                          alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
+                          supplierName={supp.companyName}
+                          productId={suppMedia.productOfSupplyId}
+                          productTitle={suppMedia.productOfSupplyTitle}
+                          category={suppMedia.productOfSupplyCategory}
+                          type="product"
+                          isThumbnail={true}
+                          className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 shrink-0 shadow-2xs"
+                          imgClassName="group-hover:scale-105 transition-transform duration-300"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
                             {supp.companyName}
@@ -958,6 +1208,134 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       />
       )}
 
+      {/* 4.9 NEWLY REGISTERED GLOBAL COMPANIES — INSTANT RECOGNITION & UPGRADE INSPIRATION */}
+      {newlyRegisteredCompanies.length > 0 && (
+        <section className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[#EA580C]" />
+                <span>Live New Member Recognition · Homepage &amp; Country Directory</span>
+              </div>
+              <h2 className="text-base sm:text-xl font-black text-[#0F294D] mt-0.5">
+                Latest Registered Companies
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Newly joined companies appear automatically on the Homepage and their Country Trade Portal. Upgrade to Gold or VIP for verified badge priority.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenRegisterFree && (
+                <button
+                  type="button"
+                  onClick={onOpenRegisterFree}
+                  className="px-3.5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Register Your Company Free
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('PREMIUM_MEMBERSHIP')}
+                className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5" />
+                <span>Upgrade to Gold</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {newlyRegisteredCompanies.map((company, idx) => {
+              const compMedia = resolveSupplierProductMedia(
+                company,
+                products && products.length > 0 ? products : MOCK_PRODUCTS
+              );
+              const isFree = String(company.tier || '').toUpperCase() === 'FREE';
+              const countryMeta = resolveWorldCountryMeta(company.country || 'global');
+              return (
+                <article
+                  key={`newly-reg-${company.id || idx}`}
+                  onClick={() => onOpenStorefront(company.id)}
+                  className="bg-[#F8FAFC] hover:bg-white border border-slate-200 hover:border-[#0F294D] rounded-xl p-3 sm:p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-2.5 group"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <SafeImage
+                      src={compMedia.productOfSupplyImage}
+                      fallbackSrc={compMedia.productOfSupplyImage}
+                      alt={`${company.companyName} — ${compMedia.productOfSupplyTitle}`}
+                      supplierName={company.companyName}
+                      productId={compMedia.productOfSupplyId}
+                      productTitle={compMedia.productOfSupplyTitle}
+                      category={compMedia.productOfSupplyCategory}
+                      type="product"
+                      isThumbnail={true}
+                      className="w-10 h-10 rounded-lg border border-slate-200 bg-white shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-[#0F294D] truncate">
+                        {company.companyName}
+                      </h3>
+                      {/* Membership Tier Badge Directly Underneath */}
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        {isFree ? (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200/90 text-slate-700 border border-slate-300 text-[9px] font-black uppercase tracking-wide">
+                            Free Member
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wide">
+                            {company.tier} Verified
+                          </span>
+                        )}
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                          New
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-200/80 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation();
+                        if (onSelectCountry) {
+                          onSelectCountry(countryMeta.id);
+                        } else {
+                          onNavigate('COUNTRY_HUB');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-blue-700 font-semibold truncate cursor-pointer"
+                      title={`View ${company.country} Country Trade Portal`}
+                    >
+                      <CountryFlag country={company.country} size="xs" />
+                      <span className="truncate">{company.country}</span>
+                    </button>
+
+                    {isFree ? (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          onNavigate('PREMIUM_MEMBERSHIP');
+                        }}
+                        className="text-[10px] font-bold text-[#EA580C] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Go Gold →
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold text-emerald-700 whitespace-nowrap shrink-0">
+                        Verified ✓
+                      </span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* 5. AUDITED GLOBAL MANUFACTURERS & SUPPLIERS SHOWCASE */}
       {sectionVisibility.verifiedSuppliers && (
       <section className="cv-auto bg-[#F8FAFC] text-slate-900 rounded-2xl p-5 sm:p-8 space-y-6 border border-slate-200 shadow-2xs">
@@ -965,13 +1343,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700 inline-flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-[#EA580C]" />
-              <span>ISO 9001 · CE · TÜV Verified Exporters</span>
+              <span>ISO 9001 · CE · TÜV Verified &amp; Registered Exporters</span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5">
               {t('auditedSuppliersHeading')}
             </h2>
             <p className="text-xs text-slate-600 mt-0.5 max-w-2xl">
-              Inspect on-site factory audit credentials, production capacity, and verified trade protection coverage.
+              Inspect on-site factory audit credentials, newly registered exporters, production capacity, and verified trade protection coverage.
             </p>
           </div>
 
@@ -986,25 +1364,60 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         </div>
 
         <div className={`grid ${getResponsiveGridColsClass(verifiedSuppliersLayout.columns)} gap-4`}>
-          {displayedCompanies.map((company, index) => (
+          {displayedCompanies.map((company, index) => {
+            const compMedia = resolveSupplierProductMedia(company, products && products.length > 0 ? products : MOCK_PRODUCTS);
+            const isFreeCompany = String(company.tier || '').toUpperCase() === 'FREE';
+            const countryMeta = resolveWorldCountryMeta(company.country || 'global');
+            return (
             <article
               key={company.id || index}
               onClick={() => onOpenStorefront(company.id)}
               className="bg-white border border-slate-200 hover:border-[#0F294D] rounded-xl p-5 transition-all cursor-pointer group flex flex-col justify-between shadow-2xs hover:shadow-md"
             >
               <div className="space-y-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                    <span className="font-bold uppercase text-[#0F294D]">{company.tier}</span>
-                    <span className="text-slate-300">·</span>
-                    <span className="inline-flex items-center gap-1 truncate">
-                      <CountryFlag country={company.country} size="xs" />
-                      <span className="truncate">{tText(company.country)}</span>
-                    </span>
+                <div className="flex items-start gap-3 min-w-0">
+                  <SafeImage
+                    src={compMedia.productOfSupplyImage}
+                    fallbackSrc={compMedia.productOfSupplyImage}
+                    alt={`${company.companyName} — ${compMedia.productOfSupplyTitle}`}
+                    supplierName={company.companyName}
+                    productId={compMedia.productOfSupplyId}
+                    productTitle={compMedia.productOfSupplyTitle}
+                    category={compMedia.productOfSupplyCategory}
+                    type="product"
+                    isThumbnail={true}
+                    className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-100 shrink-0"
+                    imgClassName="group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] transition-colors truncate">
+                      {company.companyName}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 mt-1">
+                      {isFreeCompany ? (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 font-black uppercase text-[9px] tracking-wide">
+                          Free Member
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-[#0F294D] font-black uppercase text-[9px] tracking-wide">
+                          {company.tier}
+                        </span>
+                      )}
+                      <span className="text-slate-300">·</span>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          if (onSelectCountry) onSelectCountry(countryMeta.id);
+                          else onNavigate('COUNTRY_HUB');
+                        }}
+                        className="inline-flex items-center gap-1 truncate hover:text-blue-700 cursor-pointer"
+                      >
+                        <CountryFlag country={company.country} size="xs" />
+                        <span className="truncate">{tText(company.country)}</span>
+                      </button>
+                    </div>
                   </div>
-                  <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] transition-colors truncate mt-0.5">
-                    {company.companyName}
-                  </h3>
                 </div>
 
                 <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
@@ -1014,8 +1427,10 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs tabular-nums">
                   <div>
                     <div className="text-[10px] text-slate-500">{t('tradeAssurance')}</div>
-                    <div className="font-mono font-bold text-emerald-700">
-                      ${(Number(company?.tradeAssuranceLimitUsd || 0) / 1000).toFixed(0)}k USD
+                    <div className={`font-mono font-bold ${isFreeCompany ? 'text-amber-700' : 'text-emerald-700'}`}>
+                      {isFreeCompany
+                        ? 'Upgrade Eligible'
+                        : `$${(Number(company?.tradeAssuranceLimitUsd || 0) / 1000).toFixed(0)}k USD`}
                     </div>
                   </div>
                   <div>
@@ -1023,6 +1438,8 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                     <div className="font-bold text-slate-800">
                       {Number(company?.factorySizeSqM || 0) > 0
                         ? `${Number(company.factorySizeSqM).toLocaleString()} m²`
+                        : isFreeCompany
+                        ? 'Registered Firm'
                         : 'Trading Desk'}
                     </div>
                   </div>
@@ -1030,26 +1447,40 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-[11px] text-slate-500 truncate pr-2">
-                  {isUserPaidMember
-                    ? company.contactPerson
-                      ? `Liaison: ${company.contactPerson}`
-                      : 'Direct Factory Contact'
-                    : 'Verified Factory Profile'}
-                </span>
+                {isFreeCompany ? (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      onNavigate('PREMIUM_MEMBERSHIP');
+                    }}
+                    className="text-[11px] font-bold text-blue-700 hover:underline truncate pr-2 cursor-pointer"
+                  >
+                    Upgrade to Verified Gold
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500 truncate pr-2">
+                    {isUserPaidMember
+                      ? company.contactPerson
+                        ? `Liaison: ${company.contactPerson}`
+                        : 'Direct Factory Contact'
+                      : 'Verified Factory Profile'}
+                  </span>
+                )}
                 <span className="text-[#EA580C] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                   <span>{t('viewFactoryAudit')}</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </span>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <span className="text-slate-500 tabular-nums">
             Showing <strong className="text-slate-900">{displayedCompanies.length}</strong> of{' '}
-            <strong className="text-slate-900">{MOCK_COMPANIES.length}</strong> audited supplier profiles
+            <strong className="text-slate-900">{liveCompanies.length}</strong> global supplier profiles
           </span>
           <div className="flex items-center gap-2.5">
             <button
@@ -1059,7 +1490,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             >
               {showAllSuppliers
                 ? `Show Top ${verifiedSuppliersLayout.itemCount} Suppliers`
-                : `Show All ${MOCK_COMPANIES.length} Suppliers`}
+                : `Show All ${liveCompanies.length} Suppliers`}
             </button>
             <button
               type="button"

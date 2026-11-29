@@ -23,6 +23,7 @@ import { securityService } from './securityService';
 import { bigrockApi, mapInquiryToRfq, DbListing } from './bigrockApi';
 import { productImageManagerService, normalizeProductAssetUrl } from './productImageManagerService';
 import { autoSeoEngine } from './autoSeoEngine';
+import { pickVerifiedSectorImage } from '../utils/supplierProductImage';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 
 // Safe fetch wrapper to avoid hanging requests if backend database/API fails to respond
@@ -690,17 +691,16 @@ export function getAllSuppliersWithUsers(): CompanyProfile[] {
   const mapOverrideToCompanyTier = (rawTier: string | undefined, fallbackTier: any): any => {
     if (!rawTier) return fallbackTier;
     const upper = String(rawTier).toUpperCase().trim();
-    if (upper === 'PAID' || upper === 'VIP' || upper.includes('GOLD') || upper.includes('DIAMOND') || upper.includes('PLATINUM')) {
+    if (upper === 'VIP') return 'VIP';
+    if (upper === 'PLATINUM' || upper.includes('DIAMOND') || upper.includes('PLATINUM')) return 'PLATINUM';
+    if (upper === 'PAID' || upper.includes('GOLD')) {
       return 'GOLD';
     }
-    if (upper === 'BASIC' || upper.includes('BASIC')) {
+    if (upper === 'BASIC' || upper.includes('BASIC') || upper === 'SILVER') {
       return 'SILVER';
     }
-    if (upper === 'VERIFIED' || upper.includes('VERIFIED')) {
-      return 'VERIFIED';
-    }
     if (upper === 'FREE' || upper === 'PENDING' || upper.includes('FREE')) {
-      return 'STANDARD';
+      return 'FREE';
     }
     return fallbackTier;
   };
@@ -761,10 +761,25 @@ export function getAllSuppliersWithUsers(): CompanyProfile[] {
 
   const dynamicUserSuppliers: CompanyProfile[] = [];
 
-  users.forEach(u => {
-    if (!u || String(u.role || '').toUpperCase() !== 'SUPPLIER') return;
+  const mergedUsersList: any[] = [...Object.values(activeUsersStore || {}), ...users];
+  const seenUserKeys = new Set<string>();
+  const dedupedUsers: any[] = [];
+  mergedUsersList.forEach(u => {
+    if (!u) return;
+    const k = String(u.id || u.email || u.companyName || '').toLowerCase().trim();
+    if (!k || seenUserKeys.has(k)) return;
+    seenUserKeys.add(k);
+    dedupedUsers.push(u);
+  });
+
+  dedupedUsers.forEach(u => {
+    if (!u) return;
+    const roleUpper = String(u.role || '').toUpperCase();
+    if (roleUpper === 'ADMIN') return;
+    const cleanCompanyName = String(u.companyName || '').trim();
+    if (roleUpper !== 'SUPPLIER' && cleanCompanyName.length < 2) return;
     const emailLower = (u.email || '').toLowerCase();
-    const companyLower = (u.companyName || '').toLowerCase();
+    const companyLower = cleanCompanyName.toLowerCase();
     if (
       u.id === 'user-supplier-melissa' ||
       u.id === 'user-supplier-svetlana' ||
@@ -781,36 +796,53 @@ export function getAllSuppliersWithUsers(): CompanyProfile[] {
     if (companyLower) existingCompanies.add(companyLower);
 
     const overrideVal = tierOverrides[u.id] || (emailLower ? tierOverrides[emailLower] : undefined);
-    const resolvedTier = mapOverrideToCompanyTier(overrideVal || (u.tier as string), 'SILVER');
+    const isExplicitFree =
+      !overrideVal &&
+      (String(u.membershipStatus || '').toLowerCase() === 'free' ||
+        String(u.tier || '').toUpperCase().includes('FREE') ||
+        (u.isPremium === false && !['GOLD', 'PLATINUM', 'VIP'].includes(String(u.tier || '').toUpperCase())));
+    const resolvedTier = isExplicitFree
+      ? 'FREE'
+      : mapOverrideToCompanyTier(overrideVal || (u.tier as string), 'FREE');
+    const isFreeTier = resolvedTier === 'FREE';
 
     dynamicUserSuppliers.push({
       id: u.id || `comp-user-${Date.now()}`,
       ownerUid: u.id,
-      companyName: u.companyName || `${u.name} Trading Co.`,
+      companyName: cleanCompanyName || `${u.name} Trading Co.`,
       legalRegistrationNumber: `REG-${String(u.id).slice(-6).toUpperCase()}`,
       country: u.country || 'Global',
       city: u.country || 'Export Hub',
       address: `${u.country || 'International'} Commercial Trade Zone`,
-      establishedYear: 2018,
-      businessType: 'Trading Company',
+      establishedYear: new Date().getFullYear(),
+      businessType: roleUpper === 'BUYER' ? 'Registered Importer & Trading Company' : 'Trading Company',
       tier: resolvedTier,
       status: u.status === 'SUSPENDED' ? 'SUSPENDED' : (u.status === 'PENDING' || (u.status as string) === 'PENDING_REVIEW') ? 'PENDING_REVIEW' : 'ACTIVE',
-      isVerifiedKYC: overrideVal ? (overrideVal !== 'free' && overrideVal !== 'pending') : (u.isVerified ?? true),
-      trustScore: 95,
-      responseRate: '98%',
+      isVerifiedKYC: overrideVal
+        ? overrideVal !== 'free' && overrideVal !== 'pending'
+        : isFreeTier
+          ? false
+          : Boolean(u.isVerified),
+      trustScore: isFreeTier ? 82 : 95,
+      responseRate: isFreeTier ? '94%' : '98%',
       avgResponseTime: '< 2 hours',
-      totalEmployees: '25-50 Staff',
-      annualRevenueUsd: '$10M - $50M USD',
+      totalEmployees: '10-50 Staff',
+      annualRevenueUsd: isFreeTier ? 'Emerging Exporter' : '$10M - $50M USD',
       mainMarkets: ['Global', 'Asia-Pacific', 'Europe', 'North America'],
-      tradeAssuranceLimitUsd: 500000,
-      completedOrdersCount: 85,
-      logoUrl: u.avatarUrl || 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=400&auto=format&fit=crop&q=80',
-      bannerUrl: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=1200&auto=format&fit=crop&q=80',
-      description: `${u.companyName || u.name} (Supplier Contact: ${u.name}) — Verified B2B Exporter & Wholesale Supplier on Trade Heaven (${u.country || 'Global'}).`,
+      tradeAssuranceLimitUsd: isFreeTier ? 0 : 500000,
+      completedOrdersCount: isFreeTier ? 1 : 85,
+      logoUrl:
+        u.avatarUrl && !u.avatarUrl.includes('unsplash.com')
+          ? u.avatarUrl
+          : pickVerifiedSectorImage(`${cleanCompanyName || u.name || ''} ${u.country || ''}`, u.id),
+      bannerUrl: pickVerifiedSectorImage(`${cleanCompanyName || u.name || ''} industrial export`, `${u.id}-banner`),
+      description: isFreeTier
+        ? `${cleanCompanyName || u.name} — Newly Registered Free Member on Trade Heaven (${u.country || 'Global'}). Upgrade to Gold Verified for priority global buyer placement.`
+        : `${cleanCompanyName || u.name} (Supplier Contact: ${u.name}) — Verified B2B Exporter & Wholesale Supplier on Trade Heaven (${u.country || 'Global'}).`,
       contactPerson: u.name,
-      contactEmail: u.email,
+      contactEmail: u.email || '',
       contactPhone: u.phone || '+1 800-555-0199',
-      certifications: ['ISO 9001:2015', 'KYC Verified Supplier']
+      certifications: isFreeTier ? ['Free Member', 'Newly Registered'] : ['ISO 9001:2015', 'KYC Verified Supplier']
     });
   });
 
@@ -973,7 +1005,7 @@ export const api = {
         isPremium: false,
         membershipStatus: 'free',
         tier: 'FREE',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
+        avatarUrl: pickVerifiedSectorImage(`${payload.companyName || payload.name || ''}`, clean)
       };
 
       stored[newUser.id] = newUser;
@@ -1019,9 +1051,7 @@ export const api = {
       membershipStatus: 'free',
       tier: application.roleIntent === 'VERIFIED_SUPPLIER' ? 'SILVER' : 'FREE',
       joinedDate: new Date().toISOString().split('T')[0],
-      avatarUrl: application.roleIntent === 'VERIFIED_SUPPLIER'
-        ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80'
-        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
+      avatarUrl: pickVerifiedSectorImage(`${application.companyName} ${(application.primaryCategories || []).join(' ')}`, userId)
     };
 
     stored[newUser.id] = newUser;
@@ -1053,8 +1083,8 @@ export const api = {
         certifications: (application.certifications?.length ?? 0) > 0 ? application.certifications : ['ISO 9001:2015', 'CE Certified'],
         factorySizeSqM: 18000,
         productionLines: 6,
-        logoUrl: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=200&auto=format&fit=crop&q=80',
-        bannerUrl: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=1200&auto=format&fit=crop&q=80',
+        logoUrl: pickVerifiedSectorImage(`${application.companyName} ${(application.primaryCategories || []).join(' ')}`, userId),
+        bannerUrl: pickVerifiedSectorImage(`${application.companyName} ${(application.primaryCategories || []).join(' ')}`, `${userId}-banner`),
         description: `Verified manufacturer & exporter specializing in ${(application.primaryCategories || []).join(', ') || 'industrial manufacturing'}. Audited facility with guaranteed compliance and Swiss trade protection backing.`,
         contactPerson: application.fullName,
         contactEmail: application.corporateEmail,
@@ -2552,31 +2582,67 @@ export const api = {
   // SUPPLIERS DIRECTORY (SERVER-SIDE GATED)
   // ==========================================
   async getSuppliers(callerUser?: AuthUser | null): Promise<CompanyProfile[]> {
+    // 1. Fetch live newly registered companies from our backend server (cross-browser sync)
+    try {
+      const publicRes = await fetch('/api/v1/public/registered-companies');
+      if (publicRes.ok) {
+        const publicJson = await publicRes.json();
+        const serverCompanies = Array.isArray(publicJson?.companies) ? publicJson.companies : [];
+        serverCompanies.forEach((sc: any) => {
+          if (!sc || !sc.companyName) return;
+          const key = String(sc.id || sc.companyName);
+          const isFree =
+            sc.isPremium !== true &&
+            String(sc.membershipStatus || 'free').toLowerCase() !== 'paid' &&
+            !['GOLD', 'PLATINUM', 'VIP'].includes(String(sc.tier || 'FREE').toUpperCase());
+          activeUsersStore[key] = {
+            ...(activeUsersStore[key] || {}),
+            id: String(sc.id || `user-${Date.now()}`),
+            name: sc.name || sc.companyName,
+            email: activeUsersStore[key]?.email || '',
+            role: String(sc.role || 'SUPPLIER').toUpperCase() === 'BUYER' ? 'BUYER' : 'SUPPLIER',
+            companyName: sc.companyName,
+            country: sc.country || 'Global',
+            status: sc.status || 'ACTIVE',
+            isVerified: !isFree && Boolean(sc.isVerified),
+            isPremium: !isFree,
+            membershipStatus: isFree ? 'free' : 'paid',
+            tier: isFree ? 'FREE' : ((sc.tier as any) || 'GOLD')
+          };
+        });
+      }
+    } catch {}
+
+    // 2. Also merge BigRock users if available, preserving FREE tier accurately
     try {
       const dbUsers = await bigrockApi.fetchUsers();
       if (Array.isArray(dbUsers) && dbUsers.length > 0) {
         dbUsers.forEach(dbu => {
-          if (dbu && String(dbu.role || '').toUpperCase() === 'SUPPLIER' && dbu.email) {
+          if (dbu && String(dbu.role || '').toUpperCase() !== 'ADMIN' && (dbu.email || (dbu as any).company_name || (dbu as any).companyName)) {
             const key = String(dbu.id || dbu.email);
             if (!activeUsersStore[key]) {
+              const rawTier = String((dbu as any).tier || 'FREE').toUpperCase();
+              const isPremium = Boolean((dbu as any).is_premium ?? (dbu as any).isPremium ?? false);
+              const isFree = !isPremium && !['GOLD', 'PLATINUM', 'VIP'].includes(rawTier);
               activeUsersStore[key] = {
                 id: String(dbu.id || `user-${Date.now()}`),
-                name: dbu.name || dbu.email.split('@')[0],
-                email: dbu.email,
-                role: 'SUPPLIER',
+                name: dbu.name || (dbu.email ? dbu.email.split('@')[0] : 'Partner'),
+                email: dbu.email || '',
+                role: String(dbu.role || 'SUPPLIER').toUpperCase() === 'BUYER' ? 'BUYER' : 'SUPPLIER',
                 companyName: (dbu as any).company_name || (dbu as any).companyName || `${dbu.name} Trading`,
                 country: dbu.country || 'Global',
                 status: 'ACTIVE',
-                isVerified: Boolean((dbu as any).is_verified ?? (dbu as any).isVerified ?? true),
-                isPremium: Boolean((dbu as any).is_premium ?? (dbu as any).isPremium ?? false),
-                membershipStatus: 'paid',
-                tier: (dbu.tier as any) || 'VIP'
+                isVerified: !isFree && Boolean((dbu as any).is_verified ?? (dbu as any).isVerified ?? false),
+                isPremium,
+                membershipStatus: isFree ? 'free' : 'paid',
+                tier: isFree ? 'FREE' : ((dbu.tier as any) || 'GOLD')
               };
             }
           }
         });
       }
     } catch {}
+
     const mergedSuppliers = getAllSuppliersWithUsers();
     return mergedSuppliers.map(company => 
       securityService.gateCompanyProfile(company, callerUser || null)
@@ -2645,8 +2711,8 @@ export const api = {
       certifications: supplier.certifications || ['ISO 9001:2015', 'CE Marking'],
       factorySizeSqM: supplier.factorySizeSqM || 25000,
       productionLines: supplier.productionLines || 8,
-      logoUrl: supplier.logoUrl || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=200&auto=format&fit=crop&q=80',
-      bannerUrl: supplier.bannerUrl || 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=1200&auto=format&fit=crop&q=80',
+      logoUrl: supplier.logoUrl && !supplier.logoUrl.includes('unsplash.com') ? supplier.logoUrl : pickVerifiedSectorImage(`${supplier.companyName || ''} ${supplier.description || ''}`, supplier.id),
+      bannerUrl: supplier.bannerUrl && !supplier.bannerUrl.includes('unsplash.com') ? supplier.bannerUrl : pickVerifiedSectorImage(`${supplier.companyName || ''} ${supplier.description || ''}`, `${supplier.id || 'supp'}-banner`),
       description: supplier.description || 'Exporter of premium commercial and industrial goods with verified audits.',
       contactPerson: supplier.contactPerson || callerUser?.name || 'Export Sales Director',
       contactEmail: supplier.contactEmail || callerUser?.email || 'support@tradeheaven.net',
@@ -2742,8 +2808,8 @@ export const api = {
       activeRfqsCount: 1,
       completedImportsCount: 15,
       tradeAssuranceEscrowSecuredUsd: 500000,
-      logoUrl: buyer.logoUrl || 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=200&auto=format&fit=crop&q=80',
-      bannerUrl: buyer.bannerUrl || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200&auto=format&fit=crop&q=80',
+      logoUrl: buyer.logoUrl && !buyer.logoUrl.includes('unsplash.com') ? buyer.logoUrl : pickVerifiedSectorImage(`${buyer.companyName || ''} ${(buyer.targetCategories || []).join(' ')}`, buyer.id),
+      bannerUrl: buyer.bannerUrl && !buyer.bannerUrl.includes('unsplash.com') ? buyer.bannerUrl : pickVerifiedSectorImage(`${buyer.companyName || ''} ${(buyer.targetCategories || []).join(' ')}`, `${buyer.id || 'buyer'}-banner`),
       description: buyer.description || 'Verified enterprise importer and wholesale distributor.',
       contactPerson: buyer.contactPerson || callerUser?.name || 'Director of Procurement',
       contactDesignation: buyer.contactDesignation || 'Procurement Lead',

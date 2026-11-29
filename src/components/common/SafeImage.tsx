@@ -100,6 +100,7 @@ function initSafeImageGlobalHub() {
 
   if (!productImageManagerService.isHydrated()) {
     productImageManagerService.ensureHydrated().then(() => {
+      FAILED_IMAGE_URLS.clear();
       scheduleOverrideSubscriberFlush();
     }).catch(() => {});
   }
@@ -185,17 +186,16 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
   const isLogoOrAvatar = useMemo(() => {
     if (type === 'logo' || type === 'avatar') return true;
-    if (type === 'product' || type === 'rfq' || type === 'category') return false;
+    if (type === 'product' || type === 'rfq' || type === 'category' || type === 'supplier' || supplierName) return false;
     if (productId || productTitle) return false;
     const lowerSrc = (src || '').toLowerCase();
     const lowerAlt = (resolvedAlt || alt || '').toLowerCase();
     return (
-      lowerSrc.includes('logo') ||
-      lowerSrc.includes('avatar') ||
-      lowerAlt.includes('logo') ||
-      lowerAlt.includes('avatar')
+      (lowerSrc.includes('logo') || lowerAlt.includes('logo') || lowerSrc.includes('avatar') || lowerAlt.includes('avatar')) &&
+      !supplierName &&
+      type !== 'supplier'
     );
-  }, [src, alt, resolvedAlt, type, productId, productTitle]);
+  }, [src, alt, resolvedAlt, type, productId, productTitle, supplierName]);
 
   const [overrideVersion, setOverrideVersion] = useState(0);
   const prevEffectiveSrcRef = useRef<string | undefined>(
@@ -428,42 +428,44 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       }
     }
 
-    // Subject-matched real local fallback photo when no primary candidate exists
-    if (list.length === 0 && !isLogoOrAvatar && (type === 'product' || type === 'rfq' || type === 'category' || Boolean(productId || productTitle))) {
+    // Always append a guaranteed-on-disk subject-matched local photo as final fallback so images never fail across fresh Chrome windows
+    if (!isLogoOrAvatar && (type === 'product' || type === 'rfq' || type === 'category' || Boolean(productId || productTitle))) {
       const subjectText = `${productId || ''} ${productTitle || ''} ${category || ''} ${alt || ''}`.toLowerCase();
-      let verifiedRealFallback = '';
+      let verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
       if (/vanilla|pod|bean|extract|spice/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-double-fold-pure-vanilla-extract-c-a3ff90b9f6f3.webp';
-      } else if (/\bgold\b|bullion|dore|nugget|prod-au-|rfq-au-/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-lbma-good-delivery-gold-bullion-ba-6f8695d4a3e8.webp';
+        verifiedRealFallback = '/assets/uploads/auto-bourbon-gourmet-black-vanilla-beans-9fffd39ebbd3.jpg';
+      } else if (/\bcoal\b|anthracite|coking/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp';
+      } else if (/jade|nephrite|cabochon|\bgold\b|bullion|dore|nugget|prod-au-|rfq-au-/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cabochon-030ac4d9198d.webp';
       } else if (/solar|battery|lithium|ess|renewable|energy|inverter|photovoltaic|panel|monocryst/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-renewable-energy-solar-eee659d6f297.webp';
-      } else if (/diesel|fuel|en590|jet\s*a1|petrol|crude|oil|lng|lpg|gasoline|bitumen/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689.webp';
-      } else if (/generator|genset|cat\b|cummins|power\s*plant|turbine/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-heavy-duty-industrial-diesel-generat-2e40f0b00c9e.webp';
+        verifiedRealFallback = '/assets/uploads/category-renewable-solar.jpg';
+      } else if (/diesel|fuel|en590|jet\s*a1|petrol|crude|espo|lng|lpg|gasoline|bitumen|petroleum/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-certified-en590-diesel-10ppm-d6-virg-882b9c8285a0.webp';
+      } else if (/sunflower|cooking\s*oil|edible\s*oil|biodiesel/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp';
+      } else if (/shrimp|seafood|fish|lobster|crab|salmon|prawn/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg';
       } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-aluminum-extrusion-6063-metal-9a9239a1345c.webp';
-      } else if (/machin|cnc|weld|excavator|industrial|equipment|pump|valve|motor|compressor|tractor|crane/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-advanced-submerged-arc-welder-7a84947dfaf6.webp';
-      } else if (/textile|apparel|fabric|garment|cotton|silk|yarn|saree|leather|clothing|shirt|jacket/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-apparel-textiles-product-75662a9b4b90.webp';
+        verifiedRealFallback = '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp';
+      } else if (/auto|vehicle|car|truck|tire|tyre|wheel|ev\b|motorsport|brake/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-automotive-ev.jpg';
+      } else if (/machin|cnc|weld|excavator|industrial|equipment|pump|valve|motor|compressor|tractor|crane|generator|genset|turbine/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
+      } else if (/textile|apparel|fabric|garment|cotton|silk|yarn|saree|leather|clothing|shirt|jacket|denim|embroid/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-textiles-garments.jpg';
       } else if (/semiconductor|microchip|silicon|pcb|circuit|electronic|chip|led|cable|sensor|server/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-electronics-semiconductors-8cd68208c5af.webp';
+        verifiedRealFallback = '/assets/uploads/category-electronics-semiconductors.jpg';
       } else if (/chemical|polymer|hdpe|ldpe|resin|petrochemical|solvent|acid|urea|fertilizer|plastic|pvc/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-chemicals-allied-products-produc-a6afe87a0b15.webp';
+        verifiedRealFallback = '/assets/uploads/category-chemicals-polymers.jpg';
       } else if (/glove|medical|surgical|pharma|hospital|mask|syringe|diagnostic|mri|health/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-disposable-nitrile-examination-7302dff17ffb.webp';
+        verifiedRealFallback = '/assets/uploads/category-medical-diagnostics.jpg';
       } else if (/rice|basmati|grain|flour/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-1121-extra-long-grain-steam-basmati--10aa87f2702e.webp';
-      } else if (/paper|packaging|carton|pulp|wood|timber|lumber|box|corrugated/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-a4-copy-paper-409a95d789b3.webp';
-      } else if (/wheat|soybean|coffee|cashew|sugar|agro|agricult|food|corn|maize|nut|fruit|seed|tea|cocoa/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-agriculture-agro-commodities-1e606ba818e1.webp';
-      } else if (/brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-building-construction-materials-37394a3c058e.webp';
-      } else if (type === 'rfq') {
-        verifiedRealFallback = '/assets/uploads/auto-building-construction-materials-37394a3c058e.webp';
+        verifiedRealFallback = '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp';
+      } else if (/cashew|wheat|soybean|coffee|sugar|agro|agricult|food|corn|maize|nut|fruit|seed|tea|cocoa|bamboo|jam/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-agriculture-agro.jpg';
+      } else if (/brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|pool/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
       }
       if (verifiedRealFallback && !list.includes(verifiedRealFallback)) {
         list.push(verifiedRealFallback);
@@ -575,8 +577,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         if (currentCandidateBase) LOADED_IMAGE_URLS.add(currentCandidateBase);
         setIsLoaded(true);
       } else {
-        FAILED_IMAGE_URLS.add(currentCandidate);
-        markBrokenExternalImageUrl(currentCandidate);
+        const isLocalUpload = currentCandidate.startsWith('/assets/uploads/') || currentCandidate.includes('/assets/uploads/');
+        if (!isLocalUpload) {
+          FAILED_IMAGE_URLS.add(currentCandidate);
+          markBrokenExternalImageUrl(currentCandidate);
+        }
         if (effectiveAttemptIndex < candidates.length - 1) {
           setAttemptIndex(effectiveAttemptIndex + 1);
         } else {
@@ -770,7 +775,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   };
 
   const showLiveButton = isLiveUploadActive && !disableLiveUpload && !isThumbnail && !isLogoOrAvatar;
-  const effectiveLoading = callerLoading || (priority ? 'eager' : 'lazy');
+  const effectiveLoading = callerLoading || 'eager';
   const effectiveDecoding = callerDecoding || (priority ? 'sync' : 'async');
   const effectiveFetchPriority = callerFetchPriority || (priority ? 'high' : undefined);
   const responsiveSrcSet = useMemo(() => {
@@ -788,7 +793,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       className={`relative overflow-hidden flex items-center justify-center ${isLoaded ? 'bg-transparent' : 'bg-slate-50'} ${className}`}
     >
       {hasError || !currentCandidate ? (
-        isLogoOrAvatar ? (
+        isLogoOrAvatar && !supplierName ? (
           <div className="w-full h-full min-w-full min-h-full flex items-center justify-center bg-slate-200 text-slate-500 rounded-full select-none">
             <User className="w-1/2 h-1/2" />
           </div>
@@ -796,6 +801,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
           <div className="w-full h-full min-h-[44px] flex items-center justify-center bg-slate-100 text-slate-400 select-none">
             {type === 'category' ? (
               <Building2 className="w-5 h-5" />
+            ) : supplierName ? (
+              <Building2 className="w-6 h-6 text-blue-600" />
             ) : (
               <Package className="w-6 h-6" />
             )}

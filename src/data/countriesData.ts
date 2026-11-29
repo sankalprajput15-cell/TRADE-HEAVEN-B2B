@@ -6,12 +6,14 @@ export interface CountrySupplier {
   city: string;
   country: string;
   website?: string;
-  tier: 'Gold Member' | 'Silver Member';
+  tier: 'Gold Member' | 'Silver Member' | 'VIP Member' | 'Free Member';
   verified: boolean;
   mainProduct: string;
   logo?: string;
   responseRate?: string;
   yearsActive?: number;
+  isNewlyRegistered?: boolean;
+  isFreeMember?: boolean;
 }
 
 export interface CountryVerifiedBuyer {

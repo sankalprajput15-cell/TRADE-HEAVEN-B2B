@@ -146,22 +146,22 @@ const VIEW_HERO_CATALOG: Record<string, ViewHeroConfig> = {
     themeColor: '#0f172a'
   },
   LANDING_PAGE: {
-    baseImage: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_bulk_trade_hero_1795156798871.jpg',
     alt: 'International Corporate Trade and Cross-Border B2B Negotiation',
     themeColor: '#0f172a'
   },
   PRODUCT_DIRECTORY: {
-    baseImage: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/category-machinery-industrial.jpg',
     alt: 'Modern Automated Industrial Warehouse and Global Distribution Center',
     themeColor: '#1e293b'
   },
   RFQ_HUB: {
-    baseImage: 'https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_global_logistics_hero_1795156803921.jpg',
     alt: 'Global Procurement Contracts and Live Sourcing Tenders',
     themeColor: '#091e3a'
   },
   SUPPLIERS_DIRECTORY: {
-    baseImage: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_factory_machinery_hero_1795156798466.jpg',
     alt: 'Verified Advanced Manufacturing Facility and OEM Production Line',
     themeColor: '#111827'
   },
@@ -171,47 +171,47 @@ const VIEW_HERO_CATALOG: Record<string, ViewHeroConfig> = {
     themeColor: '#0f172a'
   },
   BUY_LEADS: {
-    baseImage: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/country_hero_americas_trade_1795254805062.jpg',
     alt: 'High Volume Commercial Buy Leads and Export Demand Analytics',
     themeColor: '#1e1b4b'
   },
   TRUST_SAFETY: {
-    baseImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/country_hero_europe_trade_1795254805670.jpg',
     alt: 'Encrypted Escrow Protection and Verified Supplier Due Diligence',
     themeColor: '#064e3b'
   },
   INSIGHTS: {
-    baseImage: 'https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/country_hero_asia_pacific_trade_1795254797932.jpg',
     alt: 'Global Commodity Trade Intelligence and Export Market Analysis',
     themeColor: '#0f172a'
   },
   PREMIUM_MEMBERSHIP: {
-    baseImage: 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/country_hero_mena_trade_1795254794155.jpg',
     alt: 'Premium Gold Exporter Membership Tier and Sourcing Acceleration',
     themeColor: '#1e293b'
   },
   INCOTERMS_CALCULATOR: {
-    baseImage: 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_global_logistics_hero_1795156803921.jpg',
     alt: 'Incoterms 2020 Freight Shipping and Customs Risk Assessment',
     themeColor: '#0f172a'
   },
   ABOUT_US: {
-    baseImage: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_bulk_trade_hero_1795156798871.jpg',
     alt: 'Global Trade Heaven Operations Team and International Trade Network',
     themeColor: '#0f172a'
   },
   PRODUCT_LISTING_POLICY: {
-    baseImage: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/category-machinery-industrial.jpg',
     alt: 'International Trade Regulations and Export Compliance Framework',
     themeColor: '#0f172a'
   },
   PRIVACY_POLICY: {
-    baseImage: 'https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_factory_machinery_hero_1795156798466.jpg',
     alt: 'Enterprise Data Protection and Privacy Compliance',
     themeColor: '#0f172a'
   },
   TERMS_OF_USE: {
-    baseImage: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/country_hero_europe_trade_1795254805670.jpg',
     alt: 'Trade Heaven Enterprise User Agreement and Legal Terms',
     themeColor: '#0f172a'
   },
@@ -221,7 +221,7 @@ const VIEW_HERO_CATALOG: Record<string, ViewHeroConfig> = {
     themeColor: '#0f172a'
   },
   DEFAULT: {
-    baseImage: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80',
+    baseImage: '/assets/uploads/b2b_global_logistics_hero_1795156803921.jpg',
     alt: 'Trade Heaven Global B2B Wholesale Marketplace',
     themeColor: '#0f172a'
   }

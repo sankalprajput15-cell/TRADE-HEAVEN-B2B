@@ -955,16 +955,33 @@ export const apiClient = {
           isPremium: false,
           membershipStatus: 'free',
           status: 'ACTIVE',
-          isVerified: true,
+          isVerified: false,
           isVerifiedAdmin: false,
           otpVerified: true,
-          tier: isSupplier ? 'SILVER' : 'FREE',
+          tier: (rawUser.tier as any) || 'FREE',
           companyName: company,
           country: requestPayload.country,
           phone: phone,
-          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+          avatarUrl: '',
           token: json.token || rawUser.token
         };
+
+        // Persist newly registered company locally & broadcast event so Homepage & Country Page show it immediately
+        try {
+          if (typeof window !== 'undefined') {
+            const USERS_STORAGE_KEY = 'th_registered_users_store';
+            const existingRaw = window.localStorage.getItem(USERS_STORAGE_KEY);
+            const existingMap: Record<string, any> = existingRaw ? JSON.parse(existingRaw) : {};
+            existingMap[normalizedUser.id] = {
+              ...normalizedUser,
+              registeredAt: new Date().toISOString()
+            };
+            window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(existingMap));
+            window.dispatchEvent(
+              new CustomEvent('th-registered-companies-updated', { detail: { user: normalizedUser } })
+            );
+          }
+        } catch {}
 
         return { 
           success: true, 

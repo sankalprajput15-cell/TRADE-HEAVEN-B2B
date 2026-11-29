@@ -1,10 +1,13 @@
 import React from 'react';
-import { DetailedVendorProfile } from '../../types';
-import { SlidersHorizontal, MapPin, Building2, TrendingUp, X, ShieldCheck, Share2 } from 'lucide-react';
+import { DetailedVendorProfile, Product } from '../../types';
+import { MOCK_PRODUCTS } from '../../data/mockData';
+import { SlidersHorizontal, MapPin, Building2, TrendingUp, ShieldCheck, Share2 } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 
 interface Props {
   profile: DetailedVendorProfile;
+  supplierProducts?: Product[];
   isAuthorizedToEdit: boolean;
   onOpenMediaStudio: () => void;
   isModalView?: boolean;
@@ -14,6 +17,7 @@ interface Props {
 
 export const CompanyHeader: React.FC<Props> = ({
   profile,
+  supplierProducts,
   isAuthorizedToEdit,
   onOpenMediaStudio,
   isModalView,
@@ -68,63 +72,29 @@ export const CompanyHeader: React.FC<Props> = ({
     );
   };
 
-  const safeCompName = (profile.companyName || 'Verified Exporter').replace(/[\uD800-\uDFFF&<>"']/g, ' ');
-  const safeReg = (profile.legalRegistrationNumber || 'ISO-9001-VERIFIED').replace(/[\uD800-\uDFFF&<>"']/g, ' ');
-  const asciiParts = safeCompName
-    .replace(/[^a-zA-Z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-  const initials = (
-    asciiParts.length >= 2
-      ? `${asciiParts[0][0]}${asciiParts[1][0]}`
-      : (asciiParts[0] || 'TH').slice(0, 2)
-  ).toUpperCase();
-
-  const HEADER_PALETTES: Array<[string, string, string]> = [
-    ['#064E3B', '#047857', '#6EE7B7'],
-    ['#7F1D1D', '#B91C1C', '#FCA5A5'],
-    ['#1E3A8A', '#1D4ED8', '#93C5FD'],
-    ['#4C1D95', '#6D28D9', '#C4B5FD'],
-    ['#78350F', '#B45309', '#FCD34D'],
-    ['#134E4A', '#0F766E', '#5EEAD4'],
-    ['#831843', '#BE185D', '#F9A8D4'],
-    ['#312E81', '#4338CA', '#A5B4FC'],
-    ['#7C2D12', '#C2410C', '#FDBA74'],
-    ['#0C4A6E', '#0369A1', '#7DD3FC']
-  ];
-  let compHash = 0;
-  for (let i = 0; i < safeCompName.length; i++) {
-    compHash = (compHash * 31 + safeCompName.charCodeAt(i)) >>> 0;
-  }
-  const [cStart, cEnd, cAccent] = HEADER_PALETTES[compHash % HEADER_PALETTES.length];
-
-  const encodeSvgUri = (svg: string) => {
-    try {
-      return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-    } catch {
-      return `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(/[^\x20-\x7E]/g, ' '))}`;
-    }
-  };
-
-  const bespokeBannerSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420" viewBox="0 0 1440 420"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${cStart}"/><stop offset="100%" stop-color="${cEnd}"/></linearGradient></defs><rect width="1440" height="420" fill="url(#bg)"/><circle cx="1220" cy="190" r="240" fill="none" stroke="${cAccent}" stroke-width="2" opacity="0.25"/><circle cx="1220" cy="190" r="170" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.18"/><rect x="52" y="38" width="560" height="38" rx="8" fill="#090D16" fill-opacity="0.45" stroke="${cAccent}" stroke-width="1.5"/><text x="72" y="62" font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="${cAccent}" letter-spacing="1.8">OFFICIAL CORPORATE STOREFRONT • REG: ${safeReg}</text><text x="52" y="138" font-family="Arial, sans-serif" font-size="34" font-weight="bold" fill="#FFFFFF" opacity="0.18" letter-spacing="3">${safeCompName.toUpperCase()}</text></svg>`;
-  const bespokeBannerDataUri = encodeSvgUri(bespokeBannerSvg);
-
-  const bespokeLogoSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><defs><linearGradient id="crest" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${cStart}"/><stop offset="100%" stop-color="${cEnd}"/></linearGradient></defs><rect width="240" height="240" rx="36" fill="url(#crest)"/><rect x="14" y="14" width="212" height="212" rx="28" fill="none" stroke="${cAccent}" stroke-width="4"/><text x="120" y="132" text-anchor="middle" font-family="Arial, sans-serif" font-size="76" font-weight="bold" fill="#FFFFFF" letter-spacing="2">${initials}</text><text x="120" y="188" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="${cAccent}" letter-spacing="1.5">VERIFIED OEM</text></svg>`;
-  const bespokeLogoDataUri = encodeSvgUri(bespokeLogoSvg);
+  // Show genuine uploaded banner/logo when present; otherwise show the supplier's actual product-of-supply photos (never SVG holograms)
+  const supplierMedia = resolveSupplierProductMedia(
+    profile,
+    supplierProducts && supplierProducts.length > 0 ? supplierProducts : MOCK_PRODUCTS
+  );
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden relative">
       {/* Panoramic 16:9 Executive Corporate Storefront Banner */}
       <div className="relative h-56 sm:h-72 md:h-80 w-full bg-slate-950">
         <SafeImage
-          src={bespokeBannerDataUri}
-          alt={`${profile.companyName} Official Corporate Banner`}
+          src={supplierMedia.storefrontBannerImage}
+          fallbackSrc={supplierMedia.productOfSupplyImage}
+          alt={`${profile.companyName} — ${supplierMedia.productOfSupplyTitle}`}
           supplierName={profile.companyName}
+          productTitle={supplierMedia.productOfSupplyTitle}
+          category={supplierMedia.productOfSupplyCategory}
+          type="product"
           targetWidth={1280}
           priority={true}
           className="w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/45 to-slate-950/20" />
 
         <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
           <button
@@ -151,12 +121,17 @@ export const CompanyHeader: React.FC<Props> = ({
           <div className="flex items-start sm:items-end gap-4">
             <div className="relative shrink-0">
               <SafeImage
-                src={bespokeLogoDataUri}
-                alt={`${profile.companyName} Corporate Crest`}
+                src={supplierMedia.storefrontLogoImage}
+                fallbackSrc={supplierMedia.productOfSupplyImage}
+                alt={`${profile.companyName} — ${supplierMedia.productOfSupplyTitle}`}
                 supplierName={profile.companyName}
-                type="logo"
+                productId={supplierMedia.productOfSupplyId}
+                productTitle={supplierMedia.productOfSupplyTitle}
+                category={supplierMedia.productOfSupplyCategory}
+                type="product"
                 isThumbnail={true}
                 targetWidth={320}
+                priority={true}
                 className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-2xl border-4 border-white bg-slate-900 object-cover shadow-2xl"
               />
               <div className={`absolute -bottom-2 -right-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shadow-sm border ${

@@ -53,7 +53,7 @@ import {
   Crown,
   Phone
 } from 'lucide-react';
-import { CATEGORIES_TREE, MOCK_RFQS } from '../../data/mockData';
+import { CATEGORIES_TREE, MOCK_RFQS, MOCK_PRODUCTS } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
 import { MarketDemandInsight, Product, RfqRequirement } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -67,6 +67,8 @@ import {
   sortRfqsRealFirst
 } from '../../services/rfqMarketDemandService';
 import { autoSeoEngine, UploadedB2BArticle } from '../../services/autoSeoEngine';
+import { SafeImage } from './SafeImage';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 
 export type QuickFilterMode = 'ALL' | 'PRODUCTS' | 'SUPPLIERS' | 'RFQ_LEADS';
 
@@ -1232,6 +1234,8 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
 
+                  const suppMedia = resolveSupplierProductMedia(supp, MOCK_PRODUCTS);
+
                   return (
                     <button
                       key={supp.id}
@@ -1247,9 +1251,18 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 text-amber-700 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-slate-950 group-hover:border-amber-500 transition-colors">
-                          <Building2 className="w-4 h-4" />
-                        </div>
+                        <SafeImage
+                          src={suppMedia.productOfSupplyImage}
+                          fallbackSrc={suppMedia.productOfSupplyImage}
+                          alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
+                          supplierName={supp.companyName}
+                          productId={suppMedia.productOfSupplyId}
+                          productTitle={suppMedia.productOfSupplyTitle}
+                          category={suppMedia.productOfSupplyCategory}
+                          type="product"
+                          isThumbnail={true}
+                          className="w-8 h-8 rounded-lg border border-amber-200/80 bg-slate-100 shrink-0"
+                        />
                         <div className="min-w-0">
                           <div className="text-xs text-slate-900 truncate group-hover:text-amber-800 flex items-center gap-1.5">
                             <span className="truncate">
