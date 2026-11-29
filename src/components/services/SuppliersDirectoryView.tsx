@@ -101,17 +101,21 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
   const [companies, setCompanies] = useState<CompanyProfile[]>(() => MOCK_COMPANIES || []);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(50, suppliersDirLayout.itemCount || 50));
+  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(10, suppliersDirLayout.itemCount || 50));
+  const prevConfiguredCountRef = React.useRef<number>(suppliersDirLayout.itemCount || 50);
 
   useEffect(() => {
-    const configured = Math.max(50, suppliersDirLayout.itemCount || 50);
-    setItemsPerPage(configured);
-    setCurrentPage(1);
+    const nextRaw = suppliersDirLayout.itemCount || 50;
+    if (prevConfiguredCountRef.current !== nextRaw) {
+      prevConfiguredCountRef.current = nextRaw;
+      setItemsPerPage(Math.max(10, nextRaw));
+      setCurrentPage(1);
+    }
   }, [suppliersDirLayout.itemCount]);
 
   const supplierItemsPerPageOptions = React.useMemo(() => {
-    const base = [50, 75, 100, Math.max(50, suppliersDirLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 50))).sort((a, b) => a - b);
+    const base = [10, 25, 50, 75, 100, Math.max(10, suppliersDirLayout.itemCount || 50)];
+    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
   }, [suppliersDirLayout.itemCount]);
   const [savedSupplierIds, setSavedSupplierIds] = useState<string[]>(() => {
     try {
@@ -193,8 +197,15 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
     setCurrentPage(1);
   }, [searchTerm, selectedTier]);
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginatedCompanies = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedCompanies = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const isUserPremium = securityService.isAllowedToViewContacts(currentUser);
 
@@ -205,7 +216,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
   };
 
   return (
-    <div id="suppliers-directory-root" className="space-y-6">
+    <div id="suppliers-directory-root" className="scroll-mt-28 space-y-6">
       {/* Top Header */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-2">
@@ -247,18 +258,18 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto w-full md:w-auto pb-1.5 md:pb-0 no-scrollbar">
           {['ALL', 'SILVER', 'GOLD', 'VERIFIED', 'PLATINUM'].map(tier => (
             <button
               key={tier}
               onClick={() => setSelectedTier(tier)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedTier === tier
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {tier === 'ALL' ? 'All Exporter Tiers' : tier === 'SILVER' ? 'Basic Plan' : `${tier} Tier`}
+              {tier === 'ALL' ? 'All' : tier === 'SILVER' ? 'Basic Plan' : tier === 'GOLD' ? 'Gold Tier' : tier === 'VERIFIED' ? 'Verified' : 'Platinum'}
             </button>
           ))}
         </div>
@@ -574,7 +585,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
 
           {/* Pagination Bar */}
           <PaginationControls
-            currentPage={currentPage}
+            currentPage={safeCurrentPage}
             totalPages={totalPages}
             totalItems={filtered.length}
             itemsPerPage={itemsPerPage}

@@ -513,7 +513,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Machinery & Industrial Equipment",
         description: "CNC milling machines, packaging lines, hydraulic presses, automation.",
         iconName: "Cpu",
-        image: "/assets/uploads/auto-high-precision-5-axis-cnc-milling-ce-1846c0ee382a.webp",
+        image: "/assets/uploads/category-machinery-industrial.jpg",
         badge: "Top Sourced",
         productCount: "48,200+ Products"
       },
@@ -522,7 +522,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Automotive & Electric Vehicles",
         description: "EV battery cells, charging stations, Tier-1 brake assemblies, alloy wheels.",
         iconName: "Car",
-        image: "/assets/uploads/auto-automotive-electric-vehicles-e1d9ff82a34f.webp",
+        image: "/assets/uploads/category-automotive-ev.jpg",
         badge: "High Growth",
         productCount: "32,900+ Products"
       },
@@ -531,7 +531,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Electronics & Semiconductors",
         description: "SMD microcontrollers, OLED display panels, power transformers, sensors.",
         iconName: "Radio",
-        image: "/assets/uploads/auto-electronics-semiconductors-8cd68208c5af.webp",
+        image: "/assets/uploads/category-electronics-semiconductors.jpg",
         badge: "Verified OEM",
         productCount: "64,100+ Products"
       },
@@ -540,7 +540,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Chemicals & Raw Polymers",
         description: "Industrial solvents, HDPE resins, specialty pigments, organic additives.",
         iconName: "FlaskConical",
-        image: "/assets/uploads/auto-chemicals-allied-products-produc-a6afe87a0b15.webp",
+        image: "/assets/uploads/category-chemicals-polymers.jpg",
         badge: "REACH Compliant",
         productCount: "28,500+ Products"
       },
@@ -549,7 +549,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Textiles, Garments & Leather Accessories",
         description: "Genuine leather belts, organic cotton yarns, technical outerwear, wallets & bags.",
         iconName: "Scissors",
-        image: "/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp",
+        image: "/assets/uploads/category-textiles-garments.jpg",
         badge: "LWG / OEKO-TEX",
         productCount: "52,400+ Products"
       },
@@ -558,7 +558,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Renewable Energy & Solar",
         description: "Tier-1 N-Type TOPCon solar panels, commercial hybrid inverters, BESS.",
         iconName: "Sun",
-        image: "/assets/uploads/auto-renewable-energy-solar-eee659d6f297.webp",
+        image: "/assets/uploads/category-renewable-solar.jpg",
         badge: "CE / TÜV Certified",
         productCount: "19,800+ Products"
       },
@@ -567,7 +567,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Agriculture & Agro Commodities",
         description: "Refined ICUMSA 45 sugar, Non-GMO soy, Robusta coffee, cashew nuts.",
         iconName: "Wheat",
-        image: "/assets/uploads/auto-agriculture-agro-commodities-1e606ba818e1.webp",
+        image: "/assets/uploads/category-agriculture-agro.jpg",
         badge: "Phytosanitary Cert",
         productCount: "41,300+ Products"
       },
@@ -576,7 +576,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Medical & Diagnostic Supplies",
         description: "Nitrile examination gloves, hospital ICU patient monitors, surgical drape sets.",
         iconName: "Stethoscope",
-        image: "/assets/uploads/auto-disposable-nitrile-examination-7302dff17ffb.webp",
+        image: "/assets/uploads/category-medical-diagnostics.jpg",
         badge: "FDA 510(k) / CE",
         productCount: "15,700+ Products"
       },
@@ -585,7 +585,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Building & Construction Materials",
         description: "Deformed steel rebar, porcelain floor tiles, extruded aluminum profiles.",
         iconName: "Box",
-        image: "/assets/uploads/auto-building-construction-materials-37394a3c058e.webp",
+        image: "/assets/uploads/category-building-construction.jpg",
         badge: "ASTM / ISO",
         productCount: "37,000+ Products"
       }

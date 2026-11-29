@@ -564,14 +564,18 @@ export const ProductCatalog: React.FC<Props> = ({
 
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(
-    () => Math.max(50, productsDirectoryLayout.itemCount || 50)
+    () => Math.max(10, productsDirectoryLayout.itemCount || 50)
   );
+  const prevConfiguredCountRef = React.useRef<number>(productsDirectoryLayout.itemCount || 50);
 
-  // Sync itemsPerPage whenever admin updates Products Catalog layout (minimum 50 products per page)
+  // Sync itemsPerPage only when admin actually changes Products Catalog layout itemCount
   useEffect(() => {
-    const configured = Math.max(50, productsDirectoryLayout.itemCount || 50);
-    setItemsPerPage(configured);
-    setCurrentPage(1);
+    const nextRaw = productsDirectoryLayout.itemCount || 50;
+    if (prevConfiguredCountRef.current !== nextRaw) {
+      prevConfiguredCountRef.current = nextRaw;
+      setItemsPerPage(Math.max(10, nextRaw));
+      setCurrentPage(1);
+    }
   }, [productsDirectoryLayout.itemCount]);
 
   // Reset page to 1 when filters change
@@ -580,13 +584,20 @@ export const ProductCatalog: React.FC<Props> = ({
   }, [searchTerm, activeCategory, activeSupplierTiers, activeCountries, selectedIncoterm, maxMoq, ownershipFilter]);
 
   const productItemsPerPageOptions = React.useMemo(() => {
-    const base = [50, 75, 100, Math.max(50, productsDirectoryLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 50))).sort((a, b) => a - b);
+    const base = [10, 25, 50, 75, 100, Math.max(10, productsDirectoryLayout.itemCount || 50)];
+    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
   }, [productsDirectoryLayout.itemCount]);
 
   // Paginated subset
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginatedProducts = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedProducts = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const renderFilterContent = (isMobile = false) => (
     <div className="space-y-4 sm:space-y-5">
@@ -809,7 +820,7 @@ export const ProductCatalog: React.FC<Props> = ({
   );
 
   return (
-    <div id="product-catalog-section" className="space-y-4 sm:space-y-6 bg-white p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm min-w-0 max-w-full overflow-hidden">
+    <div id="product-catalog-section" className="scroll-mt-28 space-y-4 sm:space-y-6 bg-white p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm min-w-0 max-w-full overflow-hidden">
       {/* Offline/Cached Connection Banner */}
       {(isOffline || isUsingCache) && (
         <div className="flex items-center justify-between gap-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs animate-in fade-in slide-in-from-top-1 min-w-0">
@@ -1266,7 +1277,7 @@ export const ProductCatalog: React.FC<Props> = ({
 
               {/* Bottom Pagination Bar */}
               <PaginationControls
-                currentPage={currentPage}
+                currentPage={safeCurrentPage}
                 totalPages={totalPages}
                 totalItems={filtered.length}
                 itemsPerPage={itemsPerPage}

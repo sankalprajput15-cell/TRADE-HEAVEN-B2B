@@ -521,10 +521,11 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
   }, [searchQuery, selectedCategory, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedProducts = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safeCurrentPage - 1) * pageSize;
     return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, currentPage, pageSize]);
+  }, [filteredProducts, safeCurrentPage, pageSize]);
 
   // Group products by current primary image for "By Existing Image" tab
   const imageGroups = useMemo(() => {
@@ -2214,26 +2215,32 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
           {totalPages > 1 && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-xs text-slate-600 font-medium">
-                Showing <strong className="text-slate-900">{(currentPage - 1) * pageSize + 1}</strong> to{' '}
-                <strong className="text-slate-900">{Math.min(currentPage * pageSize, filteredProducts.length)}</strong> of{' '}
+                Showing <strong className="text-slate-900">{(safeCurrentPage - 1) * pageSize + 1}</strong> to{' '}
+                <strong className="text-slate-900">{Math.min(safeCurrentPage * pageSize, filteredProducts.length)}</strong> of{' '}
                 <strong className="text-slate-900">{filteredProducts.length.toLocaleString()}</strong> listed products
               </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={safeCurrentPage <= 1}
+                  onClick={() => {
+                    setCurrentPage(Math.max(1, safeCurrentPage - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   Previous
                 </button>
                 <span className="px-3 py-2 text-xs font-bold text-slate-800">
-                  Page {currentPage} of {totalPages}
+                  Page {safeCurrentPage} of {totalPages}
                 </span>
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={safeCurrentPage >= totalPages}
+                  onClick={() => {
+                    setCurrentPage(Math.min(totalPages, safeCurrentPage + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   Next

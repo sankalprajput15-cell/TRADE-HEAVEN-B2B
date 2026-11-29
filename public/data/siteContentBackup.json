@@ -84,7 +84,7 @@
         "name": "Machinery & Industrial Equipment",
         "description": "CNC milling machines, packaging lines, hydraulic presses, automation.",
         "iconName": "Cpu",
-        "image": "/assets/uploads/trade-heaven-industrial-machinery-plants-prod-89f1d944250f.webp",
+        "image": "/assets/uploads/category-machinery-industrial.jpg",
         "badge": "Top Sourced",
         "productCount": "48,200+ Products"
       },
@@ -93,7 +93,7 @@
         "name": "Automotive & Electric Vehicles",
         "description": "EV battery cells, charging stations, Tier-1 brake assemblies, alloy wheels.",
         "iconName": "Car",
-        "image": "/assets/uploads/trade-heaven-automotive-motorcycle-parts-prod-c17d27bca58f.webp",
+        "image": "/assets/uploads/category-automotive-ev.jpg",
         "badge": "High Growth",
         "productCount": "32,900+ Products"
       },
@@ -102,7 +102,7 @@
         "name": "Electronics & Semiconductors",
         "description": "SMD microcontrollers, OLED display panels, power transformers, sensors.",
         "iconName": "Radio",
-        "image": "/assets/uploads/trade-heaven-electronics-semiconductors-6eba064d5152.webp",
+        "image": "/assets/uploads/category-electronics-semiconductors.jpg",
         "badge": "Verified OEM",
         "productCount": "64,100+ Products"
       },
@@ -111,7 +111,7 @@
         "name": "Chemicals & Raw Polymers",
         "description": "Industrial solvents, HDPE resins, specialty pigments, organic additives.",
         "iconName": "FlaskConical",
-        "image": "/assets/uploads/trade-heaven-chemicals-raw-polymers-6e7c8ad16122.webp",
+        "image": "/assets/uploads/category-chemicals-polymers.jpg",
         "badge": "REACH Compliant",
         "productCount": "28,500+ Products"
       },
@@ -120,7 +120,7 @@
         "name": "Textiles, Garments & Fabrics",
         "description": "Organic cotton yarns, waterproof technical outerwear, silk jacquard.",
         "iconName": "Scissors",
-        "image": "/assets/uploads/trade-heaven-textiles-garments-fabrics-41372df3900f.webp",
+        "image": "/assets/uploads/category-textiles-garments.jpg",
         "badge": "OEKO-TEX",
         "productCount": "52,400+ Products"
       },
@@ -129,7 +129,7 @@
         "name": "Renewable Energy & Solar",
         "description": "Tier-1 N-Type TOPCon solar panels, commercial hybrid inverters, BESS.",
         "iconName": "Sun",
-        "image": "/assets/uploads/trade-heaven-renewable-energy-solar-fd59a2026d7d.webp",
+        "image": "/assets/uploads/category-renewable-solar.jpg",
         "badge": "CE / TÜV Certified",
         "productCount": "19,800+ Products"
       },
@@ -138,7 +138,7 @@
         "name": "Agriculture & Agro Commodities",
         "description": "Refined ICUMSA 45 sugar, Non-GMO soy, Robusta coffee, cashew nuts.",
         "iconName": "Wheat",
-        "image": "/assets/uploads/trade-heaven-agriculture-agro-commodities-60a50fd48077.webp",
+        "image": "/assets/uploads/category-agriculture-agro.jpg",
         "badge": "Phytosanitary Cert",
         "productCount": "41,300+ Products"
       },
@@ -147,7 +147,7 @@
         "name": "Medical & Diagnostic Supplies",
         "description": "Nitrile examination gloves, hospital ICU patient monitors, surgical drape sets.",
         "iconName": "Stethoscope",
-        "image": "/assets/uploads/trade-heaven-medical-aesthetic-equipment-03f71b3beacd.webp",
+        "image": "/assets/uploads/category-medical-diagnostics.jpg",
         "badge": "FDA 510(k) / CE",
         "productCount": "15,700+ Products"
       },
@@ -156,7 +156,7 @@
         "name": "Building & Construction Materials",
         "description": "Deformed steel rebar, porcelain floor tiles, extruded aluminum profiles.",
         "iconName": "Box",
-        "image": "/assets/uploads/trade-heaven-building-construction-materials-b30d202f9b46.webp",
+        "image": "/assets/uploads/category-building-construction.jpg",
         "badge": "ASTM / ISO",
         "productCount": "37,000+ Products"
       }
@@ -356,7 +356,7 @@
     "pinnedCategoryIds": [],
     "sectionLayouts": {
       "featuredProducts": {
-        "layoutMode": "GRID",
+        "layoutMode": "CAROUSEL",
         "columns": 6,
         "rows": 4,
         "itemCount": 24,
@@ -375,9 +375,9 @@
       },
       "categoryShowcase": {
         "layoutMode": "GRID",
-        "columns": 6,
-        "rows": 4,
-        "itemCount": 24,
+        "columns": 3,
+        "rows": 3,
+        "itemCount": 9,
         "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500

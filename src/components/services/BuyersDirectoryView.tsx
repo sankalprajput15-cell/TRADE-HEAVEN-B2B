@@ -106,13 +106,20 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     setCurrentPage(1);
   }, [searchTerm, selectedTier, selectedCountry]);
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginatedBuyers = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedBuyers = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const isUserPremium = securityService.isAllowedToViewContacts(currentUser);
 
   return (
-    <div id="buyers-directory-root" className="space-y-6">
+    <div id="buyers-directory-root" className="scroll-mt-28 space-y-6">
       {/* Top Header */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-2">
@@ -401,13 +408,13 @@ export const BuyersDirectoryView: React.FC<Props> = ({
 
         {/* Pagination Bar */}
         <PaginationControls
-          currentPage={currentPage}
+          currentPage={safeCurrentPage}
           totalPages={totalPages}
           totalItems={filtered.length}
           itemsPerPage={itemsPerPage}
           onPageChange={setCurrentPage}
           onItemsPerPageChange={setItemsPerPage}
-          itemsPerPageOptions={[50, 75, 100]}
+          itemsPerPageOptions={[10, 25, 50, 75, 100]}
           itemLabel="buyers"
           scrollTargetId="buyers-directory-root"
         />

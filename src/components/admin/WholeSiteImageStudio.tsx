@@ -3252,7 +3252,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           <button
             type="button"
             disabled={safePage <= 1}
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            onClick={() => {
+              setCurrentPage(Math.max(1, safePage - 1));
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             className="px-2.5 py-1.5 rounded-md bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -3264,7 +3267,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           <button
             type="button"
             disabled={safePage >= totalPages}
-            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            onClick={() => {
+              setCurrentPage(Math.min(totalPages, safePage + 1));
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             className="px-2.5 py-1.5 rounded-md bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
             <span>Next</span>

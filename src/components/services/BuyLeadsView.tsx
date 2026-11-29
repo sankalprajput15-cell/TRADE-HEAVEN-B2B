@@ -127,18 +127,22 @@ export const BuyLeadsView: React.FC<Props> = ({
         ?.buyLeadsDirectory || DEFAULT_SITE_SECTION_LAYOUTS.buyLeadsDirectory,
     [siteContent?.homepageDisplayConfig]
   );
-  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(50, buyLeadsLayout.itemCount || 50));
+  const [itemsPerPage, setItemsPerPage] = useState(() => Math.max(10, buyLeadsLayout.itemCount || 50));
   const [currentPage, setCurrentPage] = useState(1);
+  const prevConfiguredCountRef = useRef<number>(buyLeadsLayout.itemCount || 50);
 
   useEffect(() => {
-    const configured = Math.max(50, buyLeadsLayout.itemCount || 50);
-    setItemsPerPage(configured);
-    setCurrentPage(1);
+    const nextRaw = buyLeadsLayout.itemCount || 50;
+    if (prevConfiguredCountRef.current !== nextRaw) {
+      prevConfiguredCountRef.current = nextRaw;
+      setItemsPerPage(Math.max(10, nextRaw));
+      setCurrentPage(1);
+    }
   }, [buyLeadsLayout.itemCount]);
 
   const rfqItemsPerPageOptions = useMemo(() => {
-    const base = [50, 75, 100, Math.max(50, buyLeadsLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 50))).sort((a, b) => a - b);
+    const base = [10, 25, 50, 75, 100, Math.max(10, buyLeadsLayout.itemCount || 50)];
+    return Array.from(new Set(base.filter(n => n >= 5))).sort((a, b) => a - b);
   }, [buyLeadsLayout.itemCount]);
   const [searchTerm, setSearchTerm] = useState(() => {
     if (initialSearch) return sanitizeSearchKeyword(initialSearch);
@@ -707,17 +711,24 @@ export const BuyLeadsView: React.FC<Props> = ({
 
   
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-  const currentItems = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const currentItems = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
+
+  useEffect(() => {
+    if (currentPage > totalPages && isLoading === false && isScanningDemand === false) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages, isLoading, isScanningDemand]);
 
   // Automatically pre-warm & save product images locally (/assets/uploads/auto-*.webp) for the visible page RFQs
   useEffect(() => {
     if (currentItems.length > 0) {
       prewarmAndAutoSaveRfqImages(currentItems);
     }
-  }, [currentPage, currentItems.length]);
+  }, [safeCurrentPage, currentItems.length]);
   
   return (
-    <div id="buy-leads-view-root" className="space-y-6">
+    <div id="buy-leads-view-root" className="scroll-mt-28 space-y-6">
       {/* Top Header */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-2">
@@ -1699,8 +1710,8 @@ export const BuyLeadsView: React.FC<Props> = ({
 
         {/* Pagination Controls */}
         <PaginationControls
-          currentPage={currentPage}
-          totalPages={sanitizeSearchKeyword(searchTerm) ? totalPages : Math.max(totalPages, currentPage + 1)}
+          currentPage={safeCurrentPage}
+          totalPages={sanitizeSearchKeyword(searchTerm) || minBudget !== '' || maxBudget !== '' || selectedBudgetRange !== 'ALL' ? totalPages : Math.max(totalPages, safeCurrentPage + 1)}
           totalItems={filtered.length}
           itemsPerPage={itemsPerPage}
           onPageChange={setCurrentPage}
@@ -1708,7 +1719,7 @@ export const BuyLeadsView: React.FC<Props> = ({
           itemsPerPageOptions={rfqItemsPerPageOptions}
           itemLabel="leads"
           scrollTargetId="buy-leads-view-root"
-          continuousNext={!sanitizeSearchKeyword(searchTerm)}
+          continuousNext={!sanitizeSearchKeyword(searchTerm) && minBudget === '' && maxBudget === '' && selectedBudgetRange === 'ALL'}
           onLoadNextPage={ensurePageHorizon}
         />
         </div>

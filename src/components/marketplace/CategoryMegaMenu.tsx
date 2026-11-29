@@ -5,7 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { SafeImage } from '../common/SafeImage';
 import { ActiveView } from '../../types';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
-import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
+import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
 import { 
   Cpu, 
   Radio, 
@@ -284,11 +284,39 @@ export const CategoryMegaMenu: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Main Categories Grid */}
-      <div className={`grid ${getResponsiveGridColsClass(categoryLayout.columns)} gap-4`}>
+      {/* Main Categories Grid (Clean 1 / 2 / 3 Responsive Columns — Never Cramped) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         {categoriesToRender.map(cat => {
           const isSelected = selectedCategory === cat.name;
-          const catImage = cat.image || '';
+          const lowerName = `${cat.id || ''} ${cat.name || ''}`.toLowerCase();
+          const verifiedFallbackImage =
+            cat.id === 'cat-1' || lowerName.includes('machinery') || lowerName.includes('industrial')
+              ? '/assets/uploads/category-machinery-industrial.jpg'
+              : cat.id === 'cat-2' || lowerName.includes('automotive') || lowerName.includes('vehicle')
+              ? '/assets/uploads/category-automotive-ev.jpg'
+              : cat.id === 'cat-3' || lowerName.includes('electronic') || lowerName.includes('semiconductor')
+              ? '/assets/uploads/category-electronics-semiconductors.jpg'
+              : cat.id === 'cat-4' || lowerName.includes('chemical') || lowerName.includes('polymer')
+              ? '/assets/uploads/category-chemicals-polymers.jpg'
+              : cat.id === 'cat-5' || lowerName.includes('textile') || lowerName.includes('garment') || lowerName.includes('apparel')
+              ? '/assets/uploads/category-textiles-garments.jpg'
+              : cat.id === 'cat-6' || lowerName.includes('renewable') || lowerName.includes('solar') || lowerName.includes('energy')
+              ? '/assets/uploads/category-renewable-solar.jpg'
+              : cat.id === 'cat-7' || lowerName.includes('agricult') || lowerName.includes('agro') || lowerName.includes('food')
+              ? '/assets/uploads/category-agriculture-agro.jpg'
+              : cat.id === 'cat-8' || lowerName.includes('medical') || lowerName.includes('health') || lowerName.includes('diagnostic')
+              ? '/assets/uploads/category-medical-diagnostics.jpg'
+              : cat.id === 'cat-9' || lowerName.includes('building') || lowerName.includes('construction')
+              ? '/assets/uploads/category-building-construction.jpg'
+              : lowerName.includes('leather') || lowerName.includes('belt')
+              ? '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'
+              : '/assets/uploads/category-machinery-industrial.jpg';
+
+          const rawImg = String(cat.image || '').trim();
+          const isKnownStaleMissing =
+            !rawImg ||
+            /\/assets\/uploads\/(?:trade-heaven-(?:industrial-machinery|automotive-motorcycle|electronics-semiconductors|chemicals-raw|textiles-garments|renewable-energy|agriculture-agro|medical-aesthetic|building-construction)|auto-(?:high-precision-5-axis|automotive-electric|electronics-semiconductors|chemicals-allied|renewable-energy|agriculture-agro|disposable-nitrile|building-construction|industrial-machinery|apparel-textiles|medical-aesthetic)|cat-automotive-motorcycle)/i.test(rawImg);
+          const catImage = isKnownStaleMissing ? verifiedFallbackImage : rawImg;
           
           // Parse subcategories into array
           const rawSubcats = (cat as any).subcategories && Array.isArray((cat as any).subcategories) && (cat as any).subcategories.length > 0
@@ -302,49 +330,52 @@ export const CategoryMegaMenu: React.FC<Props> = ({
               key={cat.id}
               id={`category-card-${cat.id}`}
               onClick={() => handleCategoryClick(cat.name)}
-              className={`relative overflow-hidden rounded-2xl border transition-all duration-200 flex flex-col justify-between p-4 cursor-pointer group hover:-translate-y-0.5 ${
+              className={`relative overflow-hidden rounded-2xl border transition-all duration-200 flex flex-col justify-between p-4 sm:p-5 cursor-pointer group hover:-translate-y-0.5 ${
                 isSelected
                   ? 'bg-blue-50/90 border-blue-500 shadow-md ring-2 ring-blue-500/20'
-                  : 'bg-white border-slate-200/90 hover:border-blue-400 hover:shadow-lg'
+                  : 'bg-white border-slate-200/90 hover:border-[#0F294D] hover:shadow-md'
               }`}
             >
               <div>
-                {/* Header Row: Clean Unobstructed Thumbnail + Title & Count */}
+                {/* Header Row: Crisp Real Sector Photo + Unobstructed Title & Metadata */}
                 <div className="flex items-start gap-3.5">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200 relative">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200 relative shadow-2xs">
                     <SafeImage 
                       src={catImage} 
+                      fallbackSrc={verifiedFallbackImage}
                       alt={tText(cat.name)} 
                       productTitle={cat.name}
                       category={cat.name}
                       productId={cat.id}
                       type="category"
                       isThumbnail={true}
+                      loading="eager"
+                      decoding="async"
                       className="w-full h-full"
                       imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   </div>
 
                   {/* Category Info */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/70">
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/70 whitespace-nowrap">
                         <span className="shrink-0">{getCategoryIcon(cat.iconName || 'Box')}</span>
                         <span>{cat.productCount}</span>
                       </span>
                       {cat.badge && (
-                        <span className="text-[9px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 flex items-center gap-0.5">
-                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 inline-flex items-center gap-0.5 whitespace-nowrap">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                           <span>{tText(cat.badge)}</span>
                         </span>
                       )}
                     </div>
                     
-                    <h3 className="font-black text-sm text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-1">
+                    <h3 className="font-black text-sm sm:text-[15px] text-[#0F294D] group-hover:text-[#EA580C] transition-colors leading-snug line-clamp-2">
                       {tText(cat.name)}
                     </h3>
                     
-                    <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
                       {tText(cat.description)}
                     </p>
                   </div>
@@ -352,10 +383,10 @@ export const CategoryMegaMenu: React.FC<Props> = ({
 
                 {/* Clickable Subcategory Tags / Links */}
                 {subcategoriesList.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-slate-100">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                      <span>Top Subcategories:</span>
-                      <span className="text-[9px] text-emerald-600 font-bold lowercase">verified metrics</span>
+                  <div className="mt-3.5 pt-3 border-t border-slate-100">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between gap-2">
+                      <span>Top Subcategories</span>
+                      <span className="text-[10px] text-emerald-600 font-bold lowercase whitespace-nowrap">verified metrics</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {subcategoriesList.map((sub, idx) => {
@@ -368,12 +399,12 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                             id={`subcat-btn-${cat.id}-${idx}`}
                             type="button"
                             onClick={(e) => handleSubcategoryClick(cat.name, sub, e)}
-                            className="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-blue-100 hover:text-blue-800 text-[10px] font-medium text-slate-700 border border-slate-200/70 hover:border-blue-300 transition-all cursor-pointer flex items-center gap-1 max-w-full truncate"
+                            className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-[#0F294D] text-[11px] font-medium text-slate-700 border border-slate-200/80 hover:border-blue-300 transition-colors cursor-pointer inline-flex items-center gap-1 max-w-full"
                             title={m ? `${m.total_verified_suppliers} Verified Suppliers | ${m.total_buying_leads_rfqs} Live RFQs | ${m.growth_trend}` : `Search ${sub} products`}
                           >
                             <span className="truncate">{sub}</span>
                             {m && (
-                              <span className="text-[9px] font-mono text-emerald-700 font-bold bg-emerald-50 px-1 py-0.2 rounded shrink-0">
+                              <span className="text-[10px] font-mono text-emerald-700 font-bold bg-emerald-50 px-1 rounded shrink-0">
                                 {m.total_verified_suppliers}
                               </span>
                             )}
@@ -386,7 +417,7 @@ export const CategoryMegaMenu: React.FC<Props> = ({
               </div>
 
               {/* Action Bar at Bottom of Card (Explicit, Functional Links) */}
-              <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px]">
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                 <button
                   id={`cat-products-link-${cat.id}`}
                   type="button"
@@ -394,22 +425,22 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                     e.stopPropagation();
                     handleCategoryClick(cat.name);
                   }}
-                  className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 hover:underline cursor-pointer"
+                  className="text-xs font-bold text-blue-700 hover:text-[#EA580C] inline-flex items-center gap-1 hover:underline cursor-pointer whitespace-nowrap"
                 >
-                  <Package className="w-3 h-3" />
+                  <Package className="w-3.5 h-3.5 shrink-0" />
                   <span>View Products</span>
-                  <ChevronRight className="w-3 h-3 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     id={`cat-suppliers-link-${cat.id}`}
                     type="button"
                     onClick={(e) => handleSuppliersClick(cat.name, e)}
-                    className="text-[10px] font-semibold text-slate-600 hover:text-emerald-700 bg-slate-50 hover:bg-emerald-50 px-2 py-0.5 rounded-md border border-slate-200 hover:border-emerald-200 transition-colors flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-slate-700 hover:text-emerald-700 bg-slate-50 hover:bg-emerald-50 px-2.5 py-1 rounded-md border border-slate-200 hover:border-emerald-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     title={`View verified manufacturers for ${cat.name}`}
                   >
-                    <Building2 className="w-3 h-3 text-emerald-600" />
+                    <Building2 className="w-3 h-3 text-emerald-600 shrink-0" />
                     <span>Factories</span>
                   </button>
 
@@ -417,10 +448,10 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                     id={`cat-rfqs-link-${cat.id}`}
                     type="button"
                     onClick={(e) => handleRfqsClick(cat.name, e)}
-                    className="text-[10px] font-semibold text-slate-600 hover:text-amber-700 bg-slate-50 hover:bg-amber-50 px-2 py-0.5 rounded-md border border-slate-200 hover:border-amber-200 transition-colors flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-slate-700 hover:text-amber-700 bg-slate-50 hover:bg-amber-50 px-2.5 py-1 rounded-md border border-slate-200 hover:border-amber-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     title={`View live buy leads or post RFQ for ${cat.name}`}
                   >
-                    <FileText className="w-3 h-3 text-amber-600" />
+                    <FileText className="w-3 h-3 text-amber-600 shrink-0" />
                     <span>RFQs</span>
                   </button>
                 </div>

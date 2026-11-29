@@ -899,7 +899,7 @@ export const Header: React.FC<Props> = ({
               }}
               isScanningRfqs={isScanningRfqs}
               marketInsight={headerMarketInsight}
-              className="fixed inset-x-2.5 top-14 sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:right-0 sm:mt-1.5 w-full sm:min-w-[420px] lg:min-w-full z-50 shadow-2xl"
+              className="absolute left-0 right-0 sm:left-0 sm:right-auto sm:w-[560px] md:w-[640px] mt-2 z-50 shadow-2xl max-h-[80vh] overflow-hidden"
             />
           )}
         </div>

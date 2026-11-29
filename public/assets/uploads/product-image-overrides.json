@@ -12796,14 +12796,14 @@
       "imageContentHash": "639f083f1c5f75cd0223f924cf78deb2bf970058aa5760a14ef26dd67580952b"
     },
     "cat-2": {
-      "primary": "/assets/uploads/trade-heaven-automotive-motorcycle-parts-prod-c17d27bca58f.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-automotive-ev.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-automotive-motorcycle-parts-prod-c17d27bca58f.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -12847,14 +12847,14 @@
       "imageContentHash": "1516e15285d54be036db3e73a6d16afab2be0e562a3a8b8a57835fb757a01252"
     },
     "cat-3": {
-      "primary": "/assets/uploads/trade-heaven-electronics-semiconductors-6eba064d5152.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-electronics-semiconductors.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-electronics-semiconductors-6eba064d5152.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -12879,14 +12879,14 @@
       "imageContentHash": "661b98ee58a5353ca0beab06430b2a0fe0e5d4fca5188ba7ee09d650ec646109"
     },
     "cat-7": {
-      "primary": "/assets/uploads/trade-heaven-agriculture-agro-commodities-60a50fd48077.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-agriculture-agro.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-agriculture-agro-commodities-60a50fd48077.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -13295,14 +13295,14 @@
       "imageContentHash": "46b911b5c2e1ac7b6849dd7c82a53244e2cf5fe1559ebb348cf22154ec09da41"
     },
     "cat-6": {
-      "primary": "/assets/uploads/trade-heaven-renewable-energy-solar-fd59a2026d7d.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-renewable-solar.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-renewable-energy-solar-fd59a2026d7d.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -13311,14 +13311,14 @@
       "imageContentHash": "ed0d0828b64d6cbba18a9ee05f7d0573bd7d25e07578c63a75a9431b7207d8b5"
     },
     "cat-9": {
-      "primary": "/assets/uploads/trade-heaven-building-construction-materials-b30d202f9b46.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-building-construction.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-building-construction-materials-b30d202f9b46.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -15769,14 +15769,14 @@
       "imageContentHash": "2c14695ef9f05d3ab7ed42d36132c9d3c582da7458076fa0404fd1ff574445ad"
     },
     "cat-leather-belts": {
-      "primary": "/assets/uploads/trade-heaven-hide-leather-belts-lifetime-b7b75994c5b3.webp?v=1795873800282",
+      "primary": "/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp",
       "gallery": [
         "/assets/uploads/trade-heaven-hide-leather-belts-lifetime-b7b75994c5b3.webp?v=1795873800282"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T13:50:00.282Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795873800282,
-      "updatedBy": "alibaba-zero-skip-patcher",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T13:50:00.282Z",
@@ -15785,14 +15785,14 @@
       "imageContentHash": "0856f19a3ffa61803921afe28ce4c109175de3f2e7f3c95c4fdc054cbd92cfdc"
     },
     "cat-4": {
-      "primary": "/assets/uploads/trade-heaven-chemicals-raw-polymers-6e7c8ad16122.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-chemicals-polymers.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-chemicals-raw-polymers-6e7c8ad16122.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -15801,14 +15801,14 @@
       "imageContentHash": "574194a195867fd22bab27eb9d87f2292fa73739687db546a3fee7299a4f4e18"
     },
     "cat-5": {
-      "primary": "/assets/uploads/trade-heaven-textiles-garments-fabrics-41372df3900f.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-textiles-garments.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-textiles-garments-fabrics-41372df3900f.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -15817,14 +15817,14 @@
       "imageContentHash": "00f6a2ec1c0d4120ed9e907cbf566552ed0aed46d83b7d4beb6f1ca2fb2d3283"
     },
     "cat-8": {
-      "primary": "/assets/uploads/trade-heaven-medical-aesthetic-equipment-03f71b3beacd.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-medical-diagnostics.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-medical-aesthetic-equipment-03f71b3beacd.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -16241,14 +16241,14 @@
       "imageContentHash": "c4577d01f79b81d9ac7eb17ec5c58a0ff8dac19b04b92c6737e751351b91b004"
     },
     "cat-1": {
-      "primary": "/assets/uploads/trade-heaven-industrial-machinery-plants-prod-89f1d944250f.webp?v=1795886526679",
+      "primary": "/assets/uploads/category-machinery-industrial.jpg",
       "gallery": [
         "/assets/uploads/trade-heaven-industrial-machinery-plants-prod-89f1d944250f.webp?v=1795886526679"
       ],
       "format": "WEBP",
-      "updatedAt": "2026-11-28T17:22:06.679Z",
+      "updatedAt": "2026-11-29T10:30:55.905Z",
       "imageUpdatedAt": 1795886526679,
-      "updatedBy": "admin-manual",
+      "updatedBy": "category-fix",
       "locked": true,
       "serverVerified": true,
       "verifiedAt": "2026-11-28T17:22:06.679Z",
@@ -117854,5 +117854,5 @@
       "uploadedAt": "2026-11-28T17:39:45.606Z"
     }
   ],
-  "updatedAt": "2026-11-29T09:33:38.703Z"
+  "updatedAt": "2026-11-29T10:30:55.905Z"
 }
