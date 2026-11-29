@@ -684,6 +684,23 @@ export const Header: React.FC<Props> = ({
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-2xs">
+      {/* TradeWheel-Style Top Green Registration Strip */}
+      {!currentUser && (
+        <div className="w-full bg-[#65A30D] text-white px-3 sm:px-6 py-1.5 flex items-center justify-center gap-3 text-xs font-bold">
+          <span className="truncate">List your Company in Trade Heaven</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenRegisterFree) onOpenRegisterFree();
+              else onOpenAuthModal();
+            }}
+            className="px-3 py-0.5 rounded bg-white hover:bg-slate-100 text-[#0F294D] text-[11px] font-extrabold shadow-2xs transition-colors cursor-pointer shrink-0"
+          >
+            Register Now
+          </button>
+        </div>
+      )}
+
       {/* Persistent Top Admin Real-Time Change & Upload Bar on Every Page (Admin Only) */}
       {isAdmin && (
         <div

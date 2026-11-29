@@ -108,9 +108,17 @@ function getVisibleCountForWidth(width: number, desktopColumns: number): number 
   const safeDesktop = clampGridInt(desktopColumns, 1, 6, 4);
   if (width >= 1024) return safeDesktop;
   if (width >= 768) return Math.min(3, safeDesktop);
-  if (width >= 640) return Math.min(2, safeDesktop);
-  return 1;
+  return Math.min(2, safeDesktop);
 }
+
+const MOBILE_TWO_COL_GRID_MAP: Record<number, string> = {
+  1: 'grid-cols-2',
+  2: 'grid-cols-2',
+  3: 'grid-cols-2 md:grid-cols-3',
+  4: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+  5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
+  6: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
+};
 
 export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> = ({
   products,
@@ -141,9 +149,9 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
   const { t, tText } = useLanguage();
   const safeDesktopColumns = clampGridInt(desktopColumns, 1, 6, 4);
   const safeRows = clampGridInt(rows, 1, 10, 1);
-  // Multi-row configurations always render as a responsive Grid; single-row respects GRID vs CAROUSEL
+  const [userViewOverride, setUserViewOverride] = useState<'CAROUSEL' | 'GRID' | null>(null);
   const effectiveLayoutMode: 'GRID' | 'CAROUSEL' =
-    layoutMode === 'GRID' || safeRows > 1 ? 'GRID' : 'CAROUSEL';
+    userViewOverride || (layoutMode === 'GRID' ? 'GRID' : 'CAROUSEL');
 
   const [visibleCount, setVisibleCount] = useState<number>(() =>
     typeof window !== 'undefined'
@@ -280,6 +288,12 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
       prod.supplierTier === 'GOLD' ||
       prod.supplierTier === 'PLATINUM' ||
       prod.supplierTier === 'VIP';
+    const tierBadgeCode =
+      prod.supplierTier === 'VIP'
+        ? 'VIP'
+        : prod.supplierTier === 'PLATINUM'
+        ? 'GA'
+        : 'G';
     const isCardFixing = Boolean(fixingProductIds[prod.id]);
     const isCardUploading = Boolean(uploadingProductIds[prod.id]);
 
@@ -298,11 +312,11 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         id={`featured-product-card-${prod.id}`}
         onMouseEnter={prefetchDetailPhoto}
         onClick={() => onSelectProduct(prod)}
-        className="h-full bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden group"
+        className="h-full bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden group"
       >
         <div>
-          {/* Product Photo */}
-          <div className="relative aspect-4/3 bg-slate-100 border-b border-slate-100 overflow-hidden">
+          {/* Product Photo (Eagerly decoded in carousel so sliding never glitters) */}
+          <div className="relative aspect-4/3 bg-slate-50 border-b border-slate-100 overflow-hidden">
             <SafeImage
               src={imgUrl}
               alt={prod.title}
@@ -311,24 +325,40 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               category={prod.category}
               type="product"
               isThumbnail={true}
+              loading={effectiveLayoutMode === 'CAROUSEL' ? 'eager' : 'lazy'}
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
+
+            {/* TradeWheel-Style Top-Right Tier Corner Badge (G / GA / VIP) */}
+            <div
+              className={`absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-10 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tracking-tight shadow-2xs border ${
+                tierBadgeCode === 'VIP'
+                  ? 'bg-[#0F294D] text-amber-300 border-amber-400/50'
+                  : tierBadgeCode === 'GA'
+                  ? 'bg-[#EA580C] text-white border-orange-300/50'
+                  : 'bg-amber-400 text-slate-950 border-amber-500/60'
+              }`}
+              title={`Verified ${prod.supplierTier || 'Gold'} Supplier`}
+            >
+              {tierBadgeCode}
+            </div>
 
             {isAdminUser && onAdminFix && onAdminInspect && onAdminUploadClick && (
               <div
                 onClick={e => e.stopPropagation()}
                 data-testid={`admin-card-image-actions-${prod.id}`}
-                className="absolute inset-x-1.5 bottom-1.5 z-20 flex items-center justify-center gap-1 rounded-lg bg-slate-950/85 backdrop-blur-xs p-1 shadow-lg border border-white/15"
+                className="absolute inset-x-1 bottom-1 z-20 flex items-center justify-center gap-1 rounded-lg bg-slate-950/85 backdrop-blur-xs p-1 shadow-lg border border-white/15"
               >
                 <button
                   type="button"
                   disabled={isCardFixing || isCardUploading}
                   onClick={e => onAdminFix(e, prod, imgUrl)}
                   title="Auto-fix product image"
-                  className="flex-1 px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 px-1.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[9px] sm:text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Wand2 className={`w-3 h-3 shrink-0 ${isCardFixing ? 'animate-spin' : ''}`} />
-                  <span>{isCardFixing ? 'Fixing' : 'Fix'}</span>
+                  <Wand2 className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${isCardFixing ? 'animate-spin' : ''}`} />
+                  <span>{isCardFixing ? 'Fix...' : 'Fix'}</span>
                 </button>
 
                 <button
@@ -336,10 +366,10 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
                   disabled={isCardFixing || isCardUploading}
                   onClick={e => onAdminInspect(e, prod, imgUrl)}
                   title="Inspect image, compare candidates, or crop"
-                  className="flex-1 px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 px-1.5 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-[9px] sm:text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Eye className="w-3 h-3 shrink-0" />
-                  <span>Inspect</span>
+                  <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                  <span className="hidden sm:inline">Inspect</span>
                 </button>
 
                 <button
@@ -347,52 +377,52 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
                   disabled={isCardFixing || isCardUploading}
                   onClick={e => onAdminUploadClick(e, prod, imgUrl)}
                   title="Upload replacement image directly"
-                  className="flex-1 px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 px-1.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] sm:text-[10px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Upload className={`w-3 h-3 shrink-0 ${isCardUploading ? 'animate-bounce' : ''}`} />
-                  <span>{isCardUploading ? 'Saving' : 'Upload'}</span>
+                  <Upload className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${isCardUploading ? 'animate-bounce' : ''}`} />
+                  <span className="hidden sm:inline">{isCardUploading ? 'Save' : 'Upload'}</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Product Body */}
-          <div className="p-3.5 space-y-2">
+          {/* Product Body (Optimized for Crisp 2-Column Mobile Density) */}
+          <div className="p-2.5 sm:p-3.5 space-y-1.5 sm:space-y-2">
             {/* Unboxed Metadata: Category & Top Rating */}
-            <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
               <span className="font-semibold text-blue-700 truncate">
                 {tText(prod.category)}
               </span>
               <span
-                className="inline-flex items-center gap-1 shrink-0 font-bold text-slate-900 tabular-nums"
+                className="inline-flex items-center gap-0.5 shrink-0 font-bold text-slate-900 tabular-nums"
                 aria-label={`Rated ${ratingScore.toFixed(1)} out of 5`}
               >
-                <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+                <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-500 fill-amber-400 shrink-0" />
                 <span>{ratingScore.toFixed(1)}</span>
                 {hasVerifiedReviews && (
-                  <span className="text-slate-400 font-medium">
+                  <span className="hidden sm:inline text-slate-400 font-medium">
                     ({prod.reviewCount})
                   </span>
                 )}
               </span>
             </div>
 
-            <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#0F294D] transition-colors line-clamp-2 leading-snug min-h-[2.5rem]">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#0F294D] transition-colors line-clamp-2 leading-snug min-h-[2rem] sm:min-h-[2.5rem]">
               {prod.title}
             </h3>
 
-            <div className="pt-1">
-              <div className="text-base font-black text-[#0F294D] tabular-nums">
+            <div className="pt-0.5 sm:pt-1">
+              <div className="text-xs sm:text-base font-black text-[#0F294D] tabular-nums truncate">
                 {minPrice > 0 && maxPrice > minPrice
                   ? `${formatPrice(minPrice)} – ${formatPrice(maxPrice)}`
                   : maxPrice > 0
                   ? formatPrice(maxPrice)
                   : prod.priceRangeUsd || 'Request Quote'}
-                <span className="text-[11px] font-medium text-slate-500"> / {unitLabel}</span>
+                <span className="text-[10px] sm:text-[11px] font-medium text-slate-500"> / {unitLabel}</span>
               </div>
 
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
-                <span>
+              <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
+                <span className="truncate">
                   MOQ:{' '}
                   <strong className="text-slate-800">
                     {safeMoq.toLocaleString()} {unitLabel}
@@ -400,8 +430,8 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
                 </span>
                 {typeof prod.leadTimeDays === 'number' && prod.leadTimeDays > 0 && (
                   <>
-                    <span className="text-slate-300" aria-hidden="true">·</span>
-                    <span>{prod.leadTimeDays}d lead</span>
+                    <span className="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+                    <span className="hidden sm:inline">{prod.leadTimeDays}d lead</span>
                   </>
                 )}
               </div>
@@ -410,13 +440,13 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         </div>
 
         {/* Supplier Footer */}
-        <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 min-w-0 text-[11px] text-slate-600 font-semibold">
+        <div className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-between gap-1.5">
+          <div className="inline-flex items-center gap-1 min-w-0 text-[10px] sm:text-[11px] text-slate-600 font-semibold">
             <CountryFlag country={prod.supplierCountry} size="xs" />
             <span className="truncate">{prod.supplierName || prod.supplierCountry}</span>
             {isVerifiedExporter && (
               <ShieldCheck
-                className="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 shrink-0 hidden sm:inline"
                 aria-label="Verified Supplier"
               />
             )}
@@ -428,9 +458,9 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               e.stopPropagation();
               onContactSupplier(prod);
             }}
-            className="px-2.5 py-1 rounded-md bg-white hover:bg-[#EA580C] text-[#0F294D] hover:text-white border border-slate-300 hover:border-[#EA580C] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+            className="px-2 sm:px-2.5 py-1 rounded-md bg-white hover:bg-[#EA580C] text-[#0F294D] hover:text-white border border-slate-300 hover:border-[#EA580C] text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1"
           >
-            <Mail className="w-3 h-3 shrink-0" />
+            <Mail className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
             <span>Inquire</span>
           </button>
         </div>
@@ -438,13 +468,13 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
     );
   };
 
-  const gridColsClass = getResponsiveGridColsClass(safeDesktopColumns, false);
+  const gridColsClass = MOBILE_TWO_COL_GRID_MAP[safeDesktopColumns] || MOBILE_TWO_COL_GRID_MAP[4];
 
   return (
     <section
       id="featured-products-section"
       aria-roledescription={effectiveLayoutMode === 'CAROUSEL' ? 'carousel' : undefined}
-      aria-label="Featured Top-Rated Products"
+      aria-label="Latest & Featured Top-Rated Products"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocusWithin(true)}
@@ -454,27 +484,61 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         }
       }}
       onKeyDown={handleKeyDown}
-      className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-2xs"
+      className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-2xs"
     >
       {/* Header Row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 pb-3.5 sm:pb-4 border-b border-slate-200">
         <div className="min-w-0">
           <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-            Top-Rated Catalog · Factory Direct Wholesale
+            Latest Products · Factory Direct Wholesale
           </div>
-          <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5 text-balance">
-            {selectedCategory
-              ? `${tText(selectedCategory)} — Featured Products`
-              : 'Featured Top-Rated Products'}
+          <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5 text-balance flex items-center gap-2">
+            <span>
+              {selectedCategory
+                ? `${tText(selectedCategory)} — Latest Products`
+                : 'Latest Products'}
+            </span>
+            <button
+              type="button"
+              onClick={onViewAllProducts}
+              className="text-xs sm:text-sm font-bold text-[#EA580C] hover:underline cursor-pointer"
+            >
+              (Show All)
+            </button>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Highest-rated verified export listings ranked by buyer score, supplier audit tier, and fulfillment reliability.
+            Smooth auto-sliding showcase of verified export listings ranked by buyer rating and supplier audit tier.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setUserViewOverride('CAROUSEL')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                effectiveLayoutMode === 'CAROUSEL'
+                  ? 'bg-[#0F294D] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Smooth Slide
+            </button>
+            <button
+              type="button"
+              onClick={() => setUserViewOverride('GRID')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                effectiveLayoutMode === 'GRID'
+                  ? 'bg-[#0F294D] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Grid View
+            </button>
+          </div>
+
           {effectiveLayoutMode === 'CAROUSEL' && canSlide && (
-            <div className="inline-flex items-center gap-1 mr-1">
+            <div className="inline-flex items-center gap-1">
               <button
                 type="button"
                 onClick={handlePrev}
@@ -507,7 +571,7 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
           <button
             type="button"
             onClick={onViewAllProducts}
-            className="px-4 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3.5 sm:px-4 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Package className="w-3.5 h-3.5 shrink-0" />
             <span>{t('viewAllProducts')}</span>
@@ -558,11 +622,11 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         </div>
       )}
 
-      {/* Viewport: Grid or Carousel */}
+      {/* Viewport: 2-Col Mobile Grid or Smooth 2-Col Mobile Horizontal Carousel */}
       {isLoading ? (
-        <div className={`grid ${gridColsClass} gap-4`}>
+        <div className={`grid ${gridColsClass} gap-2.5 sm:gap-4`}>
           {Array.from({ length: Math.min(8, safeDesktopColumns * safeRows) }).map((_, idx) => (
-            <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 h-80 animate-pulse" />
+            <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 h-64 sm:h-80" />
           ))}
         </div>
       ) : totalProducts === 0 ? (
@@ -573,7 +637,7 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
           </p>
         </div>
       ) : effectiveLayoutMode === 'GRID' ? (
-        <div className={`grid ${gridColsClass} gap-4`}>
+        <div className={`grid ${gridColsClass} gap-2.5 sm:gap-4`}>
           {products.map(prod => (
             <div key={prod.id} className="min-w-0">
               {renderProductCard(prod)}
@@ -589,10 +653,10 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
             onTouchEnd={handleTouchEnd}
           >
             <div
-              className={`flex -mx-2 ${
+              className={`flex -mx-1.5 sm:-mx-2 ${
                 prefersReducedMotion
                   ? ''
-                  : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform'
+                  : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform'
               }`}
               style={{
                 transform: `translate3d(-${(safeIndex * 100) / visibleCount}%, 0, 0)`
@@ -601,7 +665,7 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               {products.map(prod => (
                 <div
                   key={prod.id}
-                  className="px-2 shrink-0"
+                  className="px-1.5 sm:px-2 shrink-0"
                   style={{ width: `${100 / visibleCount}%` }}
                 >
                   {renderProductCard(prod)}
@@ -609,6 +673,25 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               ))}
             </div>
           </div>
+
+          {/* Smooth Slide Pagination Dots */}
+          {canSlide && (
+            <div className="flex items-center justify-center gap-1.5 pt-1">
+              {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setCurrentIndex(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                    idx === safeIndex
+                      ? 'w-5 bg-[#EA580C]'
+                      : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>

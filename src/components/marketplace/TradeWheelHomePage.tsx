@@ -12,6 +12,7 @@ import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
 import { SuppliersByRegionBar } from './SuppliersByRegionBar';
 import { CountryFlag } from '../common/CountryFlag';
 import { FeaturedProductsCarousel, sortTopRatedProducts } from './FeaturedProductsCarousel';
+import { SlidingCompanyAdsSection, GlidingTradeEventsSection } from './GlidingAdsAndEvents';
 import { PlatformAnnouncementBanner } from './PlatformAnnouncementBanner';
 import heroLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
 import {
@@ -511,38 +512,42 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         <PlatformAnnouncementBanner variant="hero-banner" onNavigate={onNavigate} />
       )}
 
-      {/* 2. LATEST BUY OFFERS & GLOBAL RFQS FEED */}
+      {/* 2. TRADEWHEEL-STYLE LATEST BUY OFFERS (SHOW ALL) — CLEAN FLAG + TITLE + DATE FEED */}
       {sectionVisibility.recentRfqs && (
       <section
         id="recent-rfqs-section"
-        className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-2xs"
+        className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-4 shadow-2xs"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-              Live Global Demand · Importer Buy Leads
+              Live Global Demand · Verified Importer Inquiries
             </div>
-            <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5">
-              {t('recentBuyLeads')}
+            <h2 className="text-lg sm:text-xl font-black text-[#0F294D] mt-0.5 flex items-center gap-2">
+              <span>Latest Buy Offers</span>
+              <button
+                type="button"
+                onClick={() => onNavigate('BUY_LEADS')}
+                className="text-xs sm:text-sm font-bold text-[#EA580C] hover:underline cursor-pointer"
+              >
+                (Show All)
+              </button>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Verified international buyers seeking direct factory quotations. Submit competitive bids directly.
-            </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenCreateRfq}
-              className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Post Buying Request</span>
+              <span>Post Buy Offer</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('BUY_LEADS')}
-              className="px-4 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+              className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
             >
               <span>{t('viewAllRfqs')} ({activeRfqsPool.length})</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -552,77 +557,35 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
         {displayedRfqs && displayedRfqs.length > 0 ? (
           <div className="space-y-4">
-            <div className={`grid ${getResponsiveGridColsClass(recentRfqsLayout.columns)} gap-4`}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 divide-y md:divide-y-0 divide-slate-100">
               {displayedRfqs.map((rfq: any) => (
                 <article
                   key={rfq.id}
                   onClick={() => (onSelectRfq ? onSelectRfq(rfq) : onNavigate('BUY_LEADS'))}
-                  className="bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
+                  className="py-2.5 px-3 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/80 transition-colors cursor-pointer flex items-center justify-between gap-3 group"
                 >
-                  <div>
-                    <div className="aspect-4/3 bg-slate-100 border-b border-slate-100 overflow-hidden">
-                      <SafeImage
-                        src={rfq.resolvedPhotoUrl || rfq.rawPhotoUrl}
-                        fallbackSrc={rfq.rawPhotoUrl}
-                        alt={rfq.productName}
-                        productId={rfq.id}
-                        productTitle={rfq.productName}
-                        category={rfq.category}
-                        type="rfq"
-                        isThumbnail={true}
-                        disableLiveUpload={true}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-
-                    <div className="p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 tabular-nums">
-                        <span className="font-mono font-bold text-slate-700 truncate">
-                          {rfq.id}
-                        </span>
-                        <span className="flex items-center gap-1 shrink-0">
-                          <Clock className="w-3 h-3 text-slate-400" />
-                          <span>{getFreshRfqDate(rfq)}</span>
-                          <span className="text-slate-300">·</span>
-                          <span className="font-bold text-emerald-700">{rfq.quotesCount} Bids</span>
-                        </span>
-                      </div>
-
-                      <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] transition-colors line-clamp-2 leading-snug min-h-[2.5rem]">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <CountryFlag country={rfq.buyerCountry} size="sm" flagClassName="shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#0F294D] truncate">
                         {rfq.productName}
                       </h3>
-
-                      <div className="space-y-1 text-[11px] pt-2 border-t border-slate-100">
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="text-slate-500">Quantity:</span>
-                          <span className="font-semibold text-slate-900 tabular-nums truncate">
-                            {Number(rfq?.targetQuantity || 0).toLocaleString()} {rfq?.quantityUnit || 'Units'}
-                          </span>
-                        </div>
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="text-slate-500">Destination:</span>
-                          <span className="font-semibold text-slate-800 truncate">
-                            {rfq.destinationPort}
-                          </span>
-                        </div>
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="text-slate-500">{rfq.preferredIncoterm}:</span>
-                          <span className="font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0">
-                            <span>Target Open</span>
-                          </span>
-                        </div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 truncate mt-0.5">
+                        <span className="font-medium text-slate-700">
+                          {Number(rfq?.targetQuantity || 0).toLocaleString()} {rfq?.quantityUnit || 'Units'}
+                        </span>
+                        <span>·</span>
+                        <span className="truncate">{rfq.buyerCountry}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 min-w-0 font-semibold text-slate-700">
-                      <CountryFlag country={rfq.buyerCountry} size="xs" />
-                      <span className="truncate">{rfq.buyerCountry}</span>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                      {getFreshRfqDate(rfq)}
                     </span>
-                    <span className="text-[#EA580C] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
-                      <span>Quote</span>
-                      <ArrowRight className="w-3 h-3" />
+                    <span className="px-2.5 py-1 rounded-md bg-orange-50 group-hover:bg-[#EA580C] text-[#EA580C] group-hover:text-white text-[11px] font-bold transition-colors whitespace-nowrap">
+                      Quote
                     </span>
                   </div>
                 </article>
@@ -636,7 +599,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                   Cannot find the exact specification? Broadcast a custom Buying Request to 12,500+ factories.
                 </div>
                 <div className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
-                  Showing {displayedRfqs.length} featured buy offers of {activeRfqsPool.length} active international requests
+                  Showing {displayedRfqs.length} latest buy offers of {activeRfqsPool.length} active international requests
                 </div>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
@@ -689,7 +652,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             onViewAllProducts={() => onNavigate('PRODUCT_DIRECTORY')}
             formatPrice={formatPrice}
             isLoading={isLoadingProducts}
-            layoutMode={featuredProductsLayout.layoutMode}
+            layoutMode="CAROUSEL"
             desktopColumns={featuredProductsLayout.columns}
             rows={featuredProductsLayout.rows}
             autoSlide={featuredProductsLayout.autoSlide !== false}
@@ -723,6 +686,258 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           )}
         </>
       )}
+
+      {/* 3.2 AUTO-SLIDING COMPANY ADVERTISEMENTS SHOWCASE */}
+      <SlidingCompanyAdsSection
+        onOpenStorefront={onOpenStorefront}
+        onOpenCreateRfq={onOpenCreateRfq}
+        onNavigate={onNavigate}
+      />
+
+      {/* 3.4 CONTINUOUSLY GLIDING GLOBAL TRADE EVENTS & EXPOS */}
+      <GlidingTradeEventsSection
+        onNavigate={onNavigate}
+        onOpenCreateRfq={onOpenCreateRfq}
+      />
+
+      {/* 3.5 TRADEWHEEL-STYLE INDUSTRY SECTOR SHOWCASES (FEATURED SUPPLIERS + FEATURED PRODUCTS WITH G / GA / VIP BADGES) */}
+      <section className="space-y-6">
+        {[
+          {
+            id: 'sector-agriculture',
+            title: 'AGRICULTURE & FOOD',
+            keywords: ['agriculture', 'rice', 'grain', 'spice', 'food', 'seed', 'oil', 'agro'],
+            suppliers: displayedCompanies.slice(0, 2)
+          },
+          {
+            id: 'sector-machinery',
+            title: 'MACHINERY & INDUSTRIAL',
+            keywords: ['machinery', 'industrial', 'machine', 'pump', 'cnc', 'generator', 'equipment', 'excavator'],
+            suppliers: displayedCompanies.slice(2, 4)
+          },
+          {
+            id: 'sector-apparel',
+            title: 'APPAREL & TEXTILES',
+            keywords: ['apparel', 'textile', 'garment', 'cotton', 'fabric', 'clothing', 'jacket', 'wear', 'leather'],
+            suppliers: displayedCompanies.slice(1, 3)
+          },
+          {
+            id: 'sector-beauty',
+            title: 'BEAUTY & PERSONAL CARE',
+            keywords: ['beauty', 'cosmetic', 'skin', 'care', 'hair', 'soap', 'essential', 'medical', 'health'],
+            suppliers: displayedCompanies.slice(3, 5)
+          },
+          {
+            id: 'sector-packaging',
+            title: 'PACKAGING, CHEMICALS & MINERALS',
+            keywords: ['packaging', 'chemical', 'mineral', 'jade', 'polymer', 'bottle', 'box', 'paper', 'steel', 'metal'],
+            suppliers: displayedCompanies.slice(0, 2)
+          },
+          {
+            id: 'sector-home-garden',
+            title: 'HOME, ELECTRONICS & SOLAR',
+            keywords: ['home', 'solar', 'electronic', 'led', 'battery', 'furniture', 'appliance', 'lighting'],
+            suppliers: displayedCompanies.slice(2, 4)
+          }
+        ].map((sector, sectorIdx) => {
+          const allCatalog = products && products.length > 0 ? products : MOCK_PRODUCTS;
+          const matchedSectorProducts = allCatalog
+            .filter(p => {
+              if (!p) return false;
+              const hay = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+              return sector.keywords.some(kw => hay.includes(kw));
+            })
+            .slice(0, 4);
+          const sectorProducts =
+            matchedSectorProducts.length >= 4
+              ? matchedSectorProducts
+              : allCatalog.slice((sectorIdx * 4) % Math.max(1, allCatalog.length), ((sectorIdx * 4) % Math.max(1, allCatalog.length)) + 4);
+          const sectorSuppliers =
+            sector.suppliers.length >= 2 ? sector.suppliers : MOCK_COMPANIES.slice(0, 2);
+
+          return (
+            <div
+              key={sector.id}
+              className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
+            >
+              {/* Sector Title Header */}
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#EA580C]/10 border border-[#EA580C]/30 text-[#EA580C] flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black text-[#0F294D] tracking-tight truncate">
+                    {sector.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onNavigateToCategory) {
+                      onNavigateToCategory('ALL', sector.keywords[0]);
+                    } else {
+                      onNavigate('PRODUCT_DIRECTORY');
+                    }
+                  }}
+                  className="text-xs font-bold text-[#EA580C] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span>View All</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Featured Suppliers Row (Clean Monogram Badges — Zero Unwanted Images) */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {sectorSuppliers.map((supp, sIdx) => {
+                    const initials = (supp.companyName || 'TH')
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map(w => w[0] || '')
+                      .join('')
+                      .toUpperCase();
+                    return (
+                      <button
+                        key={`${sector.id}-supp-${supp.id || sIdx}`}
+                        type="button"
+                        onClick={() => onOpenStorefront(supp.id)}
+                        className="p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-[#0F294D] text-amber-300 font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                          {initials}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
+                            {supp.companyName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                            <CountryFlag country={supp.country} size="xs" />
+                            <span className="truncate">{supp.country}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Featured Products 2x2 / 4-Col Grid with Top-Right Tier Corner Badges (G / GA / VIP) */}
+              <div className="space-y-2 pt-1">
+                <div className="text-xs font-bold text-slate-700">Featured Products</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                  {sectorProducts.map((prod, pIdx) => {
+                    const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
+                    const badgeLabel =
+                      prod.supplierTier === 'VIP'
+                        ? 'VIP'
+                        : prod.supplierTier === 'PLATINUM' || pIdx % 2 === 1
+                        ? 'GA'
+                        : 'G';
+                    return (
+                      <article
+                        key={`${sector.id}-prod-${prod.id || pIdx}`}
+                        onClick={() => onSelectProduct(prod)}
+                        className="bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
+                      >
+                        <div className="relative aspect-square bg-slate-50 border-b border-slate-100 overflow-hidden">
+                          <SafeImage
+                            src={imgUrl}
+                            alt={prod.title}
+                            productId={prod.id}
+                            productTitle={prod.title}
+                            category={prod.category}
+                            type="product"
+                            isThumbnail={true}
+                            loading="eager"
+                            decoding="async"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <div
+                            className={`absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded text-[10px] font-black tracking-tight shadow-2xs border ${
+                              badgeLabel === 'VIP'
+                                ? 'bg-[#0F294D] text-amber-300 border-amber-400/50'
+                                : badgeLabel === 'GA'
+                                ? 'bg-[#EA580C] text-white border-orange-300/50'
+                                : 'bg-amber-400 text-slate-950 border-amber-500/60'
+                            }`}
+                          >
+                            {badgeLabel}
+                          </div>
+                        </div>
+                        <div className="p-3">
+                          <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#0F294D] line-clamp-2 leading-snug min-h-[2rem]">
+                            {prod.title}
+                          </h4>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* 3.8 TRADEWHEEL-STYLE INLINE "LET THE RIGHT SUPPLIER FIND YOU WITH RFQ" CARD */}
+      <section className="bg-white border-2 border-[#0F294D]/15 rounded-2xl p-5 sm:p-7 shadow-xs">
+        <div className="max-w-3xl mx-auto space-y-4">
+          <div className="text-center sm:text-left">
+            <h2 className="text-lg sm:text-xl font-black tracking-tight uppercase">
+              <span className="text-[#EA580C]">LET THE RIGHT SUPPLIER</span>{' '}
+              <span className="text-[#0F294D]">FIND YOU WITH RFQ</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Submit your buying requirement once and receive direct price quotes from verified global suppliers.
+            </p>
+          </div>
+
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              onOpenCreateRfq();
+            }}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
+            <input
+              type="text"
+              placeholder="Full Name"
+              defaultValue={currentUser?.name || ''}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0F294D] text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              defaultValue={currentUser?.email || ''}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0F294D] text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <input
+              type="tel"
+              placeholder="Phone Number"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0F294D] text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <input
+              type="text"
+              placeholder="Quantity (e.g. 500 Units / 20 MT)"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0F294D] text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <input
+              type="text"
+              placeholder="What are you looking for?"
+              className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0F294D] text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <div className="sm:col-span-2 flex justify-center sm:justify-start pt-1">
+              <button
+                type="submit"
+                className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-xs"
+              >
+                Post RFQ
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
 
       {/* 4. VERIFIED B2B INDUSTRIES & CATEGORY SHOWCASE */}
       {sectionVisibility.categoryShowcase && (

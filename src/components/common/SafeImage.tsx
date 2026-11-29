@@ -583,8 +583,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
           setHasError(true);
         }
       }
-    } else {
-      setIsLoaded(false);
+    } else if (!currentCandidate.startsWith('/assets/uploads/')) {
+      setIsLoaded((prev) => prev);
     }
 
     // Fast stall guard: if a slow external third-party URL hangs > 4.5s and a local fallback candidate exists, advance immediately
@@ -785,7 +785,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden flex items-center justify-center ${isLoaded ? 'bg-transparent' : 'bg-slate-100 animate-pulse'} ${className}`}
+      className={`relative overflow-hidden flex items-center justify-center ${isLoaded ? 'bg-transparent' : 'bg-slate-50'} ${className}`}
     >
       {hasError || !currentCandidate ? (
         isLogoOrAvatar ? (
@@ -815,7 +815,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
           onLoad={handleLoad}
           onError={handleError}
           style={callerStyle}
-          className={`w-full h-full object-cover ${imgClassName}`}
+          className={`w-full h-full object-cover select-none [backface-visibility:hidden] [transform:translateZ(0)] ${imgClassName}`}
           {...props}
         />
       )}

@@ -237,12 +237,37 @@
   animation: hubBeaconPulse 2s ease-in-out infinite;
 }
 
+/* Smooth GPU-Accelerated Gliding Marquee for Trade Events & Advertisements */
+@keyframes thSmoothGlide {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.th-glide-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  backface-visibility: hidden;
+  animation: thSmoothGlide 38s linear infinite;
+}
+
+.th-glide-container:hover .th-glide-track,
+.th-glide-container:focus-within .th-glide-track,
+.th-glide-track.th-glide-paused {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-subtle-pop,
   .trade-flow-line-active,
   .trade-flow-line-ambient,
   .trade-flow-packet,
-  .hub-beacon-ring {
+  .hub-beacon-ring,
+  .th-glide-track {
     animation: none;
   }
 }
