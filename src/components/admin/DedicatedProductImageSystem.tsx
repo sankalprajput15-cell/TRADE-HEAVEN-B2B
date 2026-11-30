@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product } from '../../types';
 import { MOCK_PRODUCTS } from '../../data/mockData';
 import { api, getDeletedProductIdsSet } from '../../services/apiService';
@@ -18,7 +18,9 @@ import { SafeImage } from '../common/SafeImage';
 import { VisualProductImagePicker } from '../common/VisualProductImagePicker';
 import {
   isManuallyUploadedImageUrl,
-  matchesProductHeadingSearch
+  precomputeHeadingSearchTarget,
+  matchesPrecomputedHeadingSearch,
+  type PrecomputedHeadingSearchTarget
 } from '../../services/visualProductImageService';
 import { ImageEditingOverlay } from './ImageEditingOverlay';
 import { MultiImageBatchUploader } from './MultiImageBatchUploader';
@@ -94,6 +96,7 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
 
   // Search & Filter states
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CUSTOMIZED' | 'DEFAULT'>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
@@ -495,9 +498,27 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
     }
   }, [categories, bulkCategory]);
 
+  const productSearchTargetsById = useMemo(() => {
+    const map = new Map<string, PrecomputedHeadingSearchTarget>();
+    for (const p of allProducts) {
+      map.set(
+        p.id,
+        precomputeHeadingSearchTarget([
+          p.title,
+          p.id,
+          p.supplierName,
+          p.category,
+          p.subCategory,
+          p.description
+        ])
+      );
+    }
+    return map;
+  }, [allProducts]);
+
   // Filtered products
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim();
+    const q = deferredSearchQuery.trim();
     return allProducts.filter(p => {
       if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false;
 
@@ -511,21 +532,16 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
       if (statusFilter === 'DEFAULT' && isCustom) return false;
 
       if (!q) return true;
-      return matchesProductHeadingSearch(q, [
-        p.title,
-        p.id,
-        p.supplierName,
-        p.category,
-        p.subCategory,
-        p.description
-      ]);
+      const target = productSearchTargetsById.get(p.id);
+      if (!target) return true;
+      return matchesPrecomputedHeadingSearch(q, target);
     });
-  }, [allProducts, searchQuery, selectedCategory, statusFilter, systemState]);
+  }, [allProducts, productSearchTargetsById, deferredSearchQuery, selectedCategory, statusFilter, systemState]);
 
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedCategory, statusFilter]);
+  }, [deferredSearchQuery, selectedCategory, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);

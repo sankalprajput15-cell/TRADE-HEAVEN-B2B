@@ -578,6 +578,69 @@ export function extractProductHeadingSearchQueries(rawHeading: string, category?
   return out.slice(0, 12);
 }
 
+const NORMALIZED_TEXT_CACHE = new Map<string, { norm: string; words: string[] }>();
+
+function getCachedNormalizedHeadingText(raw: string): { norm: string; words: string[] } {
+  const cached = NORMALIZED_TEXT_CACHE.get(raw);
+  if (cached) return cached;
+  const norm = normalizeCompoundProductTermsClient(raw)
+    .toLowerCase()
+    .replace(/[—–\-_/|,;&()+[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const words = norm ? norm.split(' ') : [];
+  const entry = { norm, words };
+  if (NORMALIZED_TEXT_CACHE.size > 4000) {
+    NORMALIZED_TEXT_CACHE.clear();
+  }
+  NORMALIZED_TEXT_CACHE.set(raw, entry);
+  return entry;
+}
+
+export interface PrecomputedHeadingSearchTarget {
+  rawLower: string;
+  norm: string;
+  words: string[];
+}
+
+export function precomputeHeadingSearchTarget(
+  fields: Array<string | undefined | null>
+): PrecomputedHeadingSearchTarget {
+  const rawJoined = fields
+    .map(f => String(f || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  const rawLower = rawJoined.toLowerCase();
+  if (!rawLower) {
+    return { rawLower: '', norm: '', words: [] };
+  }
+  const { norm, words } = getCachedNormalizedHeadingText(rawLower);
+  return { rawLower, norm, words };
+}
+
+export function matchesPrecomputedHeadingSearch(
+  rawQuery: string,
+  target: PrecomputedHeadingSearchTarget
+): boolean {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return true;
+  if (!target.rawLower) return false;
+  if (target.rawLower.includes(q)) return true;
+
+  const { norm: normQuery, words: rawQueryWords } = getCachedNormalizedHeadingText(q);
+  if (!normQuery) return true;
+  if (target.norm.includes(normQuery)) return true;
+
+  const queryTokens = rawQueryWords.filter(t => t.length >= 2);
+  if (queryTokens.length === 0) return true;
+
+  return queryTokens.every(tok => {
+    if (target.norm.includes(tok)) return true;
+    const stem = tok.endsWith('s') && tok.length > 4 ? tok.slice(0, -1) : tok;
+    return target.words.some(w => w.includes(stem) || stem.includes(w));
+  });
+}
+
 export function matchesProductHeadingSearch(
   rawQuery: string,
   fields: Array<string | undefined | null>
@@ -592,21 +655,13 @@ export function matchesProductHeadingSearch(
   if (!rawCombined) return false;
   if (rawCombined.includes(q)) return true;
 
-  const normalizeText = (str: string) =>
-    normalizeCompoundProductTermsClient(str)
-      .toLowerCase()
-      .replace(/[—–\-_/|,;&()+[\]]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-  const normQuery = normalizeText(q);
-  const normHay = normalizeText(rawCombined);
+  const { norm: normQuery, words: rawQueryWords } = getCachedNormalizedHeadingText(q);
+  const { norm: normHay, words: hayWords } = getCachedNormalizedHeadingText(rawCombined);
   if (!normQuery) return true;
   if (normHay.includes(normQuery)) return true;
 
-  const queryTokens = normQuery.split(' ').filter(t => t.length >= 2);
+  const queryTokens = rawQueryWords.filter(t => t.length >= 2);
   if (queryTokens.length === 0) return true;
-  const hayWords = normHay.split(' ').filter(Boolean);
 
   return queryTokens.every(tok => {
     if (normHay.includes(tok)) return true;
@@ -655,18 +710,31 @@ function hydrateSessionCacheFromLocalStorage(): void {
   }
 }
 
+let persistSessionCacheTimer: ReturnType<typeof setTimeout> | null = null;
+
 function persistSessionCacheToLocalStorage(): void {
   if (typeof window === 'undefined') return;
-  try {
-    const out: Record<string, { data: VisualProductSearchResponse; cachedAt: number }> = {};
-    const entries = Array.from(SESSION_CACHE.entries()).slice(-120);
-    for (const [k, v] of entries) {
-      out[k] = v;
+  if (persistSessionCacheTimer !== null) return;
+  persistSessionCacheTimer = setTimeout(() => {
+    persistSessionCacheTimer = null;
+    try {
+      const out: Record<string, { data: VisualProductSearchResponse; cachedAt: number }> = {};
+      const entries = Array.from(SESSION_CACHE.entries()).slice(-40);
+      for (const [k, v] of entries) {
+        out[k] = {
+          cachedAt: v.cachedAt,
+          data: {
+            ...v.data,
+            images: Array.isArray(v.data.images) ? v.data.images.slice(0, 24) : [],
+            pool: Array.isArray(v.data.pool) ? v.data.pool.slice(0, 36) : []
+          }
+        };
+      }
+      window.localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(out));
+    } catch {
+      // ignore storage quota errors
     }
-    window.localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(out));
-  } catch {
-    // ignore storage quota errors
-  }
+  }, 600);
 }
 
 export function fisherYatesShuffle<T>(list: T[]): T[] {
@@ -1388,14 +1456,18 @@ export async function fetchVisualProductImages(params: {
           exclude_urls: mergedExcludeUrls
         };
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), sourceFilter === 'alibaba' ? 8000 : 6500) : null;
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller ? controller.signal : undefined
-        });
-        if (timer) clearTimeout(timer);
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        let res: Response;
+        try {
+          res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller ? controller.signal : undefined
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
         const ctype = (res.headers.get('content-type') || '').toLowerCase();
         if (!res.ok || ctype.includes('text/html')) return { result: null, reachable: false };
         const json = await res.json().catch(() => null);
@@ -2150,6 +2222,9 @@ export function buildInstantLocalSearchCandidates(params: {
   const scored: Array<{ score: number; cand: VisualProductImageCandidate }> = [];
   const limit = Math.max(12, Math.min(60, params.limit || 36));
 
+  const poolTokenCache = (buildInstantLocalSearchCandidates as any)._tokenCache ||
+    ((buildInstantLocalSearchCandidates as any)._tokenCache = new Map<string, { hay: string; hayTokens: string[] }>());
+
   for (const entry of params.localPool || []) {
     const cleanUrl = String(entry?.url || '').trim().split('?')[0];
     if (!cleanUrl || !cleanUrl.startsWith('/assets/uploads/')) continue;
@@ -2158,8 +2233,15 @@ export function buildInstantLocalSearchCandidates(params: {
     seen.add(cleanUrl);
 
     const fileBase = cleanUrl.split('/').pop() || '';
-    const hay = `${fileBase} ${entry.label || ''}`.toLowerCase();
-    const hayTokens = extractTopicTokensClient(hay);
+    const cacheKey = `${cleanUrl}::${entry.label || ''}`;
+    let cachedEntry = poolTokenCache.get(cacheKey);
+    if (!cachedEntry) {
+      const hay = `${fileBase} ${entry.label || ''}`.toLowerCase();
+      cachedEntry = { hay, hayTokens: extractTopicTokensClient(hay) };
+      if (poolTokenCache.size > 5000) poolTokenCache.clear();
+      poolTokenCache.set(cacheKey, cachedEntry);
+    }
+    const { hay, hayTokens } = cachedEntry;
     let score = 0;
     let queryHits = 0;
 

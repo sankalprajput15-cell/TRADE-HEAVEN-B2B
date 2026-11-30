@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import {
   Upload,
   Wand2,
@@ -50,7 +50,9 @@ import {
   isGenericOrPlaceholderImageUrl,
   isSyntheticSpecCardOrPlaceholder,
   extractProductHeadingSearchQueries,
-  matchesProductHeadingSearch
+  precomputeHeadingSearchTarget,
+  matchesPrecomputedHeadingSearch,
+  PrecomputedHeadingSearchTarget
 } from '../../services/visualProductImageService';
 import {
   replaceSiteImage,
@@ -199,6 +201,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(DEFAULT_ITEMS_PER_PAGE);
   const [layoutMode, setLayoutMode] = useState<'GRID' | 'ROWS'>('GRID');
@@ -284,6 +287,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [showBulkUploader, setShowBulkUploader] = useState<boolean>(false);
   const [bulkQueue, setBulkQueue] = useState<BulkUploadQueueItem[]>([]);
   const [bulkTargetFilter, setBulkTargetFilter] = useState<string>('');
+  const deferredBulkTargetFilter = useDeferredValue(bulkTargetFilter);
   const [isBulkUploading, setIsBulkUploading] = useState<boolean>(false);
 
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
@@ -988,8 +992,25 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     };
   }, [allItems]);
 
+  const searchIndexById = useMemo(() => {
+    const map = new Map<string, PrecomputedHeadingSearchTarget>();
+    for (const it of allItems) {
+      map.set(
+        it.id,
+        precomputeHeadingSearchTarget([
+          it.title,
+          it.id,
+          it.category,
+          it.siteLocationLabel,
+          it.currentUrl
+        ])
+      );
+    }
+    return map;
+  }, [allItems]);
+
   const filteredItems = useMemo(() => {
-    const q = searchQuery.trim();
+    const q = deferredSearchQuery.trim();
     const scopeMatched = allItems.filter(it => {
       if (scopeFilter === 'VERIFIED' && it.status !== 'VERIFIED') return false;
       if (scopeFilter === 'CHANGED' && !it.isChangedLive) return false;
@@ -1004,8 +1025,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
     let matched = scopeMatched;
     if (q) {
-      // Step sequentially through heading queries (Full Heading -> Sub-headings -> Core 1-2 word nouns) if the full heading returns 0 rows
-      const headingCandidates = [q, ...extractProductHeadingSearchQueries(q)];
+      const headingCandidates = [q, ...extractProductHeadingSearchQueries(q).slice(0, 4)];
       const seenQ = new Set<string>();
       for (const candidateQ of headingCandidates) {
         const cleanQ = String(candidateQ || '').trim();
@@ -1014,15 +1034,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         if (seenQ.has(lowerQ)) continue;
         seenQ.add(lowerQ);
 
-        const hits = scopeMatched.filter(it =>
-          matchesProductHeadingSearch(cleanQ, [
-            it.title,
-            it.id,
-            it.category,
-            it.siteLocationLabel,
-            it.currentUrl
-          ])
-        );
+        const hits = scopeMatched.filter(it => {
+          const idx = searchIndexById.get(it.id);
+          return idx ? matchesPrecomputedHeadingSearch(cleanQ, idx) : false;
+        });
         if (hits.length > 0) {
           matched = hits;
           break;
@@ -1035,7 +1050,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       return [...matched].sort((a, b) => (b.changedAtMs || 0) - (a.changedAtMs || 0));
     }
     return matched;
-  }, [allItems, scopeFilter, searchQuery]);
+  }, [allItems, searchIndexById, scopeFilter, deferredSearchQuery]);
 
   // Direct live-site jump handler for every item type (Products, Categories, RFQs, Hero Slides, Site Banners)
   const handleCheckLiveOnSite = useCallback(
@@ -1070,7 +1085,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [scopeFilter, searchQuery, itemsPerPage]);
+  }, [scopeFilter, deferredSearchQuery, itemsPerPage]);
 
   const pageItemsHashSignature = useMemo(
     () =>
@@ -1082,7 +1097,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   );
 
   // Incrementally compute browser-native SubtleCrypto SHA-256 hashes for visible items
-  // only when visible item URLs change, and only re-render if new hashes were computed
+  // after a short idle debounce so rapid searching/pagination never stalls Chrome's main thread
   useEffect(() => {
     if (!pageItemsHashSignature) return;
     let cancelled = false;
@@ -1090,16 +1105,20 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       .filter(it => it.currentUrl && it.type !== 'SITE_ASSET' && it.type !== 'HERO_SLIDE')
       .map(it => ({ id: it.id, title: it.title, url: it.currentUrl, type: it.type }));
     if (recordsToHash.length === 0) return;
-    void productImageManagerService
-      .scanAndCompareContentHashes(recordsToHash, { concurrency: 4 })
-      .then((summary) => {
-        if (!cancelled && (summary.newlyHashedCount || 0) > 0) {
-          setStateVersion(v => v + 1);
-        }
-      })
-      .catch(() => {});
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      void productImageManagerService
+        .scanAndCompareContentHashes(recordsToHash, { concurrency: 3 })
+        .then((summary) => {
+          if (!cancelled && (summary.newlyHashedCount || 0) > 0) {
+            setStateVersion(v => v + 1);
+          }
+        })
+        .catch(() => {});
+    }, 650);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageItemsHashSignature]);
@@ -1174,14 +1193,15 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   }, [isCompressingWebp, compressScope, selectedIdList, compressMaxDim, compressQuality, compressThresholdKB]);
 
   const bulkTargetOptions = useMemo(() => {
-    const q = bulkTargetFilter.trim();
+    const q = deferredBulkTargetFilter.trim();
     const list = q
-      ? allItems.filter(it =>
-          matchesProductHeadingSearch(q, [it.title, it.id, it.type, it.category])
-        )
+      ? allItems.filter(it => {
+          const idx = searchIndexById.get(it.id);
+          return idx ? matchesPrecomputedHeadingSearch(q, idx) : false;
+        })
       : allItems;
     return list.slice(0, 400);
-  }, [allItems, bulkTargetFilter]);
+  }, [allItems, searchIndexById, deferredBulkTargetFilter]);
 
   // Shared helper to broadcast update cleanly across all mounted components & SiteContentContext
   const applyLocalSync = useCallback(

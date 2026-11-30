@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react';
 import {
   X,
   Wand2,
@@ -27,7 +27,8 @@ import {
   buildInstantLocalSearchCandidates,
   getTradeHeavenImageUsageInfo,
   recordExternalImageUsedOnTradeHeaven,
-  VisualProductImageCandidate
+  VisualProductImageCandidate,
+  TradeHeavenImageUsageInfo
 } from '../../services/visualProductImageService';
 import { productImageManagerService } from '../../services/productImageManagerService';
 import { MOCK_PRODUCTS } from '../../data/mockData';
@@ -222,12 +223,38 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     [product.id, tradeHeavenUsageMap]
   );
 
-  const filteredLibraryItems = (libraryFilter.trim()
-    ? mediaLibraryItems.filter(m =>
-        `${m.name || ''} ${m.url || ''}`.toLowerCase().includes(libraryFilter.trim().toLowerCase())
-      )
-    : mediaLibraryItems
-  ).filter(m => !hideAlreadyInUse || !checkCandidateUsage(m.url).inUse);
+  const deferredLibraryFilter = useDeferredValue(libraryFilter);
+
+  const filteredLibraryItems = useMemo(() => {
+    const q = deferredLibraryFilter.trim().toLowerCase();
+    const base = q
+      ? mediaLibraryItems.filter(m =>
+          `${m.name || ''} ${m.url || ''}`.toLowerCase().includes(q)
+        )
+      : mediaLibraryItems;
+    if (!hideAlreadyInUse) return base;
+    return base.filter(m => !checkCandidateUsage(m.url).inUse);
+  }, [mediaLibraryItems, deferredLibraryFilter, hideAlreadyInUse, checkCandidateUsage]);
+
+  const sortedAlibabaEntries = useMemo<Array<{ cand: VisualProductImageCandidate; usage: TradeHeavenImageUsageInfo }>>(() => {
+    const mapped = alibabaCandidates.map(cand => ({
+      cand,
+      usage: checkCandidateUsage(cand.url)
+    }));
+    const filtered = hideAlreadyInUse ? mapped.filter(x => !x.usage.inUse) : mapped;
+    filtered.sort((a, b) => Number(a.usage.inUse) - Number(b.usage.inUse));
+    return filtered;
+  }, [alibabaCandidates, hideAlreadyInUse, checkCandidateUsage]);
+
+  const sortedCandidateEntries = useMemo<Array<{ cand: VisualProductImageCandidate; usage: TradeHeavenImageUsageInfo }>>(() => {
+    const mapped = candidates.map(cand => ({
+      cand,
+      usage: checkCandidateUsage(cand.url)
+    }));
+    const filtered = hideAlreadyInUse ? mapped.filter(x => !x.usage.inUse) : mapped;
+    filtered.sort((a, b) => Number(a.usage.inUse) - Number(b.usage.inUse));
+    return filtered;
+  }, [candidates, hideAlreadyInUse, checkCandidateUsage]);
 
   const syncAfterUpdate = useCallback(
     async (
@@ -1498,13 +1525,9 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                    {alibabaCandidates
-                      .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
-                      .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
-                      .map((cand, idx) => {
+                    {sortedAlibabaEntries.map(({ cand, usage }, idx) => {
                       const isCurrent = cand.url.split('?')[0] === liveUrl.split('?')[0];
                       const initialThumb = cand.thumbnailUrl || cand.url;
-                      const usage = checkCandidateUsage(cand.url);
                       return (
                         <button
                           key={`ali-${cand.url}-${idx}`}
@@ -1529,7 +1552,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                               src={initialThumb}
                               alt={cand.title || product.title}
                               referrerPolicy="no-referrer"
-                              loading={idx < 15 ? 'eager' : 'lazy'}
+                              loading={idx < 8 ? 'eager' : 'lazy'}
                               decoding="async"
                               onError={e => {
                                 const imgEl = e.currentTarget;
@@ -1623,14 +1646,9 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      {alibabaCandidates
-                        .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
-                        .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
-                        .slice(0, 10)
-                        .map((cand, idx) => {
+                      {sortedAlibabaEntries.slice(0, 10).map(({ cand, usage }, idx) => {
                         const isCurrent = cand.url.split('?')[0] === liveUrl.split('?')[0];
                         const initialThumb = cand.thumbnailUrl || cand.url;
-                        const usage = checkCandidateUsage(cand.url);
                         return (
                           <button
                             key={`ali-strip-${cand.url}-${idx}`}
@@ -1723,14 +1741,10 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                      {candidates
-                        .filter(cand => !hideAlreadyInUse || !checkCandidateUsage(cand.url).inUse)
-                        .sort((a, b) => Number(checkCandidateUsage(a.url).inUse) - Number(checkCandidateUsage(b.url).inUse))
-                        .map((cand, idx) => {
+                      {sortedCandidateEntries.map(({ cand, usage }, idx) => {
                         const isCurrent =
                           cand.url.split('?')[0] === liveUrl.split('?')[0];
                         const initialThumb = cand.thumbnailUrl || cand.url;
-                        const usage = checkCandidateUsage(cand.url);
                         return (
                           <button
                             key={`${cand.url}-${idx}`}
@@ -1755,7 +1769,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                                 src={initialThumb}
                                 alt={cand.title || product.title}
                                 referrerPolicy="no-referrer"
-                                loading={idx < 20 ? 'eager' : 'lazy'}
+                                loading={idx < 8 ? 'eager' : 'lazy'}
                                 decoding="async"
                                 onError={e => {
                                   const imgEl = e.currentTarget;

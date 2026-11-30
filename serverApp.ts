@@ -15118,6 +15118,41 @@ function recordServerProductActivityTimestamp(productId: string | undefined | nu
   }
 }
 
+let cachedAssetVersionIndexSig = '';
+let cachedAssetVersionIndexBuiltAt = 0;
+let cachedAssetVersionIndexMap = new Map<string, string>();
+
+function getAssetVersionTagForCleanPath(cleanPath: string): string {
+  const overrides = serverProductImageState?.overrides;
+  if (!overrides) return '';
+  const now = Date.now();
+  const sig = `${Object.keys(overrides).length}:${serverProductImageState.clearedImageIds?.length || 0}:${serverProductImageState.deletedUrls?.length || 0}`;
+  if (sig !== cachedAssetVersionIndexSig || now - cachedAssetVersionIndexBuiltAt > 10_000) {
+    const nextMap = new Map<string, string>();
+    for (const entry of Object.values(overrides)) {
+      if (!entry || !entry.updatedAt) continue;
+      const t = Date.parse(entry.updatedAt);
+      if (Number.isNaN(t)) continue;
+      const vTag = String(t);
+      if (entry.primary) {
+        const base = entry.primary.split('?')[0].split('#')[0];
+        if (base && !nextMap.has(base)) nextMap.set(base, vTag);
+      }
+      if (Array.isArray(entry.gallery)) {
+        for (const u of entry.gallery) {
+          if (!u) continue;
+          const base = u.split('?')[0].split('#')[0];
+          if (base && !nextMap.has(base)) nextMap.set(base, vTag);
+        }
+      }
+    }
+    cachedAssetVersionIndexMap = nextMap;
+    cachedAssetVersionIndexSig = sig;
+    cachedAssetVersionIndexBuiltAt = now;
+  }
+  return cachedAssetVersionIndexMap.get(cleanPath) || '';
+}
+
 function normalizeServerAssetUrl(url: string | undefined | null, explicitVersion?: string | number): string {
   if (!url || typeof url !== 'string') return '';
   let out = url.trim().replace(/^\/assets\/aistudio\//, '/assets/uploads/');
@@ -15137,25 +15172,7 @@ function normalizeServerAssetUrl(url: string | undefined | null, explicitVersion
     const params = new URLSearchParams(existingQuery);
     if (!params.has('v') && !params.has('cb')) {
       const cleanPath = out;
-      let versionTag = explicitVersion ? String(explicitVersion) : '';
-      if (!versionTag) {
-        for (const entry of Object.values(serverProductImageState?.overrides || {})) {
-          if (!entry) continue;
-          if ((entry.primary && entry.primary.split('?')[0] === cleanPath) ||
-              (Array.isArray(entry.gallery) && entry.gallery.some(u => u && u.split('?')[0] === cleanPath))) {
-            if (entry.updatedAt) {
-              const t = new Date(entry.updatedAt).getTime();
-              if (!isNaN(t)) {
-                versionTag = String(t);
-                break;
-              }
-            }
-          }
-        }
-      }
-      if (!versionTag) {
-        versionTag = String(Date.now());
-      }
+      const versionTag = (explicitVersion ? String(explicitVersion) : '') || getAssetVersionTagForCleanPath(cleanPath) || String(Date.now());
       params.set('v', versionTag);
     }
     const qStr = params.toString();
@@ -16311,15 +16328,19 @@ function buildGlobalAttachedImageRegistry(
       if (mappedLocal) {
         const mappedToken = extractUploadUrlHashToken(mappedLocal);
         if (mappedToken && usedUrlHashes.has(mappedToken)) return true;
-        const mappedFileHash = getLocalUploadFileSha256(mappedLocal);
-        if (mappedFileHash && usedContentHashes.has(mappedFileHash)) return true;
+        if (!skipContentHashing) {
+          const mappedFileHash = getLocalUploadFileSha256(mappedLocal);
+          if (mappedFileHash && usedContentHashes.has(mappedFileHash)) return true;
+        }
       }
       if (clean.startsWith('/assets/uploads/')) {
         const meta = mirroredAssetMetaByLocalUrl.get(clean);
         if (meta?.sourceUrl && usedSourceUrls.has(meta.sourceUrl)) return true;
         if (meta?.rawSha256 && usedContentHashes.has(meta.rawSha256)) return true;
-        const fHash = getLocalUploadFileSha256(clean);
-        if (fHash && usedContentHashes.has(fHash)) return true;
+        if (!skipContentHashing) {
+          const fHash = getLocalUploadFileSha256(clean);
+          if (fHash && usedContentHashes.has(fHash)) return true;
+        }
       }
     }
     if (rawTrimmed && rawTrimmed !== clean) {
@@ -25376,7 +25397,7 @@ function getOrBuildAlibabaCatalogIndex(): IndexedAlibabaCatalogEntry[] {
   if (
     cachedAlibabaCatalogIndex.length > 0 &&
     ovCount === cachedAlibabaCatalogOverrideCount &&
-    now - cachedAlibabaCatalogBuiltAt < 60000
+    now - cachedAlibabaCatalogBuiltAt < 600000
   ) {
     return cachedAlibabaCatalogIndex;
   }
@@ -25762,18 +25783,22 @@ async function fetchAlibabaProductImages(
   const browserUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-  await Promise.allSettled([
+  const externalEngineDeadlineMs = alibabaFocused ? (fastMode ? 2200 : 3400) : fastMode ? 1800 : 3000;
+  const externalDiscovery = Promise.allSettled([
     // 1. Live DuckDuckGo i.js JSON Alibaba CDN discovery
     (async () => {
+      const ddgStartedAt = Date.now();
       try {
         const r1 = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(ddgQuery)}&iax=images&ia=images`, {
           headers: { 'User-Agent': browserUa, 'Accept-Language': 'en-US,en;q=0.9' },
-          signal: AbortSignal.timeout(fastMode ? 1800 : 2600)
+          signal: AbortSignal.timeout(fastMode ? 1100 : 1800)
         });
         if (!r1.ok) return;
         const html1 = await r1.text();
         const vqd = (html1.match(/vqd=["']([0-9-]+)["']/) || [])[1];
         if (!vqd) return;
+        const remainingMs = externalEngineDeadlineMs - (Date.now() - ddgStartedAt);
+        if (remainingMs < 400) return;
         const sOffset = safeOffset > 0 ? `&s=${safeOffset * 40}` : '';
         const r2 = await fetch(
           `https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(ddgQuery)}&vqd=${vqd}&f=,,,&p=1${sOffset}`,
@@ -25783,7 +25808,7 @@ async function fetchAlibabaProductImages(
               Referer: 'https://duckduckgo.com/',
               Accept: 'application/json'
             },
-            signal: AbortSignal.timeout(fastMode ? 2000 : 2800)
+            signal: AbortSignal.timeout(Math.min(remainingMs, fastMode ? 1200 : 2000))
           }
         );
         if (!r2.ok) return;
@@ -25824,7 +25849,7 @@ async function fetchAlibabaProductImages(
             'User-Agent': browserUa,
             'Accept-Language': 'en-US,en;q=0.9'
           },
-          signal: AbortSignal.timeout(alibabaFocused ? 2200 : fastMode ? 1600 : 2400)
+          signal: AbortSignal.timeout(alibabaFocused ? (fastMode ? 1700 : 2200) : fastMode ? 1300 : 2200)
         });
         if (!resp.ok) return;
         const html = await resp.text();
@@ -25861,6 +25886,11 @@ async function fetchAlibabaProductImages(
         }
       } catch {}
     })
+  ]);
+
+  await Promise.race([
+    externalDiscovery,
+    new Promise<void>(resolve => setTimeout(resolve, externalEngineDeadlineMs))
   ]);
 
   // 3. Always enrich with our 9,700+ verified Alibaba catalog index (full titles + B2B synonym expansion + pagination)
@@ -26338,11 +26368,34 @@ async function handleVisualProductImageSearch(params: {
     }
   };
 
+  const withSoftDiscoveryDeadline = async <T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    fallback: T
+  ): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>(resolve => {
+          timer = setTimeout(() => resolve(fallback), timeoutMs);
+        })
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
   // Multi-source discovery: Alibaba + Commercial Web + Google Images + Wikimedia Commons
   // When sourceFilter === 'alibaba', dedicate full parallel capacity to Alibaba CDN images.
   // When sourceFilter === 'google', dedicate parallel capacity strictly to Google Images / Commercial Web / Wikimedia (excluding Alibaba).
+  const discoveryBudgetMs = isFastMode ? 2400 : 4200;
   const directWebDiscoveryPromise = isAlibabaOnly
-    ? fetchAlibabaProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode, true).then(
+    ? withSoftDiscoveryDeadline(
+        fetchAlibabaProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode, true),
+        discoveryBudgetMs,
+        searchIndexedAlibabaCatalogImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset)
+      ).then(
         async alibabaCandidates => {
           collectAndFilter(alibabaCandidates, true);
           // Always promote relaxed Alibaba candidates in Alibaba-only mode when strict pool is small so zero items get skipped
@@ -26359,13 +26412,17 @@ async function handleVisualProductImageSearch(params: {
             const focusedAlis = buildFocusedVisualSearchQueries(cleanName, cleanCategory);
             const shortFallback = focusedAlis[focusedAlis.length - 1];
             if (shortFallback && shortFallback.toLowerCase() !== cleanName.toLowerCase()) {
-              const moreAli = await fetchAlibabaProductImages(
-                shortFallback,
-                cleanCategory,
-                '',
-                effectivePageOffset,
-                isFastMode,
-                true
+              const moreAli = await withSoftDiscoveryDeadline(
+                fetchAlibabaProductImages(
+                  shortFallback,
+                  cleanCategory,
+                  '',
+                  effectivePageOffset,
+                  isFastMode,
+                  true
+                ),
+                isFastMode ? 1500 : 2500,
+                searchIndexedAlibabaCatalogImages(shortFallback, cleanCategory, '', effectivePageOffset)
               );
               collectAndFilter(moreAli, true);
               for (const [k, v] of relaxedCandidateMap.entries()) {
@@ -26380,9 +26437,21 @@ async function handleVisualProductImageSearch(params: {
       )
     : isGoogleOnly
       ? Promise.all([
-          fetchGoogleImagesProductPhotos(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
-          fetchLiveCommercialWebProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
-          fetchWikimediaCommonsProductImages(cleanName, cleanCategory, isFastMode)
+          withSoftDiscoveryDeadline(
+            fetchGoogleImagesProductPhotos(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
+            discoveryBudgetMs,
+            []
+          ),
+          withSoftDiscoveryDeadline(
+            fetchLiveCommercialWebProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
+            discoveryBudgetMs,
+            []
+          ),
+          withSoftDiscoveryDeadline(
+            fetchWikimediaCommonsProductImages(cleanName, cleanCategory, isFastMode),
+            isFastMode ? 1600 : discoveryBudgetMs,
+            []
+          )
         ]).then(async ([googleCandidates, webCandidates, wikiCandidates]) => {
           const stripAlibaba = (list: VisualImageCandidate[]) =>
             list.filter(c => {
@@ -26405,10 +26474,28 @@ async function handleVisualProductImageSearch(params: {
           }
         })
       : Promise.all([
-          fetchAlibabaProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode, false),
-          fetchLiveCommercialWebProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
-          isFastMode ? Promise.resolve([]) : fetchGoogleImagesProductPhotos(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
-          fetchWikimediaCommonsProductImages(cleanName, cleanCategory, isFastMode)
+          withSoftDiscoveryDeadline(
+            fetchAlibabaProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode, false),
+            discoveryBudgetMs,
+            searchIndexedAlibabaCatalogImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset)
+          ),
+          withSoftDiscoveryDeadline(
+            fetchLiveCommercialWebProductImages(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
+            discoveryBudgetMs,
+            []
+          ),
+          isFastMode
+            ? Promise.resolve([])
+            : withSoftDiscoveryDeadline(
+                fetchGoogleImagesProductPhotos(cleanName, cleanCategory, framedRfqHint, effectivePageOffset, isFastMode),
+                discoveryBudgetMs,
+                []
+              ),
+          withSoftDiscoveryDeadline(
+            fetchWikimediaCommonsProductImages(cleanName, cleanCategory, isFastMode),
+            isFastMode ? 1600 : discoveryBudgetMs,
+            []
+          )
         ]).then(async ([alibabaCandidates, webCandidates, googleCandidates, wikiCandidates]) => {
           collectAndFilter(alibabaCandidates, true);
           collectAndFilter(webCandidates, true);
@@ -27434,6 +27521,9 @@ app.post('/api/v1/products/auto-upload-image', async (req, res) => {
   }
 });
 
+const fetchImagesHotResponseCache = new Map<string, { payload: any; cachedAt: number }>();
+const FETCH_IMAGES_HOT_TTL_MS = 45_000;
+
 app.post('/api/v1/products/fetch-images', async (req, res) => {
   try {
     const body = req.body || {};
@@ -27455,6 +27545,27 @@ app.post('/api/v1/products/fetch-images', async (req, res) => {
     const extraExcludeUrls: string[] = Array.isArray(body.exclude_urls || body.excludeUrls)
       ? (body.exclude_urls || body.excludeUrls).map((u: any) => String(u || '').trim()).filter(Boolean)
       : [];
+
+    const hotKey = `${productName.trim().toLowerCase()}::${category.trim().toLowerCase()}::${sourceFilter}::p${searchPage}::${fastMode ? 1 : 0}`;
+    if (!forceRefresh && extraExcludeUrls.length <= 120) {
+      const hotHit = fetchImagesHotResponseCache.get(hotKey);
+      if (hotHit && Date.now() - hotHit.cachedAt < FETCH_IMAGES_HOT_TTL_MS && hotHit.payload) {
+        const excludeSet = new Set(extraExcludeUrls.map(u => normalizeAuditImageUrl(u)));
+        const cachedPool: VisualImageCandidate[] = Array.isArray(hotHit.payload.pool)
+          ? hotHit.payload.pool.filter((img: any) => img?.url && !excludeSet.has(normalizeAuditImageUrl(img.url)))
+          : [];
+        if (cachedPool.length >= Math.min(12, requestedCount)) {
+          const sliced = cachedPool.slice(0, requestedCount);
+          return res.json({
+            ...hotHit.payload,
+            fromCache: true,
+            images: sliced,
+            pool: cachedPool,
+            totalVerified: cachedPool.length
+          });
+        }
+      }
+    }
 
     const registry = buildGlobalAttachedImageRegistry(productId || undefined, extraExcludeUrls, {
       skipContentHashing: true
@@ -27638,14 +27749,24 @@ app.post('/api/v1/products/fetch-images', async (req, res) => {
       }
     }
 
-    return res.json({
+    const responsePayload = {
       ...result,
       success: Boolean(result.success) && filteredImages.length > 0,
       images: filteredImages,
       pool: unusedPool,
       totalVerified: unusedPool.length,
       deduplicatedGlobal: true
-    });
+    };
+    if (responsePayload.success && unusedPool.length >= 6) {
+      if (fetchImagesHotResponseCache.size > 120) {
+        fetchImagesHotResponseCache.clear();
+      }
+      fetchImagesHotResponseCache.set(hotKey, {
+        payload: responsePayload,
+        cachedAt: Date.now()
+      });
+    }
+    return res.json(responsePayload);
   } catch (err: any) {
     return res.status(500).json({
       success: false,
@@ -27949,9 +28070,14 @@ export interface CatalogAuditLogEntry {
 function normalizeAuditImageUrl(rawUrl: string | undefined | null): string {
   const clean = String(rawUrl || '').trim();
   if (!clean) return '';
-  const normalized = normalizeServerAssetUrl(clean).split('?')[0].split('#')[0].trim();
-  if (normalized.startsWith('/assets/uploads/')) {
-    let cur = path.basename(normalized);
+  let out = clean.replace(/^\/assets\/aistudio\//, '/assets/uploads/');
+  const qIdx = out.indexOf('?');
+  if (qIdx !== -1) out = out.slice(0, qIdx);
+  const hIdx = out.indexOf('#');
+  if (hIdx !== -1) out = out.slice(0, hIdx);
+  out = out.trim();
+  if (out.startsWith('/assets/uploads/')) {
+    let cur = path.basename(out);
     let hops = 0;
     while (virtualImageAliasesMap[cur] && hops < 8) {
       cur = path.basename(String(virtualImageAliasesMap[cur]));
@@ -27959,7 +28085,7 @@ function normalizeAuditImageUrl(rawUrl: string | undefined | null): string {
     }
     return `/assets/uploads/${cur}`;
   }
-  return normalized;
+  return out;
 }
 
 function collectAllUsedCatalogImageUrls(excludeRecordId?: string): Map<string, { id: string; title: string; type: string }> {
@@ -33824,17 +33950,18 @@ async function startServer() {
               }
             }
           }
-          for (const hp of heroCandidates.slice(0, 4)) {
+          for (const hp of heroCandidates.slice(0, 3)) {
             const bn = path.basename(hp);
             await getOrBuildOptimizedImage(hp, bn, 960, true, false).catch(() => null);
+            await new Promise<void>(r => setTimeout(r, 25));
             await getOrBuildOptimizedImage(hp, bn, 1280, true, false).catch(() => null);
-            await new Promise<void>(r => setImmediate(r));
+            await new Promise<void>(r => setTimeout(r, 25));
           }
-          // Prewarm top 14 local product override images at card width (320w & 480w)
+          // Prewarm top 8 local product override images at card width (320w & 480w)
           const overrides = serverProductImageState?.overrides || {};
           const warmedPaths = new Set<string>();
           for (const ov of Object.values(overrides)) {
-            if (warmedPaths.size >= 14) break;
+            if (warmedPaths.size >= 8) break;
             const rawUrl = String((ov as any)?.primary || '').split('?')[0];
             if (!rawUrl.startsWith('/assets/uploads/')) continue;
             const fn = path.basename(rawUrl);
@@ -33843,11 +33970,12 @@ async function startServer() {
             if (warmedPaths.has(full) || !fs.existsSync(full)) continue;
             warmedPaths.add(full);
             await getOrBuildOptimizedImage(full, fn, 320, true, false).catch(() => null);
+            await new Promise<void>(r => setTimeout(r, 20));
             await getOrBuildOptimizedImage(full, fn, 480, true, false).catch(() => null);
-            await new Promise<void>(r => setImmediate(r));
+            await new Promise<void>(r => setTimeout(r, 20));
           }
         } catch {}
-      }, 200);
+      }, 1500);
 
       if (prewarmVite) {
         prewarmVite();

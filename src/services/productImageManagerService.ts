@@ -1827,16 +1827,23 @@ class ProductImageManagerService {
     const job = (async (): Promise<string | null> => {
       if (typeof window === 'undefined') return null;
       try {
-        const res = await fetch(cleanUrl, {
-          cache: 'force-cache',
-          mode: cleanUrl.startsWith('/') ? 'same-origin' : 'cors'
-        });
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength > 0) {
-            const hex = await this.computeSha256Hex(buf);
-            return cacheSet(hex);
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? window.setTimeout(() => ctrl.abort(), 3500) : null;
+        try {
+          const res = await fetch(cleanUrl, {
+            cache: 'force-cache',
+            mode: cleanUrl.startsWith('/') ? 'same-origin' : 'cors',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            if (buf.byteLength > 0) {
+              const hex = await this.computeSha256Hex(buf);
+              return cacheSet(hex);
+            }
           }
+        } finally {
+          if (timer !== null) window.clearTimeout(timer);
         }
       } catch {
         // Fall through to canvas pixel hash if remote host lacks CORS on fetch
@@ -1844,7 +1851,15 @@ class ProductImageManagerService {
 
       try {
         const blob = await new Promise<Blob | null>((resolve) => {
+          let settled = false;
           const img = new Image();
+          const finish = (b: Blob | null) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(imgTimer);
+            resolve(b);
+          };
+          const imgTimer = window.setTimeout(() => finish(null), 4000);
           img.crossOrigin = 'anonymous';
           img.onload = () => {
             try {
@@ -1854,14 +1869,14 @@ class ProductImageManagerService {
               canvas.width = Math.max(1, w);
               canvas.height = Math.max(1, h);
               const ctx = canvas.getContext('2d');
-              if (!ctx) return resolve(null);
+              if (!ctx) return finish(null);
               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              canvas.toBlob((b) => resolve(b), 'image/png');
+              canvas.toBlob((b) => finish(b), 'image/png');
             } catch {
-              resolve(null);
+              finish(null);
             }
           };
-          img.onerror = () => resolve(null);
+          img.onerror = () => finish(null);
           img.src = cleanUrl;
         });
         if (blob) {

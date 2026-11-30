@@ -11,7 +11,7 @@
     "officeAddress": "Trade Heaven Global HQ, 140 Fenchurch St, London EC3M 6BL, UK & Operations Hub in Mumbai, India",
     "escrowBadgeNotice": "100% trade protection & Trade Assurance Protected",
     "countriesNotice": "180+ Countries Sourcing",
-    "logoUrl": ""
+    "logoUrl": "/assets/aistudio/tradeheaven_317b5f4c.webp"
   },
   "homepage": {
     "announcementTicker": "Exclusive Deal: 2026 Global Sourcing Expo online passes now active • 0% Trade Protection fee for first $50,000 container orders",
@@ -19,7 +19,7 @@
     "heroHeadlineGradient": "Verified Global Buyers & Bulk RFQs",
     "heroSubheadline": "Connect your factory directly with 125,000+ verified international importers, secure instant escrow protection, and scale your export revenue with zero friction.",
     "heroTrustEyebrow": "Audited Global Manufacturers • Real-Time FOB & CIF Sourcing • Trade Assurance",
-    "heroBgImage": "/assets/uploads/trade-heaven-homepage-main-hero-background-902548d-1795615031839.webp",
+    "heroBgImage": "/assets/uploads/category-machinery-industrial.jpg",
     "searchPlaceholder": "Search 500,000+ products, factory OEM services, CAS numbers, or HS codes...",
     "tradeSpecialist": {
       "name": "Elena Rostova",
@@ -84,7 +84,7 @@
         "name": "Machinery & Industrial Equipment",
         "description": "CNC milling machines, packaging lines, hydraulic presses, automation.",
         "iconName": "Cpu",
-        "image": "/assets/uploads/category-machinery-industrial.jpg",
+        "image": "/assets/uploads/auto-heavy-equipment-industrial-machinery-c382ce6c2532.png",
         "badge": "Top Sourced",
         "productCount": "48,200+ Products"
       },
@@ -93,7 +93,7 @@
         "name": "Automotive & Electric Vehicles",
         "description": "EV battery cells, charging stations, Tier-1 brake assemblies, alloy wheels.",
         "iconName": "Car",
-        "image": "/assets/uploads/category-automotive-ev.jpg",
+        "image": "/assets/uploads/auto-edison-ev-electric-vehicle-charger-feab56fd436b.jpg",
         "badge": "High Growth",
         "productCount": "32,900+ Products"
       },
@@ -102,7 +102,7 @@
         "name": "Electronics & Semiconductors",
         "description": "SMD microcontrollers, OLED display panels, power transformers, sensors.",
         "iconName": "Radio",
-        "image": "/assets/uploads/category-electronics-semiconductors.jpg",
+        "image": "/assets/uploads/trade-heaven-electronics-semiconductors-6eba064d5152.webp",
         "badge": "Verified OEM",
         "productCount": "64,100+ Products"
       },
@@ -111,7 +111,7 @@
         "name": "Chemicals & Raw Polymers",
         "description": "Industrial solvents, HDPE resins, specialty pigments, organic additives.",
         "iconName": "FlaskConical",
-        "image": "/assets/uploads/category-chemicals-polymers.jpg",
+        "image": "/assets/uploads/auto-chemicals-raw-polymers-a7f050a9b406-1795418422774.webp",
         "badge": "REACH Compliant",
         "productCount": "28,500+ Products"
       },
@@ -120,7 +120,7 @@
         "name": "Textiles, Garments & Fabrics",
         "description": "Organic cotton yarns, waterproof technical outerwear, silk jacquard.",
         "iconName": "Scissors",
-        "image": "/assets/uploads/category-textiles-garments.jpg",
+        "image": "/assets/uploads/auto-after-textiles-garments-fabrics-fb8fc8da50d5.jpg",
         "badge": "OEKO-TEX",
         "productCount": "52,400+ Products"
       },
@@ -129,7 +129,7 @@
         "name": "Renewable Energy & Solar",
         "description": "Tier-1 N-Type TOPCon solar panels, commercial hybrid inverters, BESS.",
         "iconName": "Sun",
-        "image": "/assets/uploads/category-renewable-solar.jpg",
+        "image": "/assets/uploads/auto-renewable-energy-solar-104de63a5ca6-1795371605066.webp",
         "badge": "CE / TÜV Certified",
         "productCount": "19,800+ Products"
       },
@@ -138,7 +138,7 @@
         "name": "Agriculture & Agro Commodities",
         "description": "Refined ICUMSA 45 sugar, Non-GMO soy, Robusta coffee, cashew nuts.",
         "iconName": "Wheat",
-        "image": "/assets/uploads/category-agriculture-agro.jpg",
+        "image": "/assets/uploads/cat-steel-edible-oils-commodities-22fd544e67aa-1795702704606.webp",
         "badge": "Phytosanitary Cert",
         "productCount": "41,300+ Products"
       },
@@ -147,7 +147,7 @@
         "name": "Medical & Diagnostic Supplies",
         "description": "Nitrile examination gloves, hospital ICU patient monitors, surgical drape sets.",
         "iconName": "Stethoscope",
-        "image": "/assets/uploads/category-medical-diagnostics.jpg",
+        "image": "/assets/uploads/auto-medical-diagnostic-supplies-091372446a61.jpg",
         "badge": "FDA 510(k) / CE",
         "productCount": "15,700+ Products"
       },
@@ -156,7 +156,7 @@
         "name": "Building & Construction Materials",
         "description": "Deformed steel rebar, porcelain floor tiles, extruded aluminum profiles.",
         "iconName": "Box",
-        "image": "/assets/uploads/category-building-construction.jpg",
+        "image": "/assets/uploads/cat-building-construction-materials-d7691c70468c-1795702231440.webp",
         "badge": "ASTM / ISO",
         "productCount": "37,000+ Products"
       }
@@ -206,7 +206,7 @@
         "category": "Agro Commodities"
       }
     ],
-    "onboardingBannerImage": "/assets/uploads/trade-heaven-factory-manufacturing-warehouse-expo-f780b8e4a35c.webp",
+    "onboardingBannerImage": "/assets/uploads/category-medical-diagnostics.jpg",
     "heroSlides": []
   },
   "productsPage": {
@@ -351,12 +351,18 @@
       "onboardingBanner": true,
       "faqSection": true,
       "whyChooseSection": true,
-      "regionBar": true
+      "regionBar": true,
+      "hero": true,
+      "companyAds": true,
+      "tradeEvents": true,
+      "sectorShowcases": true,
+      "inlineRfqForm": true,
+      "newlyRegistered": true
     },
     "pinnedCategoryIds": [],
     "sectionLayouts": {
       "featuredProducts": {
-        "layoutMode": "CAROUSEL",
+        "layoutMode": "GRID",
         "columns": 6,
         "rows": 4,
         "itemCount": 24,
@@ -366,14 +372,41 @@
       },
       "recentRfqs": {
         "layoutMode": "GRID",
-        "columns": 6,
+        "columns": 5,
         "rows": 4,
-        "itemCount": 24,
+        "itemCount": 20,
         "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
       },
       "categoryShowcase": {
+        "layoutMode": "GRID",
+        "columns": 5,
+        "rows": 4,
+        "itemCount": 20,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "verifiedSuppliers": {
+        "layoutMode": "GRID",
+        "columns": 4,
+        "rows": 3,
+        "itemCount": 12,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "productsDirectory": {
+        "layoutMode": "GRID",
+        "columns": 4,
+        "rows": 3,
+        "itemCount": 12,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "buyLeadsDirectory": {
         "layoutMode": "GRID",
         "columns": 3,
         "rows": 3,
@@ -382,34 +415,16 @@
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
       },
-      "verifiedSuppliers": {
-        "layoutMode": "GRID",
-        "columns": 6,
-        "rows": 4,
-        "itemCount": 24,
-        "autoSyncCount": true,
-        "autoSlide": true,
-        "autoSlideIntervalMs": 4500
-      },
-      "productsDirectory": {
-        "layoutMode": "GRID",
-        "columns": 6,
-        "rows": 4,
-        "itemCount": 24,
-        "autoSyncCount": true,
-        "autoSlide": true,
-        "autoSlideIntervalMs": 4500
-      },
-      "buyLeadsDirectory": {
-        "layoutMode": "GRID",
-        "columns": 6,
-        "rows": 4,
-        "itemCount": 24,
-        "autoSyncCount": true,
-        "autoSlide": true,
-        "autoSlideIntervalMs": 4500
-      },
       "suppliersDirectory": {
+        "layoutMode": "GRID",
+        "columns": 3,
+        "rows": 3,
+        "itemCount": 9,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
+      },
+      "sectorShowcases": {
         "layoutMode": "GRID",
         "columns": 4,
         "rows": 1,
@@ -417,30 +432,68 @@
         "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
+      },
+      "newlyRegisteredCompanies": {
+        "layoutMode": "GRID",
+        "columns": 4,
+        "rows": 2,
+        "itemCount": 8,
+        "autoSyncCount": true,
+        "autoSlide": true,
+        "autoSlideIntervalMs": 4500
       }
     },
-    "hiddenCategoryIds": []
+    "hiddenCategoryIds": [],
+    "sectionOrder": [
+      "hero",
+      "announcementBanner",
+      "recentRfqs",
+      "featuredProducts",
+      "companyAds",
+      "tradeEvents",
+      "sectorShowcases",
+      "inlineRfqForm",
+      "categoryShowcase",
+      "newlyRegistered",
+      "verifiedSuppliers",
+      "onboardingBanner",
+      "faqSection",
+      "whyChooseSection",
+      "regionBar"
+    ],
+    "heroColumnsOrder": [
+      "categories",
+      "banner",
+      "quickRfq"
+    ],
+    "heroColumnVisibility": {
+      "categories": true,
+      "banner": true,
+      "quickRfq": true
+    },
+    "sectionStyles": {},
+    "customBlocks": []
   },
-  "siteContentUpdatedAt": 1795960182371,
+  "siteContentUpdatedAt": 1796020231360,
   "escrow": {
-    "bannerImage": "/assets/uploads/trade-heaven-secure-global-trade-logistics-freigh-1722dc45f044.webp"
+    "bannerImage": "/assets/uploads/category-automotive-ev.jpg"
   },
   "productsDirectory": {
-    "bannerImage": "/assets/uploads/trade-heaven-wholesale-industrial-products-wareho-cdd16057e505.webp"
+    "bannerImage": "/assets/uploads/category-building-construction.jpg"
   },
   "buyLeads": {
-    "bannerImage": "/assets/uploads/trade-heaven-global-container-freight-trade-port-5e3199acaf2c.webp"
+    "bannerImage": "/assets/uploads/category-agriculture-agro.jpg"
   },
   "suppliersDirectory": {
-    "bannerImage": "/assets/uploads/trade-heaven-verified-factory-exporter-production-5009c8e65833.webp"
+    "bannerImage": "/assets/uploads/category-electronics-semiconductors.jpg"
   },
   "postBuyingRequest": {
-    "bannerImage": "/assets/uploads/trade-heaven-international-procurement-trade-supp-3c0e1beb0088.webp"
+    "bannerImage": "/assets/uploads/category-renewable-solar.jpg"
   },
   "postSellOffer": {
-    "bannerImage": "/assets/uploads/trade-heaven-export-wholesale-packaging-cargo-66473b13619e.webp"
+    "bannerImage": "/assets/uploads/category-chemicals-polymers.jpg"
   },
   "membership": {
-    "bannerImage": "/assets/uploads/trade-heaven-commercial-shipping-port-trade-c8d49481b6e8.webp"
+    "bannerImage": "/assets/uploads/category-textiles-garments.jpg"
   }
 }

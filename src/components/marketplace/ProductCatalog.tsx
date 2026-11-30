@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useDeferredValue } from 'react';
 import { Product, Currency, SupplierTier, Incoterm, RfqRequirement, MarketDemandInsight } from '../../types';
 import { CURRENCY_RATES } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
@@ -113,6 +113,7 @@ export const ProductCatalog: React.FC<Props> = ({
     }
     return '';
   });
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
   const [activeSuggestIndex, setActiveSuggestIndex] = useState(-1);
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
@@ -290,7 +291,7 @@ export const ProductCatalog: React.FC<Props> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const catalogAutoSuggestions = useSearchAutoSuggest(searchTerm, cachedProducts, 5, 5, 3);
+  const catalogAutoSuggestions = useSearchAutoSuggest(deferredSearchTerm, cachedProducts, 5, 5, 3);
 
   const handleSelectCatalogCategorySuggestion = (cat: CategorySuggestion) => {
     setIsSuggestOpen(false);
@@ -362,7 +363,7 @@ export const ProductCatalog: React.FC<Props> = ({
   // Match Suppliers by Company Name (and Contact Person/Email only for Paid Members)
   const isUserPaidMember = isPaidMemberUser(user);
   const matchedSuppliers = React.useMemo(() => {
-    const term = sanitizeSearchKeyword(searchTerm);
+    const term = sanitizeSearchKeyword(deferredSearchTerm);
     if (!term) return [];
     const allSuppliers = getAllSuppliersWithUsers();
     return allSuppliers
@@ -377,7 +378,7 @@ export const ProductCatalog: React.FC<Props> = ({
         );
       })
       .slice(0, 6);
-  }, [searchTerm, isUserPaidMember]);
+  }, [deferredSearchTerm, isUserPaidMember]);
 
   const matchedSupplierIds = React.useMemo(() => new Set(matchedSuppliers.map(s => s.id)), [matchedSuppliers]);
   const matchedSupplierCompanyNames = React.useMemo(
@@ -387,7 +388,7 @@ export const ProductCatalog: React.FC<Props> = ({
 
   // Filter & Auto-SEO Rank logic (Uploaded & SEO-optimized products/images always rank on TOP for B2B portal & export)
   const rawFiltered = React.useMemo(() => {
-    const term = sanitizeSearchKeyword(searchTerm).toLowerCase();
+    const term = sanitizeSearchKeyword(deferredSearchTerm).toLowerCase();
     const isGenericPortalTerm =
       term === 'b2b' ||
       term === 'export' ||
@@ -402,7 +403,7 @@ export const ProductCatalog: React.FC<Props> = ({
     return cachedProducts.filter(p => {
       let matchesSearch = true;
       if (term !== '' && !isGenericPortalTerm) {
-        matchesSearch = matchesProductKeywordClient(p, searchTerm);
+        matchesSearch = matchesProductKeywordClient(p, deferredSearchTerm);
       }
       if (!matchesSearch) return false;
 
@@ -436,7 +437,7 @@ export const ProductCatalog: React.FC<Props> = ({
     });
   }, [
     cachedProducts,
-    searchTerm,
+    deferredSearchTerm,
     activeCategory,
     activeSupplierTiers,
     activeCountries,
@@ -447,7 +448,7 @@ export const ProductCatalog: React.FC<Props> = ({
   ]);
 
   const filtered = React.useMemo(() => {
-    const term = searchTerm.trim();
+    const term = deferredSearchTerm.trim();
     if (term) {
       const ranked = autoSeoEngine.rankProductsForSearch(term, rawFiltered, rawFiltered.length);
       if (ranked.length > 0) {
@@ -460,7 +461,7 @@ export const ProductCatalog: React.FC<Props> = ({
     return productImageManagerService.sortProductsLatestUploadedFirst(rawFiltered, p =>
       autoSeoEngine.isProductTopSeoBoosted(p.id) ? 1 : 0
     );
-  }, [rawFiltered, searchTerm, imageOrderVersion]);
+  }, [rawFiltered, deferredSearchTerm, imageOrderVersion]);
 
   const [catalogRfqsPool, setCatalogRfqsPool] = useState<RfqRequirement[]>(() =>
     sortRfqsRealFirst(propRfqs || [])
@@ -543,7 +544,7 @@ export const ProductCatalog: React.FC<Props> = ({
   }, [searchTerm, catalogResultSig]);
 
   const matchedCatalogRfqs = React.useMemo(() => {
-    const trimmed = sanitizeSearchKeyword(searchTerm);
+    const trimmed = sanitizeSearchKeyword(deferredSearchTerm);
     if (trimmed.length < 2) return [];
     return sortRfqsRealFirst(
       catalogRfqsPool.filter(
@@ -552,7 +553,7 @@ export const ProductCatalog: React.FC<Props> = ({
           catalogResultTitles.some(t => matchesRfqKeywordClient(r, t))
       )
     ).slice(0, 6);
-  }, [catalogRfqsPool, searchTerm, catalogResultTitles]);
+  }, [catalogRfqsPool, deferredSearchTerm, catalogResultTitles]);
 
   const { siteContent } = useSiteContent();
   const productsDirectoryLayout = React.useMemo(

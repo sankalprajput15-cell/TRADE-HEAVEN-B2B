@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
 import { Currency, UserRole, ActiveView, AuthUser, Product, RfqRequirement, MarketDemandInsight } from '../../types';
 import { useAuth, isStrictVerifiedRootAdmin } from '../../context/AuthContext';
 import { useSiteContent } from '../../context/SiteContentContext';
@@ -144,6 +144,7 @@ export const Header: React.FC<Props> = ({
     }
     return '';
   });
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [searchFocused, setSearchFocused] = useState(false);
   const searchFocusedRef = useRef(false);
   searchFocusedRef.current = searchFocused;
@@ -362,7 +363,7 @@ export const Header: React.FC<Props> = ({
     }
   };
 
-  const autoSuggestions = useSearchAutoSuggest(searchTerm, products, 5, 5, 5, liveRfqs, 15);
+  const autoSuggestions = useSearchAutoSuggest(deferredSearchTerm, products, 5, 5, 5, liveRfqs, 15);
 
   const headerSearchResultTerms = useMemo(() => {
     const terms: string[] = [];

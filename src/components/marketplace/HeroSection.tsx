@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import { 
   Search, 
   ShieldCheck, 
@@ -193,6 +193,7 @@ export const HeroSection: React.FC<Props> = ({
   const auth = isUserAuthorized(currentUser);
   const isAdmin = auth.isAuthorized;
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCat, setSelectedCat] = useState('All Categories');
   const [searchTargetMode, setSearchTargetMode] = useState<'PRODUCTS' | 'RFQS' | 'SUPPLIERS'>('PRODUCTS');
   
@@ -272,11 +273,11 @@ export const HeroSection: React.FC<Props> = ({
 
   const activeRfqPool = useMemo(() => {
     const base = rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS;
-    if (!searchQuery.trim() && !isSearchPopoverOpen && discoveredRfqs.length === 0) {
+    if (!deferredSearchQuery.trim() && !isSearchPopoverOpen && discoveredRfqs.length === 0) {
       return base;
     }
     return sortRfqsRealFirst(mergeRfqLists(base, discoveredRfqs));
-  }, [rfqs, discoveredRfqs, searchQuery, isSearchPopoverOpen]);
+  }, [rfqs, discoveredRfqs, deferredSearchQuery, isSearchPopoverOpen]);
 
   const activeRfqPoolRef = useRef<RfqRequirement[]>(activeRfqPool);
   useEffect(() => {
@@ -368,11 +369,11 @@ export const HeroSection: React.FC<Props> = ({
     return () => clearTimeout(timer);
   }, [searchQuery, isSearchPopoverOpen, triggerHeroAutoRfqDiscovery]);
 
-  const autoSuggest = useSearchAutoSuggest(searchQuery, products, 8, 8, 4);
+  const autoSuggest = useSearchAutoSuggest(deferredSearchQuery, products, 8, 8, 4);
 
   // Full-Site Multi-Index Search Query Matcher
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
 
     if (!q) {
       const defaultRfqs = activeRfqPool.slice(0, 40);
@@ -516,7 +517,7 @@ export const HeroSection: React.FC<Props> = ({
       tools: matchedTools,
       totalCount
     };
-  }, [searchQuery, selectedCat, products, activeRfqPool]);
+  }, [deferredSearchQuery, selectedCat, products, activeRfqPool]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
