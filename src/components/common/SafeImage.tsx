@@ -315,7 +315,10 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         u.includes('gmail_-') ||
         u.includes('lars_barnhart') ||
         u.includes('trade_heaven_agreement') ||
-        u.includes('doc-2026')
+        u.includes('doc-2026') ||
+        u.includes('en590-10ppm-jp54-refined-petroleum-p--1795610446999') ||
+        u.includes('auto-jet-fuel-vs-oil-prices-02e400533d01') ||
+        u.includes('auto-bulk-espo-blend-crude-oil-china-orig-6dff2a20dd5a')
       );
     };
 
@@ -362,6 +365,17 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         ? mirroredEff
         : optimizeImageUrl(mirroredEff, { width: optimalWidth, isThumbnail });
       pushCandidateWithRawFallback(mirroredEff, optEff);
+    }
+
+    // If the override entry has a dedicated external sourceUrl (e.g. alicdn.com / bing / wikimedia), push it as the immediate fallback right after the local /assets/uploads/ URL
+    const ovRecord = pid ? (productImageManagerService.getState().overrides?.[pid] as any) : undefined;
+    const ovSourceUrl = typeof ovRecord?.sourceUrl === 'string' ? ovRecord.sourceUrl.trim() : '';
+    if (ovSourceUrl && /^https?:\/\//i.test(ovSourceUrl) && !list.includes(ovSourceUrl)) {
+      list.push(ovSourceUrl);
+    }
+    const ovMasterUrl = typeof ovRecord?.masterUrl === 'string' ? ovRecord.masterUrl.trim() : '';
+    if (ovMasterUrl && ovMasterUrl.startsWith('/assets/uploads/') && !isBlockedAdminUploadUrl(ovMasterUrl) && !list.includes(ovMasterUrl)) {
+      list.push(ovMasterUrl);
     }
 
     const hasLocalUploadEffective =
@@ -456,7 +470,10 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg';
       } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp';
-      } else if (/auto|vehicle|car|truck|tire|tyre|wheel|ev\b|motorsport|brake/.test(subjectText)) {
+      } else if (
+        /\b(automotive|vehicle|sedan|suv|motorsport|tire|tyre|brake)\b/.test(subjectText) &&
+        !/\b(pool|excavation|sewer|clearing|vegetable|slicing|aggregate|gravel|lounger|conveyor|scraper)\b/.test(subjectText)
+      ) {
         verifiedRealFallback = '/assets/uploads/category-automotive-ev.jpg';
       } else if (/machin|cnc|weld|excavator|industrial|equipment|pump|valve|motor|compressor|tractor|crane|generator|genset|turbine/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';

@@ -295,33 +295,41 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
   }, []);
 
   const loadAlibabaCandidates = useCallback(
-    async (queryText: string, options?: { append?: boolean; forceRefresh?: boolean }) => {
+    async (
+      queryText: string,
+      options?: { append?: boolean; forceRefresh?: boolean; freshPage?: boolean }
+    ) => {
       const q = String(queryText || activeQueryRef.current || product.title || '').trim();
       if (!q) return;
       const append = Boolean(options?.append);
+      const freshPage = Boolean(options?.freshPage);
       const seq = append ? activeAlibabaSeqRef.current : ++activeAlibabaSeqRef.current;
       const cleanCurrentLive = String(liveUrl || '').split('?')[0].trim();
 
-      const excludeList = append ? Array.from(shownAlibabaUrlsRef.current).slice(-250) : [];
+      const excludeList =
+        append || freshPage ? Array.from(shownAlibabaUrlsRef.current).slice(-250) : [];
       if (cleanCurrentLive) excludeList.push(cleanCurrentLive);
 
-      const instantLocalAli = append
-        ? []
-        : buildInstantLocalSearchCandidates({
-            queryText: q,
-            category: product.category,
-            localPool: localSearchPool,
-            excludeUrls: excludeList,
-            limit: 36
-          })
-            .filter(c => isAlibabaCandidate(c))
-            .map(c => ({ ...c, sourceDomain: 'alibaba.com' }));
+      const instantLocalAli =
+        append || freshPage
+          ? []
+          : buildInstantLocalSearchCandidates({
+              queryText: q,
+              category: product.category,
+              localPool: localSearchPool,
+              excludeUrls: excludeList,
+              limit: 36
+            })
+              .filter(c => isAlibabaCandidate(c))
+              .map(c => ({ ...c, sourceDomain: 'alibaba.com' }));
 
       if (!append) {
-        shownAlibabaUrlsRef.current.clear();
-        alibabaPageRef.current = 0;
+        if (!freshPage) {
+          shownAlibabaUrlsRef.current.clear();
+          alibabaPageRef.current = 0;
+        }
         setHasMoreAlibaba(true);
-        if (instantLocalAli.length > 0) {
+        if (instantLocalAli.length > 0 && !freshPage) {
           setAlibabaCandidates(instantLocalAli);
         }
         setIsLoadingAlibaba(true);
@@ -330,7 +338,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       }
 
       try {
-        const nextPage = append ? ++alibabaPageRef.current : 0;
+        const nextPage = append || freshPage ? ++alibabaPageRef.current : 0;
         const specsText =
           product.description && product.description !== siteLocationLabel
             ? product.description
@@ -401,7 +409,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
   );
 
   const loadCandidates = useCallback(
-    async (queryText: string, forceRefresh = false, append = false) => {
+    async (queryText: string, forceRefresh = false, append = false, freshPage = false) => {
       const q = String(queryText || activeQueryRef.current || product.title || '').trim();
       if (!q) return;
       const seq = append ? activeSearchSeqRef.current : ++activeSearchSeqRef.current;
@@ -411,31 +419,35 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       const cleanCurrentLive = String(liveUrl || '').split('?')[0].trim();
 
       if (!append) {
-        shownCandidateUrlsRef.current.clear();
-        searchAttemptRef.current = 0;
+        if (!freshPage) {
+          shownCandidateUrlsRef.current.clear();
+          searchAttemptRef.current = 0;
+        }
         setHasMoreAll(true);
         // Kick off dedicated Alibaba fetch in parallel so the Alibaba section populates immediately alongside All Photos!
-        void loadAlibabaCandidates(q, { append: false, forceRefresh });
+        void loadAlibabaCandidates(q, { append: false, forceRefresh: forceRefresh || freshPage, freshPage });
       }
 
-      const excludeList = append
-        ? Array.from(shownCandidateUrlsRef.current).slice(-250)
-        : [];
+      const excludeList =
+        append || freshPage
+          ? Array.from(shownCandidateUrlsRef.current).slice(-250)
+          : [];
       if (cleanCurrentLive) excludeList.push(cleanCurrentLive);
 
-      // PHASE 1 (< 10ms): Instant in-memory search across 3,700+ local verified server images (initial page only)
-      const instantLocal = append
-        ? []
-        : buildInstantLocalSearchCandidates({
-            queryText: q,
-            category: product.category,
-            localPool: localSearchPool,
-            excludeUrls: excludeList,
-            limit: 24
-          });
+      // PHASE 1 (< 10ms): Instant in-memory search across 3,700+ local verified server images (initial page only; skipped on freshPage re-fetch)
+      const instantLocal =
+        append || freshPage
+          ? []
+          : buildInstantLocalSearchCandidates({
+              queryText: q,
+              category: product.category,
+              localPool: localSearchPool,
+              excludeUrls: excludeList,
+              limit: 24
+            });
 
       if (!append) {
-        if (instantLocal.length > 0) {
+        if (instantLocal.length > 0 && !freshPage) {
           setCandidates(instantLocal);
         }
         setIsLoadingCandidates(true);
@@ -444,7 +456,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       }
 
       try {
-        const pageForAttempt = append ? ++searchAttemptRef.current : 0;
+        const pageForAttempt = append || freshPage ? ++searchAttemptRef.current : 0;
         const specsText =
           product.description && product.description !== siteLocationLabel
             ? product.description
@@ -595,8 +607,9 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     });
   };
 
-  const handleAutoFix = async (overrideMode?: ImageAutoPatchSourceMode) => {
+  const handleAutoFix = async (overrideMode?: ImageAutoPatchSourceMode, customSearchQuery?: string) => {
     const activeMode = overrideMode || autoFixSourceMode;
+    const effectiveTitleForFix = String(customSearchQuery || searchQuery || product.title || '').trim() || product.title;
     setIsApplying(true);
     setStatusMessage(null);
     try {
@@ -612,7 +625,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
             {
               id: product.id,
               type: targetType,
-              title: product.title,
+              title: effectiveTitleForFix,
               category: product.category,
               specifications: specsText,
               currentUrl: liveUrl,
@@ -625,6 +638,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
         if (
           rowRes?.success &&
           rowRes?.newUrl &&
+          rowRes.newUrl.split('?')[0] !== cleanLive &&
           !isSyntheticSpecCardOrPlaceholder(rowRes) &&
           !isSyntheticSpecCardOrPlaceholder(rowRes.newUrl) &&
           (await validateRealImageUrlLoads(rowRes.newUrl))
@@ -647,7 +661,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                 : 'Verified Catalog';
           setStatusMessage({
             type: 'success',
-            text: `Auto-fixed from ${srcLabel} (${rowRes.newUrl})${
+            text: `Auto-fixed fresh from ${srcLabel} (${rowRes.newUrl})${
               deletedOldUrls.length > 0 ? ` — ${deletedOldUrls.length} old file permanently deleted from server.` : '.'
             }`
           });
@@ -659,8 +673,11 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
 
       // 2. Sequential Heading Advancement obeying source priority:
       // alibaba_first -> Alibaba FIRST, then Google; alibaba_only -> Alibaba ONLY; google_only -> Google ONLY
-      const orderedQueries =
+      const baseQueries =
         headingSearchQueries.length > 0 ? headingSearchQueries : [String(product.title || '').trim()];
+      const orderedQueries = Array.from(
+        new Set([effectiveTitleForFix, ...baseQueries].map(x => String(x || '').trim()).filter(Boolean))
+      );
       const filterSequence: Array<'alibaba' | 'google'> =
         activeMode === 'alibaba_only'
           ? ['alibaba']
@@ -1298,18 +1315,18 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
 
               {pickerTab !== 'MEDIA_LIBRARY' ? (
                 <form
-                  className="flex items-center gap-2 w-full lg:w-auto flex-1 lg:max-w-md"
+                  className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto flex-1 lg:max-w-2xl"
                   onSubmit={e => {
                     e.preventDefault();
                     if (pickerTab === 'ALIBABA') {
                       activeQueryRef.current = searchQuery.trim();
                       void loadAlibabaCandidates(searchQuery, { append: false, forceRefresh: true });
                     } else {
-                      void loadCandidates(searchQuery, true, false);
+                      void loadCandidates(searchQuery, true, false, false);
                     }
                   }}
                 >
-                  <div className="relative flex-1">
+                  <div className="relative flex-1 min-w-[180px]">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -1326,18 +1343,50 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                   <button
                     type="submit"
                     disabled={pickerTab === 'ALIBABA' ? isLoadingAlibaba : isLoadingCandidates}
-                    className={`px-3 py-1.5 rounded-lg text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50 ${
+                    className={`px-2.5 py-1.5 rounded-lg text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 ${
                       pickerTab === 'ALIBABA'
                         ? 'bg-orange-600 hover:bg-orange-700'
                         : 'bg-slate-900 hover:bg-slate-800'
                     }`}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>{pickerTab === 'ALIBABA' ? 'Search Alibaba' : 'Search'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pickerTab === 'ALIBABA' ? isLoadingAlibaba : isLoadingCandidates}
+                    onClick={() => {
+                      const q = (searchQuery || product.title || '').trim();
+                      activeQueryRef.current = q;
+                      if (pickerTab === 'ALIBABA') {
+                        void loadAlibabaCandidates(q, {
+                          append: false,
+                          forceRefresh: true,
+                          freshPage: true
+                        });
+                      } else {
+                        void loadCandidates(q, true, false, true);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                    title="Re-Fetch Fresh new photos from the next live page (skips already shown & local cached photos)"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${
                         (pickerTab === 'ALIBABA' ? isLoadingAlibaba : isLoadingCandidates) ? 'animate-spin' : ''
                       }`}
                     />
-                    <span>{pickerTab === 'ALIBABA' ? 'Search Alibaba' : 'Search'}</span>
+                    <span>Re-Fetch Fresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isApplying || isUploading}
+                    onClick={() => void handleAutoFix(undefined, searchQuery)}
+                    className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                    title="Auto-Fix & apply a fresh unique photo directly using this search bar query"
+                  >
+                    <Wand2 className={`w-3.5 h-3.5 ${isApplying ? 'animate-spin' : ''}`} />
+                    <span>Auto-Fix Fresh</span>
                   </button>
                 </form>
               ) : (

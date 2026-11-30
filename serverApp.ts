@@ -916,15 +916,7 @@ app.get([
                 ? distFallbackPath
                 : null);
 
-  // Resolve virtual unique category photo aliases directly to their real master photograph on disk
-  if (!targetPath && req.path.startsWith('/assets/uploads/')) {
-    const aliasPath = resolveVirtualAliasDiskPath(safeFilename);
-    if (aliasPath) {
-      targetPath = aliasPath;
-    }
-  }
-
-  // Serve or hydrate verified Alibaba override images from fast runtime cache (/tmp/th-alibaba-cache)
+  // Serve or hydrate verified Alibaba/external override images from fast runtime cache (/tmp/th-alibaba-cache) BEFORE virtual alias fallback
   if (!targetPath && req.path.startsWith('/assets/uploads/')) {
     try {
       const cachedAliPath = await healMissingUploadFromAlibabaSourceUrl(safeFilename);
@@ -932,7 +924,15 @@ app.get([
         targetPath = cachedAliPath;
       }
     } catch {
-      // Fall through to live upstream fallback
+      // Fall through to virtual alias or live upstream fallback
+    }
+  }
+
+  // Resolve virtual unique category photo aliases directly to their real master photograph on disk
+  if (!targetPath && req.path.startsWith('/assets/uploads/')) {
+    const aliasPath = resolveVirtualAliasDiskPath(safeFilename);
+    if (aliasPath) {
+      targetPath = aliasPath;
     }
   }
 
@@ -16459,7 +16459,8 @@ function resolveLocalUploadDiskPath(rawUrl: string): string | null {
   if (!fileName || fileName.includes('..')) return null;
   const candidates = [
     path.join(UPLOADS_DIR, fileName),
-    path.join(process.cwd(), 'dist', 'assets', 'uploads', fileName)
+    path.join(process.cwd(), 'dist', 'assets', 'uploads', fileName),
+    path.join(ALIBABA_RUNTIME_CACHE_DIR, fileName)
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
@@ -16618,7 +16619,14 @@ async function ensureLocalImagePresentOnLiveServer(params: {
   ).toLowerCase();
 
   if (!dataUrlToSend) {
-    const diskPath = resolveLocalUploadDiskPath(cleanLocalUrl);
+    let diskPath = resolveLocalUploadDiskPath(cleanLocalUrl);
+    if (!diskPath && diskFileName) {
+      try {
+        diskPath = await healMissingUploadFromAlibabaSourceUrl(diskFileName);
+      } catch {
+        diskPath = null;
+      }
+    }
     if (!diskPath) {
       return { synced: false, remoteUrl: cleanLocalUrl, error: `Local file not found on disk: ${cleanLocalUrl}` };
     }
@@ -17591,6 +17599,16 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
       const tmpPath = `${cachePath}.${Date.now()}.tmp`;
       await fs.promises.writeFile(tmpPath, outBuf);
       await fs.promises.rename(tmpPath, cachePath);
+      try {
+        ensureUploadsDir();
+        const primaryUploadPath = path.join(UPLOADS_DIR, cleanFn);
+        if (!fs.existsSync(primaryUploadPath)) {
+          await fs.promises.writeFile(primaryUploadPath, outBuf);
+          getCachedUploadsDirFileSet().add(cleanFn);
+        }
+      } catch {
+        // non-fatal if primary uploads dir write fails
+      }
       return cachePath;
     } catch {
       return null;
@@ -17671,10 +17689,20 @@ function buildSlimPublicProductImageState(state: ProductImageSystemState) {
     if ((ov as any).locked) entry.locked = true;
     if ((ov as any).serverVerified) entry.serverVerified = true;
     if ((ov as any).imageSource) entry.imageSource = (ov as any).imageSource;
+    if (ovSourceUrl && /^https?:\/\//i.test(String(ovSourceUrl).trim())) {
+      entry.sourceUrl = String(ovSourceUrl).trim();
+    }
+    const masterResolved = normalizeAuditImageUrl((ov as any).primary);
+    if (masterResolved && masterResolved !== resolvedPrimary) {
+      entry.masterUrl = masterResolved;
+    }
     if ((ov as any).updatedBy) entry.updatedBy = (ov as any).updatedBy;
     if ((ov as any).updatedAt) entry.updatedAt = (ov as any).updatedAt;
     if ((ov as any).imageUpdatedAt) entry.imageUpdatedAt = (ov as any).imageUpdatedAt;
-    if ((ov as any).imageContentHash) entry.imageContentHash = String((ov as any).imageContentHash).slice(0, 32);
+    if ((ov as any).imageContentHash) {
+      const rawH = String((ov as any).imageContentHash);
+      entry.imageContentHash = rawH.slice(0, 32);
+    }
     if ((ov as any).deleted) entry.deleted = true;
     slimOverrides[k] = entry;
   }
@@ -28766,11 +28794,13 @@ async function materializeUniqueCategoryRealPhoto(params: {
     try {
       fileSize = fs.statSync(params.templateEntry.fullPath).size || 24000;
     } catch {}
-    // Assign a unique per-record signature hash for this dedicated virtual alias so Whole-Site Studio never flags distinct records as hash-duplicates
-    const contentHash = crypto
-      .createHash('sha256')
-      .update(`alias::${outFileName}::${params.recordId}::${masterFileName}`)
-      .digest('hex');
+    // Use the TRUE visual content hash of the master file so any two records sharing the same master file are honestly detected as duplicates
+    const contentHash =
+      getLocalUploadFileSha256(params.templateEntry.webUrl) ||
+      crypto
+        .createHash('sha256')
+        .update(`master::${masterFileName}`)
+        .digest('hex');
     categoryFallbackUsageCounts.set(
       params.templateEntry.webUrl,
       (categoryFallbackUsageCounts.get(params.templateEntry.webUrl) || 0) + 1

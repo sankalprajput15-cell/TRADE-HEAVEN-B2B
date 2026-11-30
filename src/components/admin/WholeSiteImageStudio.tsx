@@ -274,6 +274,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [isBulkUploading, setIsBulkUploading] = useState<boolean>(false);
 
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
+  const [virtualAliasesMap, setVirtualAliasesMap] = useState<Record<string, string>>({});
 
   // Single-row & Selected-rows hidden file pickers
   const rowFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -327,14 +328,25 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         return null;
       };
 
-      const [prodRes, rfqRes, snapRes, delRes] = await Promise.allSettled([
+      const [prodRes, rfqRes, snapRes, delRes, aliasRes] = await Promise.allSettled([
         api.getProducts(),
         api.getRfqs(),
         fetch(`/data/fullCatalogSnapshot.json?_t=${Date.now()}`, { cache: 'no-store' })
           .then(r => (r.ok ? r.json() : null))
           .catch(() => null),
-        fetchDeletedIds()
+        fetchDeletedIds(),
+        fetch(`/data/virtual-image-aliases.json?_t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .catch(() =>
+            fetch(`/assets/uploads/virtual-image-aliases.json?_t=${Date.now()}`, { cache: 'no-store' })
+              .then(r => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
       ]);
+
+      if (aliasRes.status === 'fulfilled' && aliasRes.value && typeof aliasRes.value === 'object') {
+        setVirtualAliasesMap(aliasRes.value as Record<string, string>);
+      }
 
       if (delRes.status === 'fulfilled' && delRes.value?.success) {
         if (Array.isArray(delRes.value.deletedProductIds)) {
@@ -695,25 +707,65 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       });
     }
 
-    // Count URL and visual content-hash frequencies across catalog items to detect both exact-URL and byte-identical/alias duplicates
+    // Resolve canonical master filename (via ov.masterUrl or virtualAliasesMap) whenever the item does not have its own distinct external sourceUrl
+    const resolveCanonicalMasterUrl = (itemId: string, rawUrl: string): string => {
+      const cleanU = String(rawUrl || '').split('?')[0].split('#')[0].trim();
+      if (!cleanU || !cleanU.startsWith('/assets/uploads/')) return cleanU;
+      const ov = overrides[itemId] as any;
+      const ovSrc = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim() : '';
+      if (ovSrc && /^https?:\/\//i.test(ovSrc)) {
+        // Item has its own dedicated external sourceUrl; only alias if no sourceUrl exists
+        return cleanU;
+      }
+      if (typeof ov?.masterUrl === 'string' && ov.masterUrl.trim().startsWith('/assets/uploads/')) {
+        return ov.masterUrl.trim().split('?')[0];
+      }
+      let cur = cleanU.slice('/assets/uploads/'.length);
+      let hops = 0;
+      while (virtualAliasesMap[cur] && hops < 8) {
+        cur = String(virtualAliasesMap[cur]).split('/').pop() || cur;
+        hops++;
+      }
+      return `/assets/uploads/${cur}`;
+    };
+
     const getVisualSignatureKey = (item: Omit<UnifiedSiteImageItem, 'status' | 'statusDetail'>): string => {
       const u = String(item.currentUrl || '').split('?')[0].split('#')[0].trim();
       if (!u || isGenericOrPlaceholderImageUrl(u)) return '';
-      const ov = overrides[item.id];
+      const ov = overrides[item.id] as any;
+      const srcU = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
+      if (srcU && /^https?:\/\//i.test(srcU)) {
+        return `src:${srcU}`;
+      }
+      const masterU = resolveCanonicalMasterUrl(item.id, u);
+      if (masterU && masterU !== u) {
+        return `master:${masterU}`;
+      }
       const hash = String(ov?.imageContentHash || '').trim();
       if (hash && hash.length >= 12) {
         return `hash:${hash.slice(0, 32)}`;
       }
-      return `url:${u}`;
+      return `url:${masterU || u}`;
     };
 
     const urlUsageCount = new Map<string, number>();
+    const masterUsageCount = new Map<string, number>();
+    const sourceUrlUsageCount = new Map<string, number>();
     const visualKeyUsageCount = new Map<string, number>();
     for (const item of rawList) {
       if (item.type === 'SITE_ASSET' || item.type === 'HERO_SLIDE') continue;
       if (item.currentUrl && !isGenericOrPlaceholderImageUrl(item.currentUrl)) {
         const cleanU = item.currentUrl.split('?')[0].trim();
         urlUsageCount.set(cleanU, (urlUsageCount.get(cleanU) || 0) + 1);
+        const masterU = resolveCanonicalMasterUrl(item.id, cleanU);
+        if (masterU) {
+          masterUsageCount.set(masterU, (masterUsageCount.get(masterU) || 0) + 1);
+        }
+        const ov = overrides[item.id] as any;
+        const srcU = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
+        if (srcU && /^https?:\/\//i.test(srcU)) {
+          sourceUrlUsageCount.set(srcU, (sourceUrlUsageCount.get(srcU) || 0) + 1);
+        }
         const vKey = getVisualSignatureKey(item);
         if (vKey) {
           visualKeyUsageCount.set(vKey, (visualKeyUsageCount.get(vKey) || 0) + 1);
@@ -725,6 +777,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (!url) return false;
       const ul = url.toLowerCase();
       const tj = `${title || ''} ${category || ''}`.toLowerCase();
+      if (
+        ul.includes('en590-10ppm-jp54-refined-petroleum-p--1795610446999') ||
+        ul.includes('auto-jet-fuel-vs-oil-prices-02e400533d01') ||
+        ul.includes('auto-bulk-espo-blend-crude-oil-china-orig-6dff2a20dd5a')
+      ) {
+        return true;
+      }
       if (/auto-automotive-electric-vehicles/i.test(ul) && !/(automotive|electric\s*vehicle|car|ev\b|auto)/i.test(tj)) return true;
       if (ul.includes('abc-dry-chemical') && !/(fire|extinguisher|abc|safety)/i.test(tj)) return true;
       if (ul.includes('oem-specification-accounting') && !/(accounting|financial|banking|software)/i.test(tj)) return true;
@@ -790,7 +849,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         };
       }
 
-      const dupCount = Math.max(urlUsageCount.get(cleanU) || 0, vKey ? (visualKeyUsageCount.get(vKey) || 0) : 0);
+      const masterU = resolveCanonicalMasterUrl(item.id, cleanU);
+      const ovSrc = typeof (ov as any)?.sourceUrl === 'string' ? (ov as any).sourceUrl.trim().split('#')[0] : '';
+      const dupCount = Math.max(
+        urlUsageCount.get(cleanU) || 0,
+        masterU ? (masterUsageCount.get(masterU) || 0) : 0,
+        ovSrc ? (sourceUrlUsageCount.get(ovSrc) || 0) : 0,
+        vKey ? (visualKeyUsageCount.get(vKey) || 0) : 0
+      );
       if (
         item.type !== 'SITE_ASSET' &&
         item.type !== 'HERO_SLIDE' &&
@@ -816,17 +882,39 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, rfqs, siteContent, stateVersion, sessionChanges, brokenThumbUrls]);
+  }, [products, rfqs, siteContent, stateVersion, sessionChanges, brokenThumbUrls, virtualAliasesMap]);
 
   const duplicatePeersByUrl = useMemo(() => {
     const overrides = productImageManagerService.getState().overrides || {};
     const byKey = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType; url: string }>>();
     for (const it of allItems) {
       if (it.type === 'SITE_ASSET' || it.type === 'HERO_SLIDE' || !it.currentUrl) continue;
-      const ov = overrides[it.id];
+      const ov = overrides[it.id] as any;
+      const srcU = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
       const hash = String(ov?.imageContentHash || '').trim();
       const cleanU = it.currentUrl.split('?')[0].trim();
-      const key = hash && hash.length >= 12 ? `hash:${hash.slice(0, 32)}` : `url:${cleanU}`;
+      let masterU = cleanU;
+      if (!srcU && cleanU.startsWith('/assets/uploads/')) {
+        if (typeof ov?.masterUrl === 'string' && ov.masterUrl.trim().startsWith('/assets/uploads/')) {
+          masterU = ov.masterUrl.trim().split('?')[0];
+        } else {
+          let cur = cleanU.slice('/assets/uploads/'.length);
+          let hops = 0;
+          while (virtualAliasesMap[cur] && hops < 8) {
+            cur = String(virtualAliasesMap[cur]).split('/').pop() || cur;
+            hops++;
+          }
+          masterU = `/assets/uploads/${cur}`;
+        }
+      }
+      const key =
+        srcU && /^https?:\/\//i.test(srcU)
+          ? `src:${srcU}`
+          : masterU !== cleanU
+            ? `master:${masterU}`
+            : hash && hash.length >= 12
+              ? `hash:${hash.slice(0, 32)}`
+              : `url:${cleanU}`;
       const list = byKey.get(key) || [];
       list.push({ id: it.id, title: it.title, type: it.type, url: it.currentUrl });
       byKey.set(key, list);
@@ -839,7 +927,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       }
     }
     return map;
-  }, [allItems]);
+  }, [allItems, virtualAliasesMap]);
 
   const stats = useMemo(() => {
     let verified = 0;
@@ -2159,25 +2247,51 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               <span>Delete Unused ({unusedOrFlaggedList.length})</span>
             </button>
 
-            <div className="relative flex-1 min-w-[180px] max-w-md">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search title, ID, category, location, or file..."
-                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F294D]/20 focus:border-[#0F294D]"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                  aria-label="Clear search"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            <div className="flex items-center gap-1.5 flex-1 min-w-[240px] max-w-2xl">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Search title, ID, category, location, or file..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F294D]/20 focus:border-[#0F294D]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={
+                  Boolean(batchProgress?.active && !batchProgress?.isBackgroundAutoFix) ||
+                  filteredItems.filter(it => it.id !== 'site-brand-logo').length === 0
+                }
+                onClick={() =>
+                  void runBatchAutoFix(
+                    filteredItems.filter(it => it.id !== 'site-brand-logo'),
+                    {
+                      forceRepatch: true,
+                      sourceMode: autoPatchSourceMode
+                    }
+                  )
+                }
+                className="px-2.5 py-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                title="Re-Fetch Fresh unique photos from the internet for the searched/filtered items (bypasses old cached images)"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  Re-Fetch Fresh ({filteredItems.filter(it => it.id !== 'site-brand-logo').length})
+                </span>
+              </button>
             </div>
           </div>
 

@@ -4169,6 +4169,45 @@ switch ($action) {
             exit;
         }
         $target_path = $uploads_dir . '/' . $req_file;
+        if (!file_exists($target_path) && function_exists('curl_init')) {
+            // Self-heal directly from override sourceUrl (e.g. alicdn.com / bing / wikimedia) BEFORE virtual alias fallback
+            $found_src_url = '';
+            foreach ([$uploads_dir . '/product-image-overrides.json', __DIR__ . '/data/productImageSystemState.json', __DIR__ . '/public/data/productImageSystemState.json'] as $ov_f) {
+                if (file_exists($ov_f)) {
+                    $ov_json = json_decode(@file_get_contents($ov_f), true);
+                    $ov_map = $ov_json['overrides'] ?? [];
+                    if (is_array($ov_map)) {
+                        foreach ($ov_map as $ov_row) {
+                            if (!is_array($ov_row) || empty($ov_row['primary']) || empty($ov_row['sourceUrl'])) continue;
+                            $p_base = basename((string)strtok((string)$ov_row['primary'], '?'));
+                            if ($p_base === $req_file && preg_match('/^https?:\/\//i', (string)$ov_row['sourceUrl'])) {
+                                $found_src_url = trim((string)$ov_row['sourceUrl']);
+                                break 2;
+                            }
+                        }
+                    }
+                }
+            }
+            if ($found_src_url !== '' && th_is_safe_public_http_url($found_src_url)) {
+                $ch_heal = curl_init($found_src_url);
+                curl_setopt($ch_heal, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch_heal, CURLOPT_FOLLOWLOCATION, true);
+                curl_setopt($ch_heal, CURLOPT_MAXREDIRS, 3);
+                curl_setopt($ch_heal, CURLOPT_TIMEOUT, 6);
+                curl_setopt($ch_heal, CURLOPT_CONNECTTIMEOUT, 3);
+                curl_setopt($ch_heal, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36');
+                if (stripos($found_src_url, 'alicdn.com') !== false || stripos($found_src_url, 'alibaba.com') !== false) {
+                    curl_setopt($ch_heal, CURLOPT_REFERER, 'https://www.alibaba.com/');
+                }
+                $healed_bin = (string)curl_exec($ch_heal);
+                $healed_code = intval(curl_getinfo($ch_heal, CURLINFO_HTTP_CODE));
+                curl_close($ch_heal);
+                if ($healed_code >= 200 && $healed_code < 300 && strlen($healed_bin) > 1200) {
+                    if (!is_dir($uploads_dir)) @mkdir($uploads_dir, 0775, true);
+                    @file_put_contents($target_path, $healed_bin, LOCK_EX);
+                }
+            }
+        }
         if (!file_exists($target_path)) {
             $aliases = [];
             foreach ([$uploads_dir . '/virtual-image-aliases.json', __DIR__ . '/data/virtual-image-aliases.json', __DIR__ . '/public/data/virtual-image-aliases.json'] as $af) {
@@ -4235,7 +4274,7 @@ switch ($action) {
                 }
             }
         }
-        $resolve_upload_url = function($raw_url) use ($uploads_dir, $aliases) {
+        $resolve_upload_url = function($raw_url, $source_url = '') use ($uploads_dir, $aliases) {
             $u = trim((string)$raw_url);
             if ($u === '') return '';
             $q_pos = strpos($u, '?');
@@ -4246,6 +4285,11 @@ switch ($action) {
             }
             $fname = basename(substr($clean_u, strlen('/assets/uploads/')));
             if (file_exists($uploads_dir . '/' . $fname)) {
+                return '/assets/uploads/' . $fname . $qs;
+            }
+            $src_trim = trim((string)$source_url);
+            if ($src_trim !== '' && preg_match('/^https?:\/\//i', $src_trim)) {
+                // Backed by dedicated external sourceUrl (serve_image will self-heal on first request)
                 return '/assets/uploads/' . $fname . $qs;
             }
             $cur = $fname;
@@ -4264,9 +4308,15 @@ switch ($action) {
         foreach ($state['overrides'] as $ov_pid => $ov_entry) {
             if (!is_array($ov_entry) || empty($ov_entry['primary'])) continue;
             $prim = (string)$ov_entry['primary'];
+            $ov_src_url = trim((string)($ov_entry['sourceUrl'] ?? ''));
             $clean_prim = strtok($prim, '?');
+            $resolved_master_url = '';
             if (strpos($clean_prim, '/assets/uploads/') === 0) {
-                $resolved_prim = $resolve_upload_url($prim);
+                $p_fname = basename(substr($clean_prim, strlen('/assets/uploads/')));
+                if ($ov_src_url === '' && isset($aliases[$p_fname])) {
+                    $resolved_master_url = '/assets/uploads/' . basename((string)$aliases[$p_fname]);
+                }
+                $resolved_prim = $resolve_upload_url($prim, $ov_src_url);
                 if ($resolved_prim === '') {
                     $found_verified = null;
                     foreach (['webp', 'jpg', 'jpeg', 'png'] as $ext) {
@@ -4282,23 +4332,31 @@ switch ($action) {
                     }
                 }
                 if (!$include_media) {
-                    // For public visitors, return the direct physical file URL on disk so Apache serves it in 1 hop with 0 PHP overhead
                     $ov_entry['primary'] = strtok($resolved_prim, '?');
                 }
             }
             if (!$include_media) {
-                // Ultra-lean public payload (~90% smaller than full admin state)
+                // Ultra-lean public payload with sourceUrl, masterUrl, and imageContentHash preserved
                 $slim_entry = ['primary' => $ov_entry['primary']];
                 if (!empty($ov_entry['gallery']) && is_array($ov_entry['gallery']) && count($ov_entry['gallery']) > 1) {
                     $slim_gal = [];
                     foreach (array_slice($ov_entry['gallery'], 0, 4) as $g_url) {
-                        $rg = $resolve_upload_url($g_url);
+                        $rg = $resolve_upload_url($g_url, $ov_src_url);
                         if ($rg !== '') $slim_gal[] = strtok($rg, '?');
                     }
                     if (count($slim_gal) > 1) $slim_entry['gallery'] = $slim_gal;
                 }
                 if (!empty($ov_entry['locked'])) $slim_entry['locked'] = true;
                 if (!empty($ov_entry['serverVerified'])) $slim_entry['serverVerified'] = true;
+                if ($ov_src_url !== '' && preg_match('/^https?:\/\//i', $ov_src_url)) {
+                    $slim_entry['sourceUrl'] = $ov_src_url;
+                }
+                if ($resolved_master_url !== '' && $resolved_master_url !== $ov_entry['primary']) {
+                    $slim_entry['masterUrl'] = $resolved_master_url;
+                }
+                if (!empty($ov_entry['imageContentHash'])) {
+                    $slim_entry['imageContentHash'] = substr((string)$ov_entry['imageContentHash'], 0, 32);
+                }
                 if (!empty($ov_entry['updatedBy'])) $slim_entry['updatedBy'] = $ov_entry['updatedBy'];
                 if (!empty($ov_entry['updatedAt'])) $slim_entry['updatedAt'] = $ov_entry['updatedAt'];
                 if (!empty($ov_entry['imageUpdatedAt'])) $slim_entry['imageUpdatedAt'] = $ov_entry['imageUpdatedAt'];
@@ -9501,58 +9559,108 @@ switch ($action) {
                 }
             }
 
-            // PASS 2: Fast bounded Wikimedia fetch ONLY in single-item interactive mode (skipped in fastBatchMode to prevent PHP/Chrome timeouts)
-            if (!$af_fast_batch && $chosen_url === '' && function_exists('curl_init')) {
+            // PASS 2: Fast bounded Bing + Wikimedia live image fetch (runs even in batch mode since batches are small 4-8 items, or whenever forceRepatch is true)
+            if (($chosen_url === '' || $af_force_repatch) && function_exists('curl_init') && count($af_raw_items) <= 16) {
                 $wm_queries_af = [];
-                if (!empty($words_af)) $wm_queries_af[] = implode(' ', array_slice($words_af, 0, 3));
-                elseif ($cat_query_af !== '') $wm_queries_af[] = $cat_query_af;
+                if (!empty($words_af)) $wm_queries_af[] = implode(' ', array_slice($words_af, 0, 4));
+                if ($cat_query_af !== '') $wm_queries_af[] = $cat_query_af;
                 $auto_slug_af = substr(trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($it_title)), '-'), 0, 34) ?: 'item';
-                foreach ($wm_queries_af as $q_af) {
-                    $wm_u = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' . rawurlencode($q_af . ' filetype:bitmap') . '&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json';
-                    $ch_af = curl_init($wm_u);
-                    curl_setopt($ch_af, CURLOPT_RETURNTRANSFER, true);
-                    curl_setopt($ch_af, CURLOPT_TIMEOUT, 2);
-                    curl_setopt($ch_af, CURLOPT_CONNECTTIMEOUT, 1);
-                    curl_setopt($ch_af, CURLOPT_USERAGENT, 'TradeHeavenVisualCatalogBot/1.0 (https://tradeheaven.net)');
-                    $raw_wm = (string)curl_exec($ch_af);
-                    $code_wm = intval(curl_getinfo($ch_af, CURLINFO_HTTP_CODE));
-                    curl_close($ch_af);
-                    if ($code_wm === 200 && $raw_wm !== '') {
-                        $wm_data = json_decode($raw_wm, true);
-                        $wm_pages = $wm_data['query']['pages'] ?? [];
-                        $dl_tries = 0;
-                        foreach ($wm_pages as $pg_af) {
-                            if ($dl_tries >= 2) break;
-                            $info_af = $pg_af['imageinfo'][0] ?? null;
-                            if (!$info_af) continue;
-                            $mime_af = strtolower((string)($info_af['mime'] ?? ''));
-                            if (strpos($mime_af, 'jpeg') === false && strpos($mime_af, 'png') === false && strpos($mime_af, 'webp') === false) continue;
-                            $cu_af = trim((string)($info_af['thumburl'] ?? $info_af['url'] ?? ''));
-                            if ($cu_af === '' || !th_is_safe_public_http_url($cu_af)) continue;
-                            $u_hash_af = substr(sha1($cu_af), 0, 12);
-                            $local_fn_af = "auto-{$auto_slug_af}-{$u_hash_af}.jpg";
-                            $local_web_af = '/assets/uploads/' . $local_fn_af;
-                            if (isset($af_used_urls[$local_web_af])) continue;
-                            $local_fp_af = $uploads_dir_af . '/' . $local_fn_af;
-                            $dl_tries++;
-                            if (!file_exists($local_fp_af) || @filesize($local_fp_af) < 2000) {
-                                $ch_dl_af = curl_init($cu_af);
-                                curl_setopt($ch_dl_af, CURLOPT_RETURNTRANSFER, true);
-                                curl_setopt($ch_dl_af, CURLOPT_FOLLOWLOCATION, true);
-                                curl_setopt($ch_dl_af, CURLOPT_MAXREDIRS, 2);
-                                curl_setopt($ch_dl_af, CURLOPT_TIMEOUT, 2);
-                                curl_setopt($ch_dl_af, CURLOPT_CONNECTTIMEOUT, 1);
-                                curl_setopt($ch_dl_af, CURLOPT_USERAGENT, 'TradeHeavenVisualCatalogBot/1.0 (https://tradeheaven.net)');
-                                $bin_af = (string)curl_exec($ch_dl_af);
-                                $dl_code_af = intval(curl_getinfo($ch_dl_af, CURLINFO_HTTP_CODE));
-                                curl_close($ch_dl_af);
-                                if ($dl_code_af >= 200 && $dl_code_af < 300 && strlen($bin_af) > 2500) {
-                                    @file_put_contents($local_fp_af, $bin_af, LOCK_EX);
+
+                // 2A: Bing Image Search fast thumbnail extraction
+                foreach ($wm_queries_af as $q_bing) {
+                    $bing_u = 'https://www.bing.com/images/search?q=' . rawurlencode($q_bing . ' product photo') . '&form=HDRSC2&first=1';
+                    $ch_bg = curl_init($bing_u);
+                    curl_setopt($ch_bg, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch_bg, CURLOPT_TIMEOUT, 3);
+                    curl_setopt($ch_bg, CURLOPT_CONNECTTIMEOUT, 2);
+                    curl_setopt($ch_bg, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36');
+                    $raw_bg = (string)curl_exec($ch_bg);
+                    $code_bg = intval(curl_getinfo($ch_bg, CURLINFO_HTTP_CODE));
+                    curl_close($ch_bg);
+                    if ($code_bg === 200 && $raw_bg !== '' && preg_match_all('/https:\/\/tse[1-4]\.mm\.bing\.net\/th\/id\/OIP\.[A-Za-z0-9_-]+/', $raw_bg, $bg_matches)) {
+                        $bg_urls = array_values(array_unique($bg_matches[0] ?? []));
+                        $bg_tries = 0;
+                        foreach ($bg_urls as $bg_img_u) {
+                            if ($bg_tries >= 3) break;
+                            $full_bg_u = $bg_img_u . '?pid=Api';
+                            $u_hash_bg = substr(sha1($full_bg_u), 0, 12);
+                            $local_fn_bg = "trade-heaven-{$auto_slug_af}-{$u_hash_bg}.jpg";
+                            $local_web_bg = '/assets/uploads/' . $local_fn_bg;
+                            if (isset($af_used_urls[$local_web_bg]) || isset($af_used_urls[$full_bg_u])) continue;
+                            $local_fp_bg = $uploads_dir_af . '/' . $local_fn_bg;
+                            $bg_tries++;
+                            if (!file_exists($local_fp_bg) || @filesize($local_fp_bg) < 2000) {
+                                $ch_dl_bg = curl_init($full_bg_u);
+                                curl_setopt($ch_dl_bg, CURLOPT_RETURNTRANSFER, true);
+                                curl_setopt($ch_dl_bg, CURLOPT_FOLLOWLOCATION, true);
+                                curl_setopt($ch_dl_bg, CURLOPT_TIMEOUT, 3);
+                                curl_setopt($ch_dl_bg, CURLOPT_CONNECTTIMEOUT, 2);
+                                curl_setopt($ch_dl_bg, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+                                $bin_bg = (string)curl_exec($ch_dl_bg);
+                                $dl_code_bg = intval(curl_getinfo($ch_dl_bg, CURLINFO_HTTP_CODE));
+                                curl_close($ch_dl_bg);
+                                if ($dl_code_bg >= 200 && $dl_code_bg < 300 && strlen($bin_bg) > 2500) {
+                                    @file_put_contents($local_fp_bg, $bin_bg, LOCK_EX);
                                 }
                             }
-                            if (file_exists($local_fp_af) && @filesize($local_fp_af) > 2000) {
-                                $chosen_url = $local_web_af;
+                            if (file_exists($local_fp_bg) && @filesize($local_fp_bg) > 2000) {
+                                $chosen_url = $local_web_bg;
+                                $af_used_urls[$full_bg_u] = $it_id;
                                 break 2;
+                            }
+                        }
+                    }
+                }
+
+                // 2B: Wikimedia Commons fallback if Bing did not yield an unused photo
+                if ($chosen_url === '' || ($af_force_repatch && $chosen_url === $old_base_af)) {
+                    foreach ($wm_queries_af as $q_af) {
+                        $wm_u = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' . rawurlencode($q_af . ' filetype:bitmap') . '&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json';
+                        $ch_af = curl_init($wm_u);
+                        curl_setopt($ch_af, CURLOPT_RETURNTRANSFER, true);
+                        curl_setopt($ch_af, CURLOPT_TIMEOUT, 2);
+                        curl_setopt($ch_af, CURLOPT_CONNECTTIMEOUT, 1);
+                        curl_setopt($ch_af, CURLOPT_USERAGENT, 'TradeHeavenVisualCatalogBot/1.0 (https://tradeheaven.net)');
+                        $raw_wm = (string)curl_exec($ch_af);
+                        $code_wm = intval(curl_getinfo($ch_af, CURLINFO_HTTP_CODE));
+                        curl_close($ch_af);
+                        if ($code_wm === 200 && $raw_wm !== '') {
+                            $wm_data = json_decode($raw_wm, true);
+                            $wm_pages = $wm_data['query']['pages'] ?? [];
+                            $dl_tries = 0;
+                            foreach ($wm_pages as $pg_af) {
+                                if ($dl_tries >= 2) break;
+                                $info_af = $pg_af['imageinfo'][0] ?? null;
+                                if (!$info_af) continue;
+                                $mime_af = strtolower((string)($info_af['mime'] ?? ''));
+                                if (strpos($mime_af, 'jpeg') === false && strpos($mime_af, 'png') === false && strpos($mime_af, 'webp') === false) continue;
+                                $cu_af = trim((string)($info_af['thumburl'] ?? $info_af['url'] ?? ''));
+                                if ($cu_af === '' || !th_is_safe_public_http_url($cu_af)) continue;
+                                $u_hash_af = substr(sha1($cu_af), 0, 12);
+                                $local_fn_af = "auto-{$auto_slug_af}-{$u_hash_af}.jpg";
+                                $local_web_af = '/assets/uploads/' . $local_fn_af;
+                                if (isset($af_used_urls[$local_web_af])) continue;
+                                $local_fp_af = $uploads_dir_af . '/' . $local_fn_af;
+                                $dl_tries++;
+                                if (!file_exists($local_fp_af) || @filesize($local_fp_af) < 2000) {
+                                    $ch_dl_af = curl_init($cu_af);
+                                    curl_setopt($ch_dl_af, CURLOPT_RETURNTRANSFER, true);
+                                    curl_setopt($ch_dl_af, CURLOPT_FOLLOWLOCATION, true);
+                                    curl_setopt($ch_dl_af, CURLOPT_MAXREDIRS, 2);
+                                    curl_setopt($ch_dl_af, CURLOPT_TIMEOUT, 2);
+                                    curl_setopt($ch_dl_af, CURLOPT_CONNECTTIMEOUT, 1);
+                                    curl_setopt($ch_dl_af, CURLOPT_USERAGENT, 'TradeHeavenVisualCatalogBot/1.0 (https://tradeheaven.net)');
+                                    $bin_af = (string)curl_exec($ch_dl_af);
+                                    $dl_code_af = intval(curl_getinfo($ch_dl_af, CURLINFO_HTTP_CODE));
+                                    curl_close($ch_dl_af);
+                                    if ($dl_code_af >= 200 && $dl_code_af < 300 && strlen($bin_af) > 2500) {
+                                        @file_put_contents($local_fp_af, $bin_af, LOCK_EX);
+                                    }
+                                }
+                                if (file_exists($local_fp_af) && @filesize($local_fp_af) > 2000) {
+                                    $chosen_url = $local_web_af;
+                                    break 2;
+                                }
                             }
                         }
                     }
