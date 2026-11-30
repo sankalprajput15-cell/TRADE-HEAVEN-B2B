@@ -53,7 +53,34 @@ export interface ProductImageOverrideEntry {
   replacedOldUrls?: string[];
   imageSource?: string;
   sourceUrl?: string;
+  masterUrl?: string;
   imageContentHash?: string;
+}
+
+export interface DuplicateImagePeer {
+  id: string;
+  title?: string;
+  url: string;
+  type?: string;
+}
+
+export interface DuplicateImageRecordMatch {
+  id: string;
+  url: string;
+  isDuplicate: boolean;
+  matchedBy: 'hash' | 'url';
+  contentHash?: string;
+  matchCount: number;
+  peers: DuplicateImagePeer[];
+}
+
+export interface DuplicateImageSummary {
+  byRecordId: Record<string, DuplicateImageRecordMatch>;
+  byUrl: Record<string, DuplicateImageRecordMatch>;
+  byHash: Record<string, DuplicateImagePeer[]>;
+  duplicateRecordIds: string[];
+  totalDuplicateGroups: number;
+  newlyHashedCount?: number;
 }
 
 export interface MediaLibraryItem {
@@ -293,6 +320,9 @@ class ProductImageManagerService {
   private syncChannel: BroadcastChannel | null = null;
   private urlVersionMap: Map<string, string> = new Map();
   private persistDebounceTimer: number | null = null;
+  private urlHashCache: Map<string, string> = new Map();
+  private urlHashInFlight: Map<string, Promise<string | null>> = new Map();
+  private urlHashFailedSet: Set<string> = new Set();
 
   constructor() {
     this.state = this.loadFromLocalStorage();
@@ -727,6 +757,10 @@ class ProductImageManagerService {
         ...(v.locked === true ? { locked: true } : {}),
         ...(v.serverVerified === true ? { serverVerified: true } : {}),
         ...(v.verifiedAt ? { verifiedAt: String(v.verifiedAt) } : {}),
+        ...(v.imageSource ? { imageSource: String(v.imageSource) } : {}),
+        ...(v.sourceUrl ? { sourceUrl: String(v.sourceUrl) } : {}),
+        ...(v.masterUrl ? { masterUrl: String(v.masterUrl) } : {}),
+        ...(v.imageContentHash ? { imageContentHash: String(v.imageContentHash).trim() } : {}),
         ...(replacedOldUrls && replacedOldUrls.length > 0 ? { replacedOldUrls } : {})
       };
     }
@@ -940,14 +974,17 @@ class ProductImageManagerService {
             ? stateSnapshot.globalDefaultImage
             : null,
         categoryOverrides: stateSnapshot.categoryOverrides || {},
-        urlReplacements: stateSnapshot.urlReplacements || {},
-        mediaLibrary: (stateSnapshot.mediaLibrary || []).filter(m => m?.url && !m.url.startsWith('data:')).slice(0, 120)
+        urlReplacements: {},
+        mediaLibrary: (stateSnapshot.mediaLibrary || []).filter(m => m?.url && !m.url.startsWith('data:')).slice(0, 60)
       };
       const serialized = JSON.stringify(compactState);
       this.memoryStorage.set(STORAGE_KEY, serialized);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, serialized);
-      } catch {}
+      // Avoid blocking main thread with localStorage QuotaExceededError when state > 2MB (IndexedDB stores full state asynchronously)
+      if (serialized.length < 2_000_000) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, serialized);
+        } catch {}
+      }
       this.syncCachedProductsInLocalStorage();
     } catch (err) {
       console.warn('[ProductImageManagerService] Error saving to persistent storage:', err);
@@ -1340,12 +1377,12 @@ class ProductImageManagerService {
           Object.keys((window as any).__TH_BOOT__.criticalOverrides).length > 0
         );
 
-        // Notify UI components when image URLs/timestamps actually changed, on explicit refresh, or if boot payload wasn't already injected
+        // Notify UI components when image URLs/timestamps actually changed, on explicit refresh, or upon initial hydration of the full override map
         if (
           prevVisualHash !== nextVisualHash ||
           activityTimestampsChanged ||
           opts?.emitEvenIfUnchanged ||
-          (wasUnhydrated && !hasBootOverrides)
+          wasUnhydrated
         ) {
           this.saveToLocalStorage({ action: 'sync_from_server' });
         } else if (wasUnhydrated) {
@@ -1393,6 +1430,9 @@ class ProductImageManagerService {
       verifiedAt?: string;
       replacedOldUrls?: string[];
       deletedOldUrls?: string[];
+      imageContentHash?: string;
+      sourceUrl?: string;
+      masterUrl?: string;
     }>
   ): void {
     if (!Array.isArray(entries) || entries.length === 0) return;
@@ -1443,6 +1483,13 @@ class ProductImageManagerService {
       if (Array.isArray(item.deletedOldUrls) && item.deletedOldUrls.length > 0) {
         allDeletedToPrune.push(...item.deletedOldUrls);
       }
+      const resolvedHash =
+        (item.imageContentHash ? String(item.imageContentHash).trim() : '') ||
+        this.urlHashCache.get(cleanBase) ||
+        undefined;
+      if (resolvedHash) {
+        this.urlHashCache.set(cleanBase, resolvedHash);
+      }
 
       this.state.overrides[cleanId] = {
         primary: cleanUrl,
@@ -1460,6 +1507,9 @@ class ProductImageManagerService {
         locked: item.revert ? false : (item.locked ?? true),
         serverVerified: item.revert ? false : (item.serverVerified ?? true),
         ...(item.verifiedAt ? { verifiedAt: item.verifiedAt } : !item.revert ? { verifiedAt: nowIso } : {}),
+        ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+        ...(item.masterUrl ? { masterUrl: item.masterUrl } : {}),
+        ...(resolvedHash ? { imageContentHash: resolvedHash } : {}),
         ...(mergedReplaced.length > 0 ? { replacedOldUrls: mergedReplaced } : {})
       };
       if (!item.revert) {
@@ -1553,6 +1603,521 @@ class ProductImageManagerService {
       this.endWrite();
     }
     return false;
+  }
+
+  /**
+   * Forces the browser to discard cached, possibly stale image overrides across memory,
+   * localStorage, IndexedDB, Cache Storage, and URL caches, and optionally re-syncs fresh state from the server.
+   */
+  public async clearCache(options?: { resyncFromServer?: boolean }): Promise<ProductImageSystemState> {
+    if (typeof window !== 'undefined' && this.persistDebounceTimer !== null) {
+      window.clearTimeout(this.persistDebounceTimer);
+      this.persistDebounceTimer = null;
+    }
+
+    normalizedAssetUrlCache.clear();
+    this.memoryStorage.clear();
+    this.urlVersionMap.clear();
+    this.localMutationTimes.clear();
+    this.locallyDeletedIds.clear();
+    this.productActivityMap.clear();
+    this.urlHashCache.clear();
+    this.urlHashInFlight.clear();
+    this.urlHashFailedSet.clear();
+    this.isHydratedFromServer = false;
+    this.hydrationPromise = null;
+    this.lastServerSyncAt = 0;
+    this.lastLocalMutationAt = 0;
+    this.stateWriteVersion += 1;
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(LEGACY_OVERRIDES_KEY);
+        window.localStorage.removeItem(PRODUCTS_CACHE_KEY);
+        window.localStorage.removeItem('cached_products');
+        window.localStorage.removeItem('tradeheaven_product_images_sync_ping');
+        window.localStorage.removeItem('th_image_hash_cache_v1');
+      } catch {}
+
+      try {
+        const boot = (window as any).__TH_BOOT__;
+        if (boot && typeof boot === 'object') {
+          if (boot.criticalOverrides) boot.criticalOverrides = {};
+          if (boot.categoryOverrides) boot.categoryOverrides = {};
+          boot.globalDefaultImage = null;
+        }
+      } catch {}
+
+      // Clear IndexedDB cached image system state
+      try {
+        const db = await this.openIndexedDb();
+        if (db) {
+          await new Promise<void>((resolve) => {
+            try {
+              const tx = db.transaction(IDB_STORE, 'readwrite');
+              const store = tx.objectStore(IDB_STORE);
+              store.delete(IDB_KEY);
+              store.clear();
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+              tx.onabort = () => resolve();
+            } catch {
+              resolve();
+            }
+          });
+        }
+      } catch {}
+
+      // Clear Cache Storage entries for cached API/image responses if available
+      try {
+        if ('caches' in window && window.caches) {
+          const cacheKeys = await window.caches.keys();
+          await Promise.all(
+            cacheKeys.map(async (key) => {
+              if (/image|product|asset|upload|tradeheaven/i.test(key)) {
+                await window.caches.delete(key).catch(() => false);
+                return;
+              }
+              try {
+                const cache = await window.caches.open(key);
+                const reqs = await cache.keys();
+                await Promise.all(
+                  reqs
+                    .filter(r => /product-images|\/assets\/uploads\//i.test(r.url))
+                    .map(r => cache.delete(r))
+                );
+              } catch {}
+            })
+          );
+        }
+      } catch {}
+    }
+
+    this.state = this.getInitialEmptyState();
+    this.rebuildUrlVersionMap();
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tradeheaven_image_cache_cleared', { detail: { timestamp: Date.now() } }));
+      this.notifyListeners();
+    }
+
+    if (options?.resyncFromServer !== false && typeof window !== 'undefined') {
+      this.hydrationPromise = this.syncFromServer(true, false, {
+        bypassCooldown: true,
+        emitEvenIfUnchanged: true
+      });
+      await this.hydrationPromise;
+    }
+
+    return this.state;
+  }
+
+  /**
+   * Computes a SHA-256 hex digest using browser-native Web Crypto subtle.digest.
+   */
+  public async computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
+    const subtle = typeof globalThis !== 'undefined' ? globalThis.crypto?.subtle : undefined;
+    if (subtle && typeof subtle.digest === 'function') {
+      const digest = await subtle.digest('SHA-256', buffer);
+      const bytes = new Uint8Array(digest);
+      let hex = '';
+      for (let i = 0; i < bytes.length; i++) {
+        hex += bytes[i].toString(16).padStart(2, '0');
+      }
+      return hex;
+    }
+    // Deterministic 64-bit FNV hex fallback only if SubtleCrypto is unavailable in environment
+    const bytes = new Uint8Array(buffer);
+    let h1 = 2166136261 >>> 0;
+    let h2 = 33554467 >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h1 ^= bytes[i];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+      h2 ^= bytes[i] ^ (i & 0xff);
+      h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return `fallback-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+  }
+
+  public async computeImageContentHash(source: Blob | ArrayBuffer | Uint8Array): Promise<string> {
+    if (source instanceof ArrayBuffer) {
+      return this.computeSha256Hex(source);
+    }
+    if (source instanceof Uint8Array) {
+      const copy = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+      return this.computeSha256Hex(copy as ArrayBuffer);
+    }
+    const buf = await source.arrayBuffer();
+    return this.computeSha256Hex(buf);
+  }
+
+  private decodeDataUrlToBytes(dataUrl: string): Uint8Array | null {
+    try {
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx === -1) return null;
+      const meta = dataUrl.slice(0, commaIdx);
+      const payload = dataUrl.slice(commaIdx + 1);
+      if (meta.includes(';base64')) {
+        const bin = atob(payload);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+      return new TextEncoder().encode(decodeURIComponent(payload));
+    } catch {
+      return null;
+    }
+  }
+
+  public getNormalizedBaseImageUrl(rawUrl?: string | null): string {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    if (rawUrl.startsWith('data:')) return rawUrl;
+    return normalizeProductAssetUrl(rawUrl).split('?')[0].split('#')[0].trim();
+  }
+
+  public getCachedContentHash(urlOrId?: string | null): string | undefined {
+    const key = String(urlOrId || '').trim();
+    if (!key) return undefined;
+    const ov = this.state.overrides[key] || this.state.overrides[key.toLowerCase()];
+    if (ov?.imageContentHash) return ov.imageContentHash;
+    const base = this.getNormalizedBaseImageUrl(key);
+    if (base && this.urlHashCache.has(base)) {
+      return this.urlHashCache.get(base);
+    }
+    return undefined;
+  }
+
+  /**
+   * Fetches or decodes an image URL and computes its SHA-256 content hash via SubtleCrypto,
+   * memoizing the hash by canonical URL for instant duplicate comparisons.
+   */
+  public async computeImageUrlContentHash(rawUrl: string): Promise<string | null> {
+    const cleanUrl = this.getNormalizedBaseImageUrl(rawUrl);
+    if (!cleanUrl || isGenericOrPlaceholderImageUrl(cleanUrl)) return null;
+    if (!cleanUrl.startsWith('data:') && this.urlHashCache.has(cleanUrl)) {
+      return this.urlHashCache.get(cleanUrl) || null;
+    }
+    if (!cleanUrl.startsWith('data:') && this.urlHashFailedSet.has(cleanUrl)) {
+      return null;
+    }
+
+    const cacheSet = (hash: string) => {
+      if (!cleanUrl.startsWith('data:')) {
+        if (this.urlHashCache.size > 5000) {
+          this.urlHashCache.clear();
+        }
+        this.urlHashFailedSet.delete(cleanUrl);
+        this.urlHashCache.set(cleanUrl, hash);
+      }
+      return hash;
+    };
+
+    if (cleanUrl.startsWith('data:')) {
+      const bytes = this.decodeDataUrlToBytes(cleanUrl);
+      if (!bytes) return null;
+      return this.computeImageContentHash(bytes);
+    }
+
+    const existingFlight = this.urlHashInFlight.get(cleanUrl);
+    if (existingFlight) return existingFlight;
+
+    const job = (async (): Promise<string | null> => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const res = await fetch(cleanUrl, {
+          cache: 'force-cache',
+          mode: cleanUrl.startsWith('/') ? 'same-origin' : 'cors'
+        });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 0) {
+            const hex = await this.computeSha256Hex(buf);
+            return cacheSet(hex);
+          }
+        }
+      } catch {
+        // Fall through to canvas pixel hash if remote host lacks CORS on fetch
+      }
+
+      try {
+        const blob = await new Promise<Blob | null>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              const w = Math.min(256, img.naturalWidth || 128);
+              const h = Math.min(256, img.naturalHeight || 128);
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, w);
+              canvas.height = Math.max(1, h);
+              const ctx = canvas.getContext('2d');
+              if (!ctx) return resolve(null);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              canvas.toBlob((b) => resolve(b), 'image/png');
+            } catch {
+              resolve(null);
+            }
+          };
+          img.onerror = () => resolve(null);
+          img.src = cleanUrl;
+        });
+        if (blob) {
+          const hex = await this.computeImageContentHash(blob);
+          return cacheSet(hex);
+        }
+      } catch {}
+
+      if (!cleanUrl.startsWith('data:')) {
+        if (this.urlHashFailedSet.size > 5000) {
+          this.urlHashFailedSet.clear();
+        }
+        this.urlHashFailedSet.add(cleanUrl);
+      }
+      return null;
+    })().finally(() => {
+      this.urlHashInFlight.delete(cleanUrl);
+    });
+
+    this.urlHashInFlight.set(cleanUrl, job);
+    return job;
+  }
+
+  /**
+   * Compares a candidate file, dataUrl, or URL against all stored records (comparing both
+   * SubtleCrypto SHA-256 content hashes and normalized asset URLs) to detect duplicate images.
+   */
+  public async compareImageAgainstStoredRecords(input: {
+    file?: Blob;
+    dataUrl?: string;
+    url?: string;
+    excludeId?: string;
+  }): Promise<{
+    hash: string | null;
+    isDuplicate: boolean;
+    matchingRecords: Array<{ id: string; url: string; matchedBy: 'hash' | 'url'; updatedAt?: string }>;
+  }> {
+    let candidateHash: string | null = null;
+    if (input.file) {
+      candidateHash = await this.computeImageContentHash(input.file);
+    } else if (input.dataUrl) {
+      const bytes = this.decodeDataUrlToBytes(input.dataUrl);
+      if (bytes) candidateHash = await this.computeImageContentHash(bytes);
+    } else if (input.url) {
+      candidateHash = await this.computeImageUrlContentHash(input.url);
+    }
+
+    const candidateUrlBase = input.url ? this.getNormalizedBaseImageUrl(input.url) : '';
+    const exclude = String(input.excludeId || '').trim();
+    const matches: Array<{ id: string; url: string; matchedBy: 'hash' | 'url'; updatedAt?: string }> = [];
+
+    for (const [id, entry] of Object.entries(this.state.overrides || {})) {
+      if (!entry?.primary) continue;
+      if (exclude && id === exclude) continue;
+      const entryUrlBase = this.getNormalizedBaseImageUrl(entry.primary);
+      const entryHash = entry.imageContentHash || (entryUrlBase ? this.urlHashCache.get(entryUrlBase) : undefined);
+
+      if (candidateHash && entryHash && entryHash === candidateHash) {
+        matches.push({
+          id,
+          url: entry.primary,
+          matchedBy: 'hash',
+          updatedAt: entry.updatedAt
+        });
+      } else if (candidateUrlBase && entryUrlBase && entryUrlBase === candidateUrlBase && !isGenericOrPlaceholderImageUrl(entryUrlBase)) {
+        matches.push({
+          id,
+          url: entry.primary,
+          matchedBy: 'url',
+          updatedAt: entry.updatedAt
+        });
+      }
+    }
+
+    return {
+      hash: candidateHash,
+      isDuplicate: matches.length > 0,
+      matchingRecords: matches
+    };
+  }
+
+  /**
+   * Builds a duplicate map across all stored records plus any extra marketplace dashboard listings
+   * using SHA-256 content hashes (via SubtleCrypto) and canonical asset URLs.
+   */
+  public findDuplicateRecords(
+    extraRecords: Array<{ id: string; title?: string; url?: string; type?: string }> = []
+  ): DuplicateImageSummary {
+    type RecordNode = { id: string; title?: string; url: string; baseUrl: string; hash?: string; type?: string };
+    const recordMap = new Map<string, RecordNode>();
+
+    for (const [id, entry] of Object.entries(this.state.overrides || {})) {
+      if (!entry?.primary) continue;
+      const baseUrl = this.getNormalizedBaseImageUrl(entry.primary);
+      if (!baseUrl || isGenericOrPlaceholderImageUrl(baseUrl)) continue;
+      const hash = entry.imageContentHash || this.urlHashCache.get(baseUrl);
+      recordMap.set(id, {
+        id,
+        url: entry.primary,
+        baseUrl,
+        hash,
+        type: id.startsWith('rfq-') ? 'RFQ' : id.startsWith('cat-') ? 'CATEGORY' : 'PRODUCT'
+      });
+    }
+
+    for (const rec of extraRecords) {
+      const cleanId = String(rec?.id || '').trim();
+      if (!cleanId) continue;
+      const resolvedUrl = this.resolveImageSrc({
+        src: rec.url,
+        productId: cleanId,
+        productTitle: rec.title
+      }) || rec.url || '';
+      const baseUrl = this.getNormalizedBaseImageUrl(resolvedUrl);
+      if (!baseUrl || isGenericOrPlaceholderImageUrl(baseUrl)) continue;
+      const existing = recordMap.get(cleanId);
+      const ov = this.state.overrides[cleanId];
+      const hash = ov?.imageContentHash || this.urlHashCache.get(baseUrl) || existing?.hash;
+      recordMap.set(cleanId, {
+        id: cleanId,
+        title: rec.title || existing?.title,
+        url: resolvedUrl,
+        baseUrl,
+        hash,
+        type: rec.type || existing?.type || 'PRODUCT'
+      });
+    }
+
+    const byHashRaw = new Map<string, DuplicateImagePeer[]>();
+    const byUrlRaw = new Map<string, DuplicateImagePeer[]>();
+
+    for (const node of recordMap.values()) {
+      const peer: DuplicateImagePeer = {
+        id: node.id,
+        title: node.title,
+        url: node.url,
+        type: node.type
+      };
+      if (node.hash) {
+        const list = byHashRaw.get(node.hash) || [];
+        list.push(peer);
+        byHashRaw.set(node.hash, list);
+      }
+      if (node.baseUrl) {
+        const list = byUrlRaw.get(node.baseUrl) || [];
+        list.push(peer);
+        byUrlRaw.set(node.baseUrl, list);
+      }
+    }
+
+    const byRecordId: Record<string, DuplicateImageRecordMatch> = {};
+    const byUrl: Record<string, DuplicateImageRecordMatch> = {};
+    const byHash: Record<string, DuplicateImagePeer[]> = {};
+    const duplicateGroups = new Set<string>();
+
+    for (const [hash, peers] of byHashRaw.entries()) {
+      if (peers.length > 1) {
+        byHash[hash] = peers;
+      }
+    }
+
+    for (const node of recordMap.values()) {
+      const hashPeers = node.hash ? (byHashRaw.get(node.hash) || []) : [];
+      const urlPeers = node.baseUrl ? (byUrlRaw.get(node.baseUrl) || []) : [];
+
+      const mergedPeerMap = new Map<string, DuplicateImagePeer>();
+      for (const p of hashPeers) mergedPeerMap.set(p.id, p);
+      for (const p of urlPeers) mergedPeerMap.set(p.id, p);
+
+      const allGroupPeers = Array.from(mergedPeerMap.values());
+      if (allGroupPeers.length > 1) {
+        const otherPeers = allGroupPeers.filter(p => p.id !== node.id);
+        const matchedBy: 'hash' | 'url' = hashPeers.length > 1 ? 'hash' : 'url';
+        const match: DuplicateImageRecordMatch = {
+          id: node.id,
+          url: node.url,
+          isDuplicate: true,
+          matchedBy,
+          contentHash: node.hash,
+          matchCount: allGroupPeers.length,
+          peers: otherPeers
+        };
+        byRecordId[node.id] = match;
+        if (node.baseUrl) byUrl[node.baseUrl] = match;
+        duplicateGroups.add(node.hash ? `h:${node.hash}` : `u:${node.baseUrl}`);
+      }
+    }
+
+    return {
+      byRecordId,
+      byUrl,
+      byHash,
+      duplicateRecordIds: Object.keys(byRecordId),
+      totalDuplicateGroups: duplicateGroups.size
+    };
+  }
+
+  /**
+   * Computes SubtleCrypto SHA-256 content hashes for the provided records/images if not yet hashed,
+   * updates local override & hash caches, and returns duplicate comparison results against stored records.
+   */
+  public async scanAndCompareContentHashes(
+    records: Array<{ id: string; title?: string; url?: string; type?: string }> = [],
+    options?: { concurrency?: number; forceRecompute?: boolean }
+  ): Promise<DuplicateImageSummary> {
+    const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 4));
+    const uniqueUrlTargets: Array<{ id: string; baseUrl: string }> = [];
+    const seenUrls = new Set<string>();
+
+    for (const rec of records) {
+      const resolvedUrl =
+        this.resolveImageSrc({
+          src: rec.url,
+          productId: rec.id,
+          productTitle: rec.title
+        }) || rec.url || '';
+      const baseUrl = this.getNormalizedBaseImageUrl(resolvedUrl);
+      if (!baseUrl || isGenericOrPlaceholderImageUrl(baseUrl) || baseUrl.startsWith('data:')) continue;
+      const alreadyHasHash =
+        !options?.forceRecompute &&
+        (Boolean(this.urlHashCache.get(baseUrl)) || Boolean(this.state.overrides[rec.id]?.imageContentHash));
+      const alreadyFailed = !options?.forceRecompute && this.urlHashFailedSet.has(baseUrl);
+      if (alreadyHasHash || alreadyFailed || seenUrls.has(baseUrl)) continue;
+      seenUrls.add(baseUrl);
+      uniqueUrlTargets.push({ id: rec.id, baseUrl });
+    }
+
+    let cursor = 0;
+    let newlyHashedCount = 0;
+
+    const worker = async () => {
+      while (cursor < uniqueUrlTargets.length) {
+        const idx = cursor++;
+        const item = uniqueUrlTargets[idx];
+        if (!item) continue;
+        const hash = await this.computeImageUrlContentHash(item.baseUrl);
+        if (hash) {
+          newlyHashedCount += 1;
+          for (const [, entry] of Object.entries(this.state.overrides || {})) {
+            if (!entry?.primary) continue;
+            if (this.getNormalizedBaseImageUrl(entry.primary) === item.baseUrl && entry.imageContentHash !== hash) {
+              entry.imageContentHash = hash;
+            }
+          }
+        }
+      }
+    };
+
+    if (uniqueUrlTargets.length > 0) {
+      await Promise.all(Array.from({ length: Math.min(concurrency, uniqueUrlTargets.length) }, () => worker()));
+    }
+
+    return {
+      ...this.findDuplicateRecords(records),
+      newlyHashedCount
+    };
   }
 
   /**
@@ -2237,6 +2802,16 @@ class ProductImageManagerService {
         options?.filters
       );
 
+      let uploadedContentHash: string | undefined;
+      try {
+        const convertedBytes = this.decodeDataUrlToBytes(converted.dataUrl);
+        if (convertedBytes) {
+          uploadedContentHash = await this.computeImageContentHash(convertedBytes);
+        } else {
+          uploadedContentHash = await this.computeImageContentHash(file);
+        }
+      } catch {}
+
       let finalUrl = converted.dataUrl;
       let finalFormat = converted.extension.toUpperCase();
       let finalName = converted.fileName;
@@ -2258,6 +2833,7 @@ class ProductImageManagerService {
         category: options?.category,
         applyToAll: options?.applyToAll,
         oldUrlToReplace: cleanOldUrl,
+        imageContentHash: uploadedContentHash,
         updatedBy: 'admin-manual'
       };
 
@@ -2344,6 +2920,9 @@ class ProductImageManagerService {
       this.pruneDeletedUrlsFromMemory(deletedOldUrls);
       const deletedBaseSet = new Set(deletedOldUrls.map(u => String(u).trim().split('?')[0]));
       const finalBaseUrl = finalUrl.split('?')[0];
+      if (uploadedContentHash && finalBaseUrl) {
+        this.urlHashCache.set(finalBaseUrl, uploadedContentHash);
+      }
 
       // Record in local media library
       const mediaItem: MediaLibraryItem = {
@@ -2408,6 +2987,7 @@ class ProductImageManagerService {
               locked: true,
               serverVerified: true,
               verifiedAt: nowIso,
+              ...(uploadedContentHash ? { imageContentHash: uploadedContentHash } : {}),
               ...(mergedOldUrls.length > 0 ? { replacedOldUrls: mergedOldUrls } : {})
             };
             this.recordProductActivityTimestamp(k, activityTs, false);
@@ -2455,6 +3035,7 @@ class ProductImageManagerService {
           locked: true,
           serverVerified: true,
           verifiedAt: nowIso,
+          ...(uploadedContentHash ? { imageContentHash: uploadedContentHash } : {}),
           ...(replacedOldUrls.length > 0 ? { replacedOldUrls } : {})
         };
         this.recordProductActivityTimestamp(cleanPid, activityTs, false);
@@ -2795,6 +3376,7 @@ class ProductImageManagerService {
         ])
       ).filter(u => u && u !== cleanPrimaryBase);
 
+      const computedHash = (await this.computeImageUrlContentHash(cleanPrimaryBase).catch(() => null)) || undefined;
       this.state.overrides[cleanId] = {
         primary: cleanPrimary,
         gallery: resolvedGallery,
@@ -2805,6 +3387,7 @@ class ProductImageManagerService {
         locked: true,
         serverVerified: true,
         verifiedAt: nowIso,
+        ...(computedHash ? { imageContentHash: computedHash } : {}),
         ...(replacedOldUrls.length > 0 ? { replacedOldUrls } : {})
       };
       this.recordProductActivityTimestamp(cleanId, versionTs, false);

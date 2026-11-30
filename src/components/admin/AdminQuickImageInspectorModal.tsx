@@ -260,14 +260,8 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
           deletedOldUrls
         }
       ]);
-      try {
-        await productImageManagerService.syncFromServer(true, false, { bypassCooldown: true });
-      } catch {
-        // ignore sync errors
-      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
-        window.dispatchEvent(new Event('tradeheaven_products_updated'));
       }
       onImageUpdated(product.id, newUrl, activityMs, {
         deletedOldUrls,

@@ -25,6 +25,7 @@ import { MultiImageBatchUploader } from './MultiImageBatchUploader';
 import { WholeSiteImageStudio } from './WholeSiteImageStudio';
 import { ImageCdnAcceleratorWidget } from './ImageCdnAcceleratorWidget';
 import { autoSeoEngine, AutoSeoRecord } from '../../services/autoSeoEngine';
+import { compressAndOptimizeSiteImages } from '../../services/siteImageControlService';
 import { useSiteContent } from '../../context/SiteContentContext';
 import {
   Image as ImageIcon,
@@ -54,7 +55,8 @@ import {
   Sun,
   Edit,
   AlertTriangle,
-  Zap
+  Zap,
+  Minimize2
 } from 'lucide-react';
 
 export interface DeleteImageConfirmationState {
@@ -451,8 +453,13 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
       setSystemState({ ...st });
       setAllProducts(prev => productImageManagerService.applyOverridesToProductList(prev));
     };
-    const handleProductsUpdated = () => {
-      refreshState();
+    const handleProductsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.deletedId || detail?.product || detail?.forceFetch) {
+        refreshState();
+      } else {
+        handleImagesUpdated();
+      }
     };
     const handleSeoUpdated = () => {
       setSeoRecords(autoSeoEngine.getAllSeoRecords());
@@ -1118,6 +1125,39 @@ export const DedicatedProductImageSystem: React.FC<DedicatedProductImageSystemPr
                   {systemState.globalDefaultImage ? allProducts.length : customizedCount}
                 </div>
               </div>
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={async () => {
+                  setIsUploading(true);
+                  try {
+                    const result = await compressAndOptimizeSiteImages({
+                      scope: 'HIGH_RES_AND_NON_WEBP',
+                      maxDimension: 1000,
+                      quality: 80,
+                      thresholdKB: 90,
+                      limit: 600
+                    });
+                    await refreshState();
+                    const savedMB = (result.savedBytes / (1024 * 1024)).toFixed(2);
+                    showToast(
+                      'success',
+                      result.optimizedCount > 0
+                        ? `Compressed & optimized ${result.optimizedCount} high-res/non-WebP product image(s) to WebP (saved ${savedMB} MB / ${result.savedPercent}%).`
+                        : `Scanned ${result.totalScanned} image(s) — all product images are already web-optimized WebP.`
+                    );
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Bulk WebP optimization failed.');
+                  } finally {
+                    setIsUploading(false);
+                  }
+                }}
+                className="px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                title="Bulk-reduce high-resolution and non-WebP product image files to standard web-optimized WebP"
+              >
+                <Minimize2 className={`w-3.5 h-3.5 ${isUploading ? 'animate-spin' : ''}`} />
+                <span>{isUploading ? 'Optimizing WebP...' : 'Compress & Optimize (WebP)'}</span>
+              </button>
             </div>
           </div>
         </div>

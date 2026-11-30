@@ -341,14 +341,8 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           deletedOldUrls
         }
       ]);
-      try {
-        await productImageManagerService.syncFromServer(true, false, { bypassCooldown: true });
-      } catch {
-        // ignore sync errors
-      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
-        window.dispatchEvent(new Event('tradeheaven_products_updated'));
       }
       setImageSyncVersion(v => v + 1);
     },
@@ -482,20 +476,17 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   React.useEffect(() => {
     const handleImageUpdate = () => setImageSyncVersion(v => v + 1);
     window.addEventListener('tradeheaven_product_image_saved', handleImageUpdate);
+    window.addEventListener('tradeheaven_product_images_updated', handleImageUpdate);
     window.addEventListener('tradeheaven_products_updated', handleImageUpdate);
     window.addEventListener('tradeheaven_auth_changed', handleImageUpdate);
-    const hasBootOverrides = Boolean(
-      typeof window !== 'undefined' &&
-      (window as any).__TH_BOOT__?.criticalOverrides &&
-      Object.keys((window as any).__TH_BOOT__.criticalOverrides).length > 0
-    );
-    if (!productImageManagerService.isHydrated() && !hasBootOverrides) {
+    if (!productImageManagerService.isHydrated()) {
       productImageManagerService.ensureHydrated().then(() => {
         setImageSyncVersion(v => v + 1);
       }).catch(() => {});
     }
     return () => {
       window.removeEventListener('tradeheaven_product_image_saved', handleImageUpdate);
+      window.removeEventListener('tradeheaven_product_images_updated', handleImageUpdate);
       window.removeEventListener('tradeheaven_products_updated', handleImageUpdate);
       window.removeEventListener('tradeheaven_auth_changed', handleImageUpdate);
     };
@@ -716,12 +707,9 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     const prodLimit = Math.max(1, featuredProductsLayout.itemCount || 12);
     const hasLiveProducts = Boolean(products && products.length > 0);
     const source = hasLiveProducts ? products : MOCK_PRODUCTS;
-    const synced =
-      !hasLiveProducts || imageSyncVersion > 0
-        ? productImageManagerService.sortProductsLatestUploadedFirst(
-            productImageManagerService.applyOverridesToProductList(source)
-          )
-        : source;
+    const synced = productImageManagerService.sortProductsLatestUploadedFirst(
+      productImageManagerService.applyOverridesToProductList(source)
+    );
     const hiddenSet = new Set(displayConfig.hiddenProductIds || []);
     const visibleSynced = synced.filter(p => p && !hiddenSet.has(p.id));
     const filtered = selectedCategory

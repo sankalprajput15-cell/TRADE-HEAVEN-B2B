@@ -1543,11 +1543,16 @@ const MainApp: React.FC = () => {
           )
         );
       }
-      fetchProducts();
+      if (detail?.deletedId || detail?.product || detail?.forceFetch) {
+        fetchProducts();
+      } else {
+        handleProductImagesUpdated();
+      }
     };
     window.addEventListener('tradeheaven_rfq_created', handleRfqRefresh);
     window.addEventListener('tradeheaven_rfqs_updated', handleRfqRefresh);
     window.addEventListener('tradeheaven_product_image_saved', handleProductImagesUpdated);
+    window.addEventListener('tradeheaven_product_images_updated', handleProductImagesUpdated);
     window.addEventListener('tradeheaven_products_updated', handleProductsUpdated);
 
     return () => {
@@ -1555,6 +1560,7 @@ const MainApp: React.FC = () => {
       window.removeEventListener('tradeheaven_rfq_created', handleRfqRefresh);
       window.removeEventListener('tradeheaven_rfqs_updated', handleRfqRefresh);
       window.removeEventListener('tradeheaven_product_image_saved', handleProductImagesUpdated);
+      window.removeEventListener('tradeheaven_product_images_updated', handleProductImagesUpdated);
       window.removeEventListener('tradeheaven_products_updated', handleProductsUpdated);
     };
   }, []);

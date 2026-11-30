@@ -23,7 +23,9 @@ import {
   LayoutGrid,
   List,
   RotateCcw,
-  Globe
+  Globe,
+  Eraser,
+  Minimize2
 } from 'lucide-react';
 import { ActiveView, Product, RfqRequirement } from '../../types';
 import { AdminQuickImageInspectorModal } from './AdminQuickImageInspectorModal';
@@ -55,6 +57,9 @@ import {
   autoFixSiteImages,
   deleteSiteImageFile,
   deleteSiteListingsPermanently,
+  compressAndOptimizeSiteImages,
+  CompressOptimizeScope,
+  CompressOptimizeResult,
   ImageAutoPatchSourceMode
 } from '../../services/siteImageControlService';
 import {
@@ -210,6 +215,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [showRepatchPanel, setShowRepatchPanel] = useState<boolean>(false);
   const [repatchScope, setRepatchScope] = useState<'ALL' | 'FILTERED'>('ALL');
   const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
+  const [isClearingCache, setIsClearingCache] = useState<boolean>(false);
+  const [showCompressPanel, setShowCompressPanel] = useState<boolean>(false);
+  const [isCompressingWebp, setIsCompressingWebp] = useState<boolean>(false);
+  const [compressScope, setCompressScope] = useState<CompressOptimizeScope>('HIGH_RES_AND_NON_WEBP');
+  const [compressMaxDim, setCompressMaxDim] = useState<number>(1000);
+  const [compressQuality, setCompressQuality] = useState<number>(80);
+  const [compressThresholdKB, setCompressThresholdKB] = useState<number>(90);
+  const [compressReport, setCompressReport] = useState<CompressOptimizeResult | null>(null);
   const [bannerNotice, setBannerNotice] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
@@ -737,13 +750,18 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (srcU && /^https?:\/\//i.test(srcU)) {
         return `src:${srcU}`;
       }
+      const hash = String(
+        ov?.imageContentHash ||
+        productImageManagerService.getCachedContentHash(item.id) ||
+        productImageManagerService.getCachedContentHash(u) ||
+        ''
+      ).trim();
+      if (hash && hash.length >= 12) {
+        return `hash:${hash.slice(0, 64)}`;
+      }
       const masterU = resolveCanonicalMasterUrl(item.id, u);
       if (masterU && masterU !== u) {
         return `master:${masterU}`;
-      }
-      const hash = String(ov?.imageContentHash || '').trim();
-      if (hash && hash.length >= 12) {
-        return `hash:${hash.slice(0, 32)}`;
       }
       return `url:${masterU || u}`;
     };
@@ -891,8 +909,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (it.type === 'SITE_ASSET' || it.type === 'HERO_SLIDE' || !it.currentUrl) continue;
       const ov = overrides[it.id] as any;
       const srcU = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
-      const hash = String(ov?.imageContentHash || '').trim();
       const cleanU = it.currentUrl.split('?')[0].trim();
+      const hash = String(
+        ov?.imageContentHash ||
+        productImageManagerService.getCachedContentHash(it.id) ||
+        productImageManagerService.getCachedContentHash(cleanU) ||
+        ''
+      ).trim();
       let masterU = cleanU;
       if (!srcU && cleanU.startsWith('/assets/uploads/')) {
         if (typeof ov?.masterUrl === 'string' && ov.masterUrl.trim().startsWith('/assets/uploads/')) {
@@ -910,10 +933,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       const key =
         srcU && /^https?:\/\//i.test(srcU)
           ? `src:${srcU}`
-          : masterU !== cleanU
-            ? `master:${masterU}`
-            : hash && hash.length >= 12
-              ? `hash:${hash.slice(0, 32)}`
+          : hash && hash.length >= 12
+            ? `hash:${hash.slice(0, 64)}`
+            : masterU !== cleanU
+              ? `master:${masterU}`
               : `url:${cleanU}`;
       const list = byKey.get(key) || [];
       list.push({ id: it.id, title: it.title, type: it.type, url: it.currentUrl });
@@ -1049,10 +1072,106 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     setCurrentPage(1);
   }, [scopeFilter, searchQuery, itemsPerPage]);
 
+  const pageItemsHashSignature = useMemo(
+    () =>
+      pageItems
+        .filter(it => it.currentUrl && it.type !== 'SITE_ASSET' && it.type !== 'HERO_SLIDE')
+        .map(it => `${it.id}:${cleanBaseUrl(it.currentUrl)}`)
+        .join('|'),
+    [pageItems]
+  );
+
+  // Incrementally compute browser-native SubtleCrypto SHA-256 hashes for visible items
+  // only when visible item URLs change, and only re-render if new hashes were computed
+  useEffect(() => {
+    if (!pageItemsHashSignature) return;
+    let cancelled = false;
+    const recordsToHash = pageItems
+      .filter(it => it.currentUrl && it.type !== 'SITE_ASSET' && it.type !== 'HERO_SLIDE')
+      .map(it => ({ id: it.id, title: it.title, url: it.currentUrl, type: it.type }));
+    if (recordsToHash.length === 0) return;
+    void productImageManagerService
+      .scanAndCompareContentHashes(recordsToHash, { concurrency: 4 })
+      .then((summary) => {
+        if (!cancelled && (summary.newlyHashedCount || 0) > 0) {
+          setStateVersion(v => v + 1);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageItemsHashSignature]);
+
+  const handleClearImageCache = useCallback(async () => {
+    if (isClearingCache) return;
+    setIsClearingCache(true);
+    setBannerNotice(null);
+    try {
+      await productImageManagerService.clearCache();
+      setBrokenThumbUrls({});
+      await loadAllInventory(true);
+      setBannerNotice({
+        type: 'success',
+        text: 'Cleared browser image cache and local overrides, then re-synced fresh image overrides from server.'
+      });
+    } catch (err: any) {
+      setBannerNotice({
+        type: 'error',
+        text: err?.message || 'Could not clear browser image cache cleanly.'
+      });
+    } finally {
+      setIsClearingCache(false);
+    }
+  }, [isClearingCache, loadAllInventory]);
+
   const selectedIdList = useMemo(
     () => Object.keys(selectedIds).filter(id => selectedIds[id]),
     [selectedIds]
   );
+
+  const handleCompressAndOptimizeWebp = useCallback(async () => {
+    if (isCompressingWebp) return;
+    if (compressScope === 'SELECTED' && selectedIdList.length === 0) {
+      setBannerNotice({
+        type: 'info',
+        text: 'Select one or more items below first, or switch scope to "High-Res & Non-WebP" / "All Images".'
+      });
+      return;
+    }
+    setIsCompressingWebp(true);
+    setBannerNotice(null);
+    try {
+      const result = await compressAndOptimizeSiteImages({
+        scope: compressScope,
+        targetIds: compressScope === 'SELECTED' ? selectedIdList : undefined,
+        maxDimension: compressMaxDim,
+        quality: compressQuality,
+        thresholdKB: compressThresholdKB,
+        limit: 600
+      });
+      setCompressReport(result);
+      setStateVersion(v => v + 1);
+      const savedMB = (result.savedBytes / (1024 * 1024)).toFixed(2);
+      const beforeMB = (result.totalBeforeBytes / (1024 * 1024)).toFixed(2);
+      const afterMB = (result.totalAfterBytes / (1024 * 1024)).toFixed(2);
+      setBannerNotice({
+        type: 'success',
+        text:
+          result.optimizedCount > 0
+            ? `Compressed & optimized ${result.optimizedCount.toLocaleString()} image(s) to web-standard WebP (${result.convertedToWebpCount} converted to .webp, ${result.resizedHighResCount} high-res resized${result.externalMirroredCount > 0 ? `, ${result.externalMirroredCount} external URLs mirrored` : ''}). Reduced ${beforeMB} MB → ${afterMB} MB (saved ${savedMB} MB / ${result.savedPercent}%).`
+            : `Scanned ${result.totalScanned.toLocaleString()} image(s) — all matching files are already web-optimized WebP within ${compressMaxDim}px and ${compressThresholdKB}KB.`
+      });
+    } catch (err: any) {
+      setBannerNotice({
+        type: 'error',
+        text: err?.message || 'Bulk WebP compression and optimization failed.'
+      });
+    } finally {
+      setIsCompressingWebp(false);
+    }
+  }, [isCompressingWebp, compressScope, selectedIdList, compressMaxDim, compressQuality, compressThresholdKB]);
 
   const bulkTargetOptions = useMemo(() => {
     const q = bulkTargetFilter.trim();
@@ -1119,7 +1238,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
-        window.dispatchEvent(new Event('tradeheaven_products_updated'));
       }
       setStateVersion(v => v + 1);
     },
@@ -1251,7 +1369,6 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       await refreshFromServer().catch(() => {});
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
-        window.dispatchEvent(new Event('tradeheaven_products_updated'));
       }
       setStateVersion(v => v + 1);
       setBannerNotice({
@@ -1928,12 +2045,40 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
             <button
               type="button"
-              disabled={isLoadingInventory || Boolean(batchProgress?.active)}
+              disabled={isLoadingInventory || isClearingCache || Boolean(batchProgress?.active)}
               onClick={() => void loadAllInventory(true)}
               className="px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingInventory ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="clear-image-cache-btn"
+              disabled={isClearingCache || Boolean(batchProgress?.active)}
+              onClick={() => void handleClearImageCache()}
+              className="px-2.5 py-1.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+              title="Discard cached browser image overrides (localStorage, IndexedDB, Cache Storage) and force fresh reload from server"
+            >
+              <Eraser className={`w-3.5 h-3.5 ${isClearingCache ? 'animate-pulse' : ''}`} />
+              <span>{isClearingCache ? 'Clearing Cache...' : 'Clear Image Cache'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="compress-optimize-webp-btn"
+              disabled={isCompressingWebp || Boolean(batchProgress?.active)}
+              onClick={() => setShowCompressPanel(prev => !prev)}
+              className={`px-2.5 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                showCompressPanel
+                  ? 'bg-indigo-700 text-white border-indigo-700'
+                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300'
+              }`}
+              title="Bulk-reduce high-resolution and non-WebP product images into standard web-optimized WebP format"
+            >
+              <Minimize2 className={`w-3.5 h-3.5 ${isCompressingWebp ? 'animate-spin' : ''}`} />
+              <span>{isCompressingWebp ? 'Optimizing WebP...' : 'Compress & Optimize'}</span>
             </button>
 
             {/* View Layout Switcher (Multi-Column Card Grid vs Full-Width Compact Rows) */}
@@ -2065,6 +2210,151 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Inline Bulk Compress & Optimize to Web-Standard WebP Panel */}
+        {showCompressPanel && (
+          <div className="px-3.5 sm:px-5 py-3 border-b border-indigo-200 bg-indigo-50/70 space-y-2.5 text-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                  <span>Compress &amp; Optimize Product Images to WebP</span>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800">
+                    Max {compressMaxDim}px · Q{compressQuality} · &gt;{compressThresholdKB}KB
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  Bulk-reduces high-resolution and JPG/PNG/AVIF product images into standard web-optimized WebP files, mirrors external links locally, and updates all live catalog references automatically.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="run-compress-optimize-webp-btn"
+                  disabled={isCompressingWebp || Boolean(batchProgress?.active)}
+                  onClick={() => void handleCompressAndOptimizeWebp()}
+                  className="px-3.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Minimize2 className={`w-3.5 h-3.5 ${isCompressingWebp ? 'animate-spin' : ''}`} />
+                  <span>
+                    {isCompressingWebp
+                      ? 'Compressing & Converting to WebP...'
+                      : 'Compress & Optimize to WebP Now'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCompressPanel(false)}
+                  className="px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:text-slate-900 font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1.5 border-t border-indigo-200/70">
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold text-slate-700">Scope:</span>
+                <div className="inline-flex flex-wrap rounded-md border border-indigo-300 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCompressScope('HIGH_RES_AND_NON_WEBP')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      compressScope === 'HIGH_RES_AND_NON_WEBP'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-700 hover:bg-indigo-50'
+                    }`}
+                  >
+                    High-Res &amp; Non-WebP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompressScope('ALL')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      compressScope === 'ALL'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-700 hover:bg-indigo-50'
+                    }`}
+                  >
+                    All Product &amp; Site Images
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompressScope('SELECTED')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      compressScope === 'SELECTED'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-700 hover:bg-indigo-50'
+                    }`}
+                  >
+                    Selected ({selectedIdList.length})
+                  </button>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                <span>Max Resolution:</span>
+                <select
+                  value={compressMaxDim}
+                  onChange={e => setCompressMaxDim(Number(e.target.value))}
+                  className="bg-white border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold text-slate-800"
+                >
+                  <option value={800}>800 × 800 px (Fastest)</option>
+                  <option value={1000}>1000 × 1000 px (Web Standard)</option>
+                  <option value={1200}>1200 × 1200 px (HD Detail)</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                <span>WebP Quality:</span>
+                <select
+                  value={compressQuality}
+                  onChange={e => setCompressQuality(Number(e.target.value))}
+                  className="bg-white border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold text-slate-800"
+                >
+                  <option value={72}>72% (Max Compression)</option>
+                  <option value={80}>80% (Standard WebP)</option>
+                  <option value={85}>85% (High Detail)</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                <span>Optimize Files Over:</span>
+                <select
+                  value={compressThresholdKB}
+                  onChange={e => setCompressThresholdKB(Number(e.target.value))}
+                  className="bg-white border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold text-slate-800"
+                >
+                  <option value={50}>50 KB</option>
+                  <option value={90}>90 KB (Recommended)</option>
+                  <option value={150}>150 KB</option>
+                </select>
+              </label>
+            </div>
+
+            {compressReport && (
+              <div className="rounded-lg bg-white border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-3 text-slate-700">
+                  <span className="font-bold text-indigo-800">
+                    Scanned: {compressReport.totalScanned.toLocaleString()}
+                  </span>
+                  <span className="font-bold text-emerald-700">
+                    Optimized: {compressReport.optimizedCount.toLocaleString()}
+                  </span>
+                  <span>Converted to .webp: {compressReport.convertedToWebpCount}</span>
+                  <span>Resized High-Res: {compressReport.resizedHighResCount}</span>
+                  {compressReport.externalMirroredCount > 0 && (
+                    <span>External Mirrored: {compressReport.externalMirroredCount}</span>
+                  )}
+                </div>
+                <div className="font-mono font-bold text-emerald-700">
+                  {(compressReport.totalBeforeBytes / (1024 * 1024)).toFixed(2)} MB →{' '}
+                  {(compressReport.totalAfterBytes / (1024 * 1024)).toFixed(2)} MB (Saved{' '}
+                  {(compressReport.savedBytes / (1024 * 1024)).toFixed(2)} MB / {compressReport.savedPercent}%)
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2850,12 +3140,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       }
                     })();
                   }}
-                  className={`bg-white border rounded-lg p-3 transition-colors flex flex-col justify-between ${
+                  className={`border rounded-lg p-3 transition-colors flex flex-col justify-between ${
                     dragOverRowId === item.id
                       ? 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-500/30'
                       : isSelected
                         ? 'border-[#0F294D] bg-blue-50/25 ring-1 ring-[#0F294D]/20'
-                        : 'border-slate-200 hover:border-slate-300'
+                        : item.status === 'DUPLICATE'
+                          ? 'border-amber-400 bg-amber-50/35 ring-1 ring-amber-400/30'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   {/* Top Content Area: Checkbox + Thumbnail + Complete Item Details */}
@@ -2929,11 +3221,20 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                           <button
                             type="button"
                             onClick={() => setInspectingItem(item)}
-                            className={`font-semibold hover:underline cursor-pointer ${statusColorClass}`}
+                            className={`font-semibold hover:underline cursor-pointer inline-flex items-center gap-1 ${statusColorClass}`}
                           >
-                            {statusText}
+                            {item.status === 'DUPLICATE' ? (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[10px]">
+                                Duplicate{(() => {
+                                  const peers = duplicatePeersByUrl.get(item.currentUrl);
+                                  return peers && peers.length > 1 ? ` · ${peers.length}x` : '';
+                                })()}
+                              </span>
+                            ) : (
+                              <span>{statusText}</span>
+                            )}
                             {item.changedAtMs > 0 && (
-                              <span className="text-slate-500 font-normal ml-1.5 tabular-nums">
+                              <span className="text-slate-500 font-normal ml-1 tabular-nums">
                                 · {formatRelativeChangeTime(item.changedAtMs)}
                               </span>
                             )}

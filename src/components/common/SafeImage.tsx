@@ -288,6 +288,12 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         if (rawCandidate !== cleanRaw && rawCandidate !== optCandidate && !list.includes(rawCandidate)) {
           list.push(rawCandidate);
         }
+        if (/^https?:\/\//i.test(cleanRaw) && !cleanRaw.includes('/api/v1/products/proxy-image')) {
+          const proxiedUrl = `/api/v1/products/proxy-image?url=${encodeURIComponent(cleanRaw)}`;
+          if (!list.includes(proxiedUrl)) {
+            list.push(proxiedUrl);
+          }
+        }
       }
     };
 
@@ -335,8 +341,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       effectiveSrc &&
       typeof effectiveSrc === 'string' &&
       effectiveSrc.trim() &&
-      !isBlockedAdminUploadUrl(effectiveSrc) &&
-      !isMismatchedProductImageUrl(effectiveSrc, productTitle || alt, category)
+      !isBlockedAdminUploadUrl(effectiveSrc)
         ? resolveLocalMirroredImageUrl(effectiveSrc.trim())
         : '';
     const optManualEff =
@@ -372,6 +377,10 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     const ovSourceUrl = typeof ovRecord?.sourceUrl === 'string' ? ovRecord.sourceUrl.trim() : '';
     if (ovSourceUrl && /^https?:\/\//i.test(ovSourceUrl) && !list.includes(ovSourceUrl)) {
       list.push(ovSourceUrl);
+      const proxiedSource = `/api/v1/products/proxy-image?url=${encodeURIComponent(ovSourceUrl)}`;
+      if (!list.includes(proxiedSource)) {
+        list.push(proxiedSource);
+      }
     }
     const ovMasterUrl = typeof ovRecord?.masterUrl === 'string' ? ovRecord.masterUrl.trim() : '';
     if (ovMasterUrl && ovMasterUrl.startsWith('/assets/uploads/') && !isBlockedAdminUploadUrl(ovMasterUrl) && !list.includes(ovMasterUrl)) {
@@ -456,6 +465,12 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       let verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
       if (/vanilla|pod|bean|extract|spice/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/auto-bourbon-gourmet-black-vanilla-beans-9fffd39ebbd3.jpg';
+      } else if (/kettle|teapot|coffee\s*maker/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-hotel-guest-electric-water-kettle-30c6e33b021e.webp';
+      } else if (/patio\s*door|french.*door|hurricane.*door|door|window|brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|chipper/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
+      } else if (/pool|swim|spa|gunite|earthwork/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp';
       } else if (/\bcoal\b|anthracite|coking/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp';
       } else if (/jade|nephrite|cabochon|\bgold\b|bullion|dore|nugget|prod-au-|rfq-au-/.test(subjectText)) {
@@ -468,8 +483,6 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp';
       } else if (/shrimp|seafood|fish|lobster|crab|salmon|prawn/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg';
-      } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp';
       } else if (
         /\b(automotive|vehicle|sedan|suv|motorsport|tire|tyre|brake)\b/.test(subjectText) &&
         !/\b(pool|excavation|sewer|clearing|vegetable|slicing|aggregate|gravel|lounger|conveyor|scraper)\b/.test(subjectText)
@@ -489,10 +502,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp';
       } else if (/cashew|wheat|soybean|coffee|sugar|agro|agricult|food|corn|maize|nut|fruit|seed|tea|cocoa|bamboo|jam/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-agriculture-agro.jpg';
-      } else if (/pool|swim|spa|gunite|earthwork/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp';
-      } else if (/brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|chipper/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
+      } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp';
       }
       if (verifiedRealFallback && !list.includes(verifiedRealFallback)) {
         list.push(verifiedRealFallback);

@@ -15021,6 +15021,7 @@ interface ProductImageSystemState {
     name: string;
     format: string;
     sizeBytes?: number;
+    originalSizeBytes?: number;
     uploadedAt: string;
   }>;
 }
@@ -15456,7 +15457,8 @@ let hasCompletedUploadsDirScan = false;
 
 function computeProductImageDiskSignature(includeUploadsDir: boolean): string {
   const parts: string[] = [];
-  const pathsToCheck = includeUploadsDir
+  const checkUploadsDir = includeUploadsDir || hasCompletedUploadsDirScan;
+  const pathsToCheck = checkUploadsDir
     ? [IMAGE_OVERRIDES_BACKUP_FILE, PUBLIC_DATA_OVERRIDES_FILE, IMAGE_OVERRIDES_FILE, UPLOADS_DIR]
     : [IMAGE_OVERRIDES_BACKUP_FILE, PUBLIC_DATA_OVERRIDES_FILE, IMAGE_OVERRIDES_FILE];
   for (const p of pathsToCheck) {
@@ -15467,7 +15469,7 @@ function computeProductImageDiskSignature(includeUploadsDir: boolean): string {
       parts.push('0');
     }
   }
-  return `${includeUploadsDir ? 'full' : 'fast'}|${parts.join('|')}`;
+  return `${checkUploadsDir ? 'full' : 'fast'}|${parts.join('|')}`;
 }
 
 function loadServerProductImageState(
@@ -17459,14 +17461,21 @@ function invalidatePublicBootstrapCache() {
   servedDistHtmlCache = null;
 }
 
+let adminProductImagesCache: PrecompressedJsonCacheEntry | null = null;
+
 function invalidatePublicProductImagesCache() {
   publicProductImagesCacheEpoch += 1;
   publicProductImagesCache = null;
+  adminProductImagesCache = null;
+  cachedUploadsDirSet = null;
+  cachedRuntimeCacheDirSet = null;
   invalidatePublicBootstrapCache();
 }
 
 let cachedUploadsDirSet: Set<string> | null = null;
 let cachedUploadsDirSetAt = 0;
+let cachedRuntimeCacheDirSet: Set<string> | null = null;
+let cachedRuntimeCacheDirSetAt = 0;
 
 function getCachedUploadsDirFileSet(forceRefresh = false): Set<string> {
   const now = Date.now();
@@ -17490,6 +17499,24 @@ const ALIBABA_RUNTIME_CACHE_DIR = '/tmp/th-alibaba-cache';
 try {
   fs.mkdirSync(ALIBABA_RUNTIME_CACHE_DIR, { recursive: true });
 } catch {}
+
+function getCachedRuntimeCacheDirFileSet(forceRefresh = false): Set<string> {
+  const now = Date.now();
+  if (!forceRefresh && cachedRuntimeCacheDirSet && now - cachedRuntimeCacheDirSetAt < 15000) {
+    return cachedRuntimeCacheDirSet;
+  }
+  const next = new Set<string>();
+  try {
+    if (fs.existsSync(ALIBABA_RUNTIME_CACHE_DIR)) {
+      for (const name of fs.readdirSync(ALIBABA_RUNTIME_CACHE_DIR)) {
+        next.add(name);
+      }
+    }
+  } catch {}
+  cachedRuntimeCacheDirSet = next;
+  cachedRuntimeCacheDirSetAt = now;
+  return next;
+}
 
 let cachedUploadSourceUrlMapSig = '';
 let cachedUploadSourceUrlMap = new Map<string, string>();
@@ -17631,16 +17658,8 @@ function resolvePublicPhysicalUploadUrl(rawUrl: unknown, sourceUrl?: unknown): s
   const fn = path.basename(base);
   const dirSet = getCachedUploadsDirFileSet();
   if (dirSet.has(fn)) return `/assets/uploads/${fn}`;
-  // Single direct fallback check for newly written file before TTL refresh
-  const directPath = path.join(uploadsStaticDir, fn);
-  if (fs.existsSync(directPath)) {
-    dirSet.add(fn);
-    return `/assets/uploads/${fn}`;
-  }
-  const runtimeCachePath = path.join(ALIBABA_RUNTIME_CACHE_DIR, fn);
-  if (fs.existsSync(runtimeCachePath)) {
-    return `/assets/uploads/${fn}`;
-  }
+  const runtimeSet = getCachedRuntimeCacheDirFileSet();
+  if (runtimeSet.has(fn)) return `/assets/uploads/${fn}`;
   // If backed by a verified Alibaba/HTTP sourceUrl, serve via on-demand /assets/uploads self-healing cache
   const cleanSource = String(sourceUrl || '').trim();
   if (cleanSource && /^https?:\/\//i.test(cleanSource)) {
@@ -17654,8 +17673,7 @@ function resolvePublicPhysicalUploadUrl(rawUrl: unknown, sourceUrl?: unknown): s
   while (virtualImageAliasesMap[cur] && hops < 8) {
     cur = path.basename(String(virtualImageAliasesMap[cur]));
     hops++;
-    if (dirSet.has(cur) || fs.existsSync(path.join(uploadsStaticDir, cur))) {
-      dirSet.add(cur);
+    if (dirSet.has(cur) || runtimeSet.has(cur)) {
       return `/assets/uploads/${cur}`;
     }
   }
@@ -17881,7 +17899,7 @@ const handleGetProductImages = (req: express.Request, res: express.Response) => 
   const isAdminRoute = req.path.includes('/admin/') || req.query.includeMedia === '1';
   const prevSig = lastLoadedProductImageDiskSig;
   serverProductImageState = loadServerProductImageState(serverProductImageState, {
-    skipDirectoryScan: !isAdminRoute && !hasCompletedUploadsDirScan
+    skipDirectoryScan: true
   });
   if (lastLoadedProductImageDiskSig !== prevSig) {
     invalidatePublicProductImagesCache();
@@ -17917,6 +17935,47 @@ const handleGetProductImages = (req: express.Request, res: express.Response) => 
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
+  res.setHeader('Vary', 'Accept-Encoding');
+
+  const includeUrlReplacements = req.query.includeUrlReplacements === '1';
+  if (!includeUrlReplacements) {
+    const adminSig = `${publicProductImagesCacheEpoch}:${lastLoadedProductImageDiskSig}:${Object.keys(serverProductImageState.overrides || {}).length}`;
+    if (!adminProductImagesCache || adminProductImagesCache.sig !== adminSig) {
+      const adminPayloadObj = {
+        success: true,
+        data: {
+          ...serverProductImageState,
+          urlReplacements: {}
+        }
+      };
+      const raw = Buffer.from(JSON.stringify(adminPayloadObj), 'utf-8');
+      const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16);
+      const etag = `"th-aimg-${hash}-${raw.length}"`;
+      const gzipped = zlib.gzipSync(raw, { level: 3 });
+      const brotli = zlib.brotliCompressSync(raw, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 1,
+          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT
+        }
+      });
+      adminProductImagesCache = { sig: adminSig, etag, raw, gzipped, brotli };
+    }
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    if (acceptEncoding.includes('br')) {
+      res.setHeader('Content-Encoding', 'br');
+      res.setHeader('Content-Length', String(adminProductImagesCache.brotli.length));
+      return res.status(200).end(adminProductImagesCache.brotli);
+    }
+    if (acceptEncoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(adminProductImagesCache.gzipped.length));
+      return res.status(200).end(adminProductImagesCache.gzipped);
+    }
+    res.setHeader('Content-Length', String(adminProductImagesCache.raw.length));
+    return res.status(200).end(adminProductImagesCache.raw);
+  }
+
   res.json({
     success: true,
     data: serverProductImageState
@@ -31507,6 +31566,450 @@ app.post('/api/v1/admin/site-images/replace', async (req, res) => {
   }
 });
 
+// POST /api/v1/admin/site-images/compress-optimize (and alias /api/v1/admin/compress-optimize-images)
+// Bulk-reduces high-resolution & non-WebP product/site image files into standard web-optimized WebP format.
+const handleBulkCompressOptimizeWebp = async (req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  try {
+    ensureUploadsDir();
+    const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+    const scope = String(rawBody.scope || 'HIGH_RES_AND_NON_WEBP').toUpperCase();
+    const maxDimension = Math.max(400, Math.min(1600, Math.round(Number(rawBody.maxDimension) || 1000)));
+    const quality = Math.max(60, Math.min(92, Math.round(Number(rawBody.quality) || 80)));
+    const thresholdKB = Math.max(10, Math.min(2000, Math.round(Number(rawBody.thresholdKB) || 90)));
+    const thresholdBytes = thresholdKB * 1024;
+    const maxBatchLimit = Math.max(10, Math.min(1500, Math.round(Number(rawBody.limit) || 600)));
+    const targetIds: string[] = Array.isArray(rawBody.targetIds)
+      ? rawBody.targetIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const targetIdSet = new Set<string>(targetIds);
+
+    const overrides = serverProductImageState.overrides || {};
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const distUpDir = path.join(process.cwd(), 'dist', 'assets', 'uploads');
+    const distExists = fs.existsSync(distUpDir);
+
+    let totalScanned = 0;
+    let optimizedCount = 0;
+    let convertedToWebpCount = 0;
+    let resizedHighResCount = 0;
+    let externalMirroredCount = 0;
+    let skippedAlreadyOptimal = 0;
+    let totalBeforeBytes = 0;
+    let totalAfterBytes = 0;
+    const urlRewriteMap = new Map<string, string>();
+    const updatedOverrides: Array<{ id: string; url: string; updatedAt: string }> = [];
+    const items: Array<{
+      file: string;
+      newFile: string;
+      beforeBytes: number;
+      afterBytes: number;
+      savedBytes: number;
+      beforeDims?: string;
+      afterDims?: string;
+      convertedToWebp: boolean;
+      resized: boolean;
+      mirroredExternal?: boolean;
+    }> = [];
+
+    // 1. Mirror any active external HTTP(S) override URLs within scope into local WebP files first
+    const externalTargets: Array<{ id: string; url: string }> = [];
+    for (const [ovId, ov] of Object.entries(overrides)) {
+      if (scope === 'SELECTED' && targetIdSet.size > 0 && !targetIdSet.has(ovId)) continue;
+      const rawPrimary = String((ov as any)?.primary || '').trim();
+      if (/^https?:\/\//i.test(rawPrimary)) {
+        externalTargets.push({ id: ovId, url: rawPrimary });
+      }
+    }
+    for (const extTarget of externalTargets.slice(0, 40)) {
+      try {
+        const mirrored = await mirrorExternalProductImageToLocalUploads({
+          externalUrl: extTarget.url,
+          productId: extTarget.id,
+          productName: extTarget.id,
+          isManual: true,
+          skipBind: true
+        });
+        if (mirrored && mirrored.startsWith('/assets/uploads/')) {
+          const cleanMirrored = stripUrlQueryBase(mirrored);
+          const ov = overrides[extTarget.id];
+          if (ov) {
+            ov.primary = cleanMirrored;
+            ov.gallery = [cleanMirrored];
+            ov.format = 'WEBP';
+            ov.sourceUrl = extTarget.url;
+            ov.updatedAt = nowIso;
+            ov.imageUpdatedAt = nowMs;
+            ov.serverVerified = true;
+            updatedOverrides.push({ id: extTarget.id, url: cleanMirrored, updatedAt: nowIso });
+            externalMirroredCount += 1;
+            optimizedCount += 1;
+            items.push({
+              file: extTarget.url,
+              newFile: cleanMirrored,
+              beforeBytes: 0,
+              afterBytes: 0,
+              savedBytes: 0,
+              convertedToWebp: true,
+              resized: true,
+              mirroredExternal: true
+            });
+          }
+        }
+      } catch {
+        // non-fatal per external item
+      }
+    }
+
+    // 2. Collect unique local upload filenames to inspect & optimize
+    const candidateFiles = new Set<string>();
+    const ALLOWED_EXT_RE = /\.(jpe?g|png|webp|avif|bmp|tiff?)$/i;
+
+    if (scope === 'SELECTED' && targetIdSet.size > 0) {
+      for (const tid of targetIdSet) {
+        const ov = overrides[tid];
+        const urlsToCheck = [
+          ov?.primary,
+          ...(Array.isArray(ov?.gallery) ? ov.gallery : [])
+        ];
+        for (const rawU of urlsToCheck) {
+          const cleanU = stripUrlQueryBase(String(rawU || ''));
+          if (cleanU.startsWith('/assets/uploads/')) {
+            let fn = path.basename(cleanU);
+            let hops = 0;
+            while (virtualImageAliasesMap[fn] && hops < 6) {
+              fn = path.basename(String(virtualImageAliasesMap[fn]));
+              hops++;
+            }
+            if (ALLOWED_EXT_RE.test(fn)) {
+              candidateFiles.add(fn);
+            }
+          }
+        }
+      }
+    } else {
+      // Prioritize files referenced by active overrides first, then remaining files in UPLOADS_DIR
+      for (const ov of Object.values(overrides)) {
+        const cleanU = stripUrlQueryBase(String((ov as any)?.primary || ''));
+        if (cleanU.startsWith('/assets/uploads/')) {
+          let fn = path.basename(cleanU);
+          let hops = 0;
+          while (virtualImageAliasesMap[fn] && hops < 6) {
+            fn = path.basename(String(virtualImageAliasesMap[fn]));
+            hops++;
+          }
+          if (ALLOWED_EXT_RE.test(fn)) {
+            candidateFiles.add(fn);
+          }
+        }
+      }
+      try {
+        for (const name of fs.readdirSync(UPLOADS_DIR)) {
+          if (ALLOWED_EXT_RE.test(name) && !name.startsWith('.')) {
+            candidateFiles.add(name);
+          }
+        }
+      } catch {}
+    }
+
+    // Filter to files that exist on disk and sort largest / non-WebP first so bulk run delivers max savings immediately
+    const diskCandidates: Array<{ fileName: string; filePath: string; sizeBytes: number; isNonWebp: boolean }> = [];
+    for (const fn of candidateFiles) {
+      if (!fn || fn.includes('..') || fn.includes('/') || fn.includes('\\')) continue;
+      const fp = path.join(UPLOADS_DIR, fn);
+      try {
+        const st = fs.statSync(fp);
+        if (!st.isFile() || st.size < 256) continue;
+        const isNonWebp = !/\.webp$/i.test(fn);
+        if (scope === 'HIGH_RES_AND_NON_WEBP' && !isNonWebp && st.size < Math.min(thresholdBytes, 45 * 1024)) {
+          totalScanned += 1;
+          skippedAlreadyOptimal += 1;
+          continue;
+        }
+        diskCandidates.push({ fileName: fn, filePath: fp, sizeBytes: st.size, isNonWebp });
+      } catch {}
+    }
+
+    diskCandidates.sort((a, b) => {
+      if (a.isNonWebp !== b.isNonWebp) return a.isNonWebp ? -1 : 1;
+      return b.sizeBytes - a.sizeBytes;
+    });
+
+    const batchList = diskCandidates.slice(0, maxBatchLimit);
+    let cursor = 0;
+    const CONCURRENCY = 4;
+
+    const processCandidate = async (cand: { fileName: string; filePath: string; sizeBytes: number; isNonWebp: boolean }) => {
+      totalScanned += 1;
+      try {
+        const inputBuf = await fs.promises.readFile(cand.filePath);
+        const beforeBytes = inputBuf.length;
+        const meta = await sharp(inputBuf, { failOn: 'none' }).metadata();
+        const origW = Number(meta.width || 0);
+        const origH = Number(meta.height || 0);
+        const isHighRes = origW > maxDimension || origH > maxDimension;
+        const isOversized = beforeBytes > thresholdBytes;
+        const needsConversion = cand.isNonWebp;
+
+        if (scope !== 'ALL' && !needsConversion && !isHighRes && !isOversized) {
+          skippedAlreadyOptimal += 1;
+          return;
+        }
+
+        let pipeline = sharp(inputBuf, { failOn: 'none' }).rotate();
+        if (isHighRes) {
+          pipeline = pipeline.resize({
+            width: maxDimension,
+            height: maxDimension,
+            fit: 'inside',
+            withoutEnlargement: true
+          });
+        }
+
+        const rawTitle = cand.fileName
+          .replace(/\.[^/.]+$/, '')
+          .replace(/^(?:trade[-_]?heaven|cat|auto|verified)[-_]+/i, '')
+          .replace(/[-_]+/g, ' ')
+          .trim()
+          .slice(0, 120) || 'Global B2B Wholesale Product';
+
+        pipeline = pipeline.withExif({
+          IFD0: {
+            Artist: 'Trade Heaven',
+            Copyright: '© Trade Heaven (https://tradeheaven.net) - Global B2B Wholesale Marketplace',
+            ImageDescription: `${rawTitle} | Trade Heaven Global B2B Wholesale Marketplace (tradeheaven.net)`,
+            Software: 'Trade Heaven WebP Optimizer'
+          }
+        });
+
+        const outBuf = await pipeline
+          .webp({
+            quality,
+            effort: 4,
+            smartSubsample: true
+          })
+          .toBuffer();
+
+        if (!outBuf || outBuf.length < 128) {
+          skippedAlreadyOptimal += 1;
+          return;
+        }
+
+        // For already-WebP files that were not resized, keep original if re-encoding didn't save at least 5%
+        if (!needsConversion && !isHighRes && outBuf.length >= Math.floor(beforeBytes * 0.95)) {
+          skippedAlreadyOptimal += 1;
+          return;
+        }
+
+        const outMeta = await sharp(outBuf, { failOn: 'none' }).metadata().catch(() => null);
+        const afterBytes = outBuf.length;
+        const targetFileName = needsConversion
+          ? `${cand.fileName.replace(/\.[^/.]+$/, '')}.webp`
+          : cand.fileName;
+        const targetPath = path.join(UPLOADS_DIR, targetFileName);
+        const tmpPath = `${targetPath}.opt.${process.pid}.${Date.now()}.tmp`;
+
+        await fs.promises.writeFile(tmpPath, outBuf);
+        await fs.promises.rename(tmpPath, targetPath);
+
+        if (distExists) {
+          try {
+            await fs.promises.writeFile(path.join(distUpDir, targetFileName), outBuf);
+          } catch {}
+        }
+
+        const oldUrl = `/assets/uploads/${cand.fileName}`;
+        const newUrl = `/assets/uploads/${targetFileName}`;
+
+        if (needsConversion && targetFileName !== cand.fileName) {
+          urlRewriteMap.set(oldUrl, newUrl);
+          // Point old filename alias to new .webp file so any legacy cached URL still resolves seamlessly
+          virtualImageAliasesMap[cand.fileName] = targetFileName;
+          virtualImageAliasesDirty = true;
+          try {
+            await fs.promises.unlink(cand.filePath);
+          } catch {}
+          if (distExists) {
+            try {
+              await fs.promises.unlink(path.join(distUpDir, cand.fileName));
+            } catch {}
+          }
+          convertedToWebpCount += 1;
+        } else {
+          urlRewriteMap.set(oldUrl, newUrl);
+        }
+
+        if (isHighRes) {
+          resizedHighResCount += 1;
+        }
+
+        optimizedCount += 1;
+        totalBeforeBytes += beforeBytes;
+        totalAfterBytes += afterBytes;
+
+        if (items.length < 150) {
+          items.push({
+            file: oldUrl,
+            newFile: newUrl,
+            beforeBytes,
+            afterBytes,
+            savedBytes: Math.max(0, beforeBytes - afterBytes),
+            beforeDims: origW && origH ? `${origW}x${origH}` : undefined,
+            afterDims: outMeta?.width && outMeta?.height ? `${outMeta.width}x${outMeta.height}` : undefined,
+            convertedToWebp: needsConversion,
+            resized: isHighRes
+          });
+        }
+      } catch {
+        skippedAlreadyOptimal += 1;
+      }
+    };
+
+    const runWorker = async () => {
+      while (cursor < batchList.length) {
+        const idx = cursor++;
+        const cand = batchList[idx];
+        if (!cand) continue;
+        await processCandidate(cand);
+        if (idx % 8 === 0) {
+          await new Promise<void>(r => setImmediate(r));
+        }
+      }
+    };
+
+    if (batchList.length > 0) {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batchList.length) }, () => runWorker()));
+    }
+
+    // 3. Rewrite references across overrides, mediaLibrary, categoryOverrides, stores, and siteContent
+    if (urlRewriteMap.size > 0 || externalMirroredCount > 0) {
+      const rewriteUrlIfChanged = (u: string): string => {
+        const clean = stripUrlQueryBase(String(u || ''));
+        return urlRewriteMap.get(clean) || clean;
+      };
+
+      for (const [ovId, ov] of Object.entries(overrides)) {
+        if (!ov?.primary) continue;
+        const cleanPrimary = stripUrlQueryBase(ov.primary);
+        const mapped = urlRewriteMap.get(cleanPrimary);
+        if (mapped) {
+          ov.primary = mapped;
+          ov.format = 'WEBP';
+          ov.updatedAt = nowIso;
+          ov.imageUpdatedAt = nowMs;
+          if (Array.isArray(ov.gallery)) {
+            ov.gallery = ov.gallery.map(g => rewriteUrlIfChanged(g));
+          } else {
+            ov.gallery = [mapped];
+          }
+          updatedOverrides.push({ id: ovId, url: mapped, updatedAt: nowIso });
+        }
+      }
+
+      if (serverProductImageState.categoryOverrides) {
+        for (const [ck, cv] of Object.entries(serverProductImageState.categoryOverrides)) {
+          const mapped = urlRewriteMap.get(stripUrlQueryBase(cv));
+          if (mapped) {
+            serverProductImageState.categoryOverrides[ck] = mapped;
+          }
+        }
+      }
+
+      if (Array.isArray(serverProductImageState.mediaLibrary)) {
+        for (const m of serverProductImageState.mediaLibrary) {
+          if (!m?.url) continue;
+          const cleanU = stripUrlQueryBase(m.url);
+          const mapped = urlRewriteMap.get(cleanU);
+          if (mapped) {
+            m.url = mapped;
+            m.name = path.basename(mapped);
+            m.format = 'WEBP';
+            try {
+              const st = fs.statSync(path.join(UPLOADS_DIR, path.basename(mapped)));
+              if (!m.originalSizeBytes && m.sizeBytes) {
+                m.originalSizeBytes = m.sizeBytes;
+              }
+              m.sizeBytes = st.size;
+            } catch {}
+          }
+        }
+      }
+
+      for (const p of serverProductsStore || []) {
+        if (p?.image) {
+          const mapped = urlRewriteMap.get(stripUrlQueryBase(p.image));
+          if (mapped) p.image = mapped;
+        }
+        if (Array.isArray(p?.images)) {
+          p.images = p.images.map((u: string) => rewriteUrlIfChanged(u));
+        }
+      }
+
+      for (const l of serverListingsStore || []) {
+        if (l?.image) {
+          const mapped = urlRewriteMap.get(stripUrlQueryBase(l.image));
+          if (mapped) l.image = mapped;
+        }
+      }
+
+      for (const r of serverRfqsStore || []) {
+        if (r?.image) {
+          const mapped = urlRewriteMap.get(stripUrlQueryBase(r.image));
+          if (mapped) r.image = mapped;
+        }
+      }
+
+      // Rewrite aliases pointing to old non-webp masters
+      for (const [aliasKey, aliasTarget] of Object.entries(virtualImageAliasesMap)) {
+        const targetBase = path.basename(String(aliasTarget || ''));
+        const mappedUrl = urlRewriteMap.get(`/assets/uploads/${targetBase}`);
+        if (mappedUrl) {
+          const newBase = path.basename(mappedUrl);
+          if (newBase !== targetBase && aliasKey !== newBase) {
+            virtualImageAliasesMap[aliasKey] = newBase;
+            virtualImageAliasesDirty = true;
+          }
+        }
+      }
+
+      saveServerProductImageState();
+    }
+
+    const savedBytes = Math.max(0, totalBeforeBytes - totalAfterBytes);
+    const savedPercent =
+      totalBeforeBytes > 0 ? Math.round((savedBytes / totalBeforeBytes) * 1000) / 10 : 0;
+
+    return res.json({
+      success: true,
+      scope,
+      maxDimension,
+      quality,
+      thresholdKB,
+      totalScanned,
+      optimizedCount,
+      convertedToWebpCount,
+      resizedHighResCount,
+      externalMirroredCount,
+      skippedAlreadyOptimal,
+      totalBeforeBytes,
+      totalAfterBytes,
+      savedBytes,
+      savedPercent,
+      updatedOverrides: updatedOverrides.slice(0, 500),
+      items
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to compress and optimize images to WebP.'
+    });
+  }
+};
+
+app.post('/api/v1/admin/site-images/compress-optimize', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
+app.post('/api/v1/admin/compress-optimize-images', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
+
 type ImageAutoPatchSourceMode = 'alibaba_first' | 'alibaba_only' | 'google_only';
 
 function normalizeImageAutoPatchSourceMode(raw: unknown): ImageAutoPatchSourceMode {
@@ -33200,6 +33703,10 @@ async function startServer() {
           )
           .then((vite) => {
             viteMiddleware = vite.middlewares;
+            // Pre-transform entry module in background so first browser visit doesn't stall
+            setTimeout(() => {
+              void vite.transformRequest('/src/main.tsx').catch(() => {});
+            }, 50);
             return vite;
           })
           .catch((err) => {
@@ -33232,7 +33739,31 @@ async function startServer() {
             const rawTemplate = fs.readFileSync(devHtmlPath, 'utf-8');
             const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
             const injected = injectBootDataIntoHtml(transformed);
-            res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(injected);
+            const raw = Buffer.from(injected, 'utf-8');
+            const acceptEncoding = String(req.headers['accept-encoding'] || '');
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Vary', 'Accept-Encoding');
+            if (acceptEncoding.includes('br')) {
+              const compressed = zlib.brotliCompressSync(raw, {
+                params: {
+                  [zlib.constants.BROTLI_PARAM_QUALITY]: 1,
+                  [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT
+                }
+              });
+              res.setHeader('Content-Encoding', 'br');
+              res.setHeader('Content-Length', String(compressed.length));
+              res.status(200).end(compressed);
+              return;
+            }
+            if (acceptEncoding.includes('gzip')) {
+              const compressed = zlib.gzipSync(raw, { level: 3 });
+              res.setHeader('Content-Encoding', 'gzip');
+              res.setHeader('Content-Length', String(compressed.length));
+              res.status(200).end(compressed);
+              return;
+            }
+            res.setHeader('Content-Length', String(raw.length));
+            res.status(200).end(raw);
             return;
           }
         }

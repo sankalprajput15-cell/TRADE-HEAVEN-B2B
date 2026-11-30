@@ -619,3 +619,131 @@ export async function deleteSiteListingsPermanently(
   };
 }
 
+export type CompressOptimizeScope = 'HIGH_RES_AND_NON_WEBP' | 'ALL' | 'SELECTED';
+
+export interface CompressOptimizeOptions {
+  scope?: CompressOptimizeScope;
+  targetIds?: string[];
+  maxDimension?: number;
+  quality?: number;
+  thresholdKB?: number;
+  limit?: number;
+}
+
+export interface CompressOptimizeItemReport {
+  file: string;
+  newFile: string;
+  beforeBytes: number;
+  afterBytes: number;
+  savedBytes: number;
+  beforeDims?: string;
+  afterDims?: string;
+  convertedToWebp: boolean;
+  resized: boolean;
+  mirroredExternal?: boolean;
+}
+
+export interface CompressOptimizeResult {
+  success: boolean;
+  scope: CompressOptimizeScope;
+  maxDimension: number;
+  quality: number;
+  thresholdKB: number;
+  totalScanned: number;
+  optimizedCount: number;
+  convertedToWebpCount: number;
+  resizedHighResCount: number;
+  externalMirroredCount: number;
+  skippedAlreadyOptimal: number;
+  totalBeforeBytes: number;
+  totalAfterBytes: number;
+  savedBytes: number;
+  savedPercent: number;
+  updatedOverrides: Array<{ id: string; url: string; updatedAt: string }>;
+  items: CompressOptimizeItemReport[];
+  message?: string;
+}
+
+/**
+ * Bulk-reduces high-resolution and non-WebP product/site image files into
+ * standard web-optimized WebP format on the server and propagates updated URLs.
+ */
+export async function compressAndOptimizeSiteImages(
+  options: CompressOptimizeOptions = {}
+): Promise<CompressOptimizeResult> {
+  const payload = {
+    scope: options.scope || 'HIGH_RES_AND_NON_WEBP',
+    targetIds: Array.isArray(options.targetIds) ? options.targetIds : undefined,
+    maxDimension: options.maxDimension ?? 1000,
+    quality: options.quality ?? 80,
+    thresholdKB: options.thresholdKB ?? 90,
+    limit: options.limit ?? 600
+  };
+
+  let lastError = 'Failed to compress and optimize images to WebP.';
+  for (const endpoint of [
+    '/api/v1/admin/site-images/compress-optimize',
+    '/api/v1/admin/compress-optimize-images'
+  ]) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        const updatedOverrides: Array<{ id: string; url: string; updatedAt: string }> = Array.isArray(
+          json.updatedOverrides
+        )
+          ? json.updatedOverrides
+          : [];
+        if (updatedOverrides.length > 0) {
+          productImageManagerService.applyServerOverrideSnapshot(
+            updatedOverrides.map(u => ({
+              id: u.id,
+              url: normalizeProductAssetUrl(u.url).split('?')[0],
+              updatedAt: u.updatedAt || new Date().toISOString(),
+              updatedBy: 'webp-optimizer',
+              locked: true,
+              serverVerified: true
+            }))
+          );
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
+          }
+        }
+        return {
+          success: true,
+          scope: (json.scope || payload.scope) as CompressOptimizeScope,
+          maxDimension: Number(json.maxDimension || payload.maxDimension),
+          quality: Number(json.quality || payload.quality),
+          thresholdKB: Number(json.thresholdKB || payload.thresholdKB),
+          totalScanned: Number(json.totalScanned || 0),
+          optimizedCount: Number(json.optimizedCount || 0),
+          convertedToWebpCount: Number(json.convertedToWebpCount || 0),
+          resizedHighResCount: Number(json.resizedHighResCount || 0),
+          externalMirroredCount: Number(json.externalMirroredCount || 0),
+          skippedAlreadyOptimal: Number(json.skippedAlreadyOptimal || 0),
+          totalBeforeBytes: Number(json.totalBeforeBytes || 0),
+          totalAfterBytes: Number(json.totalAfterBytes || 0),
+          savedBytes: Number(json.savedBytes || 0),
+          savedPercent: Number(json.savedPercent || 0),
+          updatedOverrides,
+          items: Array.isArray(json.items) ? json.items : [],
+          message: json.message
+        };
+      }
+      if (!isUnmatchedGatewayResponse(res, json) && json?.message) {
+        lastError = String(json.message);
+      }
+    } catch (err: any) {
+      if (err?.message) lastError = String(err.message);
+    }
+  }
+
+  throw new Error(lastError);
+}
+
+
