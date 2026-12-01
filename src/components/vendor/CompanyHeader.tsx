@@ -1,7 +1,7 @@
 import React from 'react';
 import { DetailedVendorProfile, Product } from '../../types';
 import { MOCK_PRODUCTS } from '../../data/mockData';
-import { SlidersHorizontal, MapPin, Building2, TrendingUp, ShieldCheck, Share2 } from 'lucide-react';
+import { SlidersHorizontal, MapPin, Building2, TrendingUp, ShieldCheck, Share2, Crown } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 
@@ -10,6 +10,7 @@ interface Props {
   supplierProducts?: Product[];
   isAuthorizedToEdit: boolean;
   onOpenMediaStudio: () => void;
+  onOpenUpgradeModal?: () => void;
   isModalView?: boolean;
   onCloseModal?: () => void;
   activeTab?: 'OVERVIEW' | 'CATALOG' | 'COMPLIANCE' | 'FACTORY_QC';
@@ -20,6 +21,7 @@ export const CompanyHeader: React.FC<Props> = ({
   supplierProducts,
   isAuthorizedToEdit,
   onOpenMediaStudio,
+  onOpenUpgradeModal,
   isModalView,
   onCloseModal,
   activeTab = 'OVERVIEW'
@@ -160,6 +162,22 @@ export const CompanyHeader: React.FC<Props> = ({
                   <ShieldCheck className="w-3 h-3" />
                   KYC Audited ({profile.legalRegistrationNumber})
                 </span>
+                {!isFreeMember ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-900/90 text-emerald-200 text-[10px] font-black border border-emerald-400/50">
+                    Verified ✓
+                  </span>
+                ) : (
+                  onOpenUpgradeModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenUpgradeModal}
+                      className="px-2.5 py-0.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 border border-amber-300 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Crown className="w-3 h-3" />
+                      <span>Upgrade to Verified Gold</span>
+                    </button>
+                  )
+                )}
               </div>
               <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight drop-shadow-md">
                 {profile.companyName}

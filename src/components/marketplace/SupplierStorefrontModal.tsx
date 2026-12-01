@@ -96,7 +96,15 @@ export const SupplierStorefrontModal: React.FC<Props> = ({
               if (onOpenCreateRfq) onOpenCreateRfq();
             }}
             currentUser={currentUser}
-            onOpenUpgradeModal={onOpenUpgradeModal}
+            onOpenUpgradeModal={
+              onOpenUpgradeModal ||
+              (onNavigate
+                ? () => {
+                    onClose();
+                    onNavigate('PREMIUM_MEMBERSHIP');
+                  }
+                : undefined)
+            }
             onNavigate={onNavigate}
             isModalView={true}
             onCloseModal={onClose}

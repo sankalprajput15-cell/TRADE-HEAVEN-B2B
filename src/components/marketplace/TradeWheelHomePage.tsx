@@ -29,7 +29,6 @@ import {
   Headphones,
   ChevronLeft,
   ChevronRight,
-  Crown,
   ArrowUp,
   ArrowDown,
   EyeOff,
@@ -551,13 +550,12 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     return enriched.slice(0, 40);
   }, [rawRfqsSource, currentUser, imageSyncVersion, displayConfig.hiddenRfqIds, displayConfig.pinnedRfqIds]);
 
-  const [showAllHomeRfqs, setShowAllHomeRfqs] = React.useState(false);
   const configuredRfqCount = Math.max(2, Number(recentRfqsLayout.itemCount) || 20);
   const configuredRfqCols = Math.max(1, Math.min(6, Number(recentRfqsLayout.columns) || 2));
   const configuredRfqRows = Math.max(1, Math.min(20, Number(recentRfqsLayout.rows) || 5));
 
   const displayedRfqs = React.useMemo(() => {
-    const rfqLimit = showAllHomeRfqs ? Math.max(40, activeRfqsPool.length) : configuredRfqCount;
+    const rfqLimit = configuredRfqCount;
     const pinnedIds = displayConfig.pinnedRfqIds || [];
     const mode = displayConfig.featuredRfqsMode || 'PINNED_FIRST';
     if (mode !== 'AUTO_LATEST' && pinnedIds.length > 0) {
@@ -571,14 +569,9 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       return [...pinned, ...rest].slice(0, rfqLimit);
     }
     return activeRfqsPool.slice(0, rfqLimit);
-  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, showAllHomeRfqs, configuredRfqCount]);
+  }, [activeRfqsPool, displayConfig.pinnedRfqIds, displayConfig.featuredRfqsMode, configuredRfqCount]);
 
-  const [rfqViewMode, setRfqViewMode] = React.useState<'slide' | 'grid'>(() =>
-    recentRfqsLayout.layoutMode === 'GRID' ? 'grid' : 'slide'
-  );
-  React.useEffect(() => {
-    setRfqViewMode(recentRfqsLayout.layoutMode === 'GRID' ? 'grid' : 'slide');
-  }, [recentRfqsLayout.layoutMode]);
+  const rfqViewMode: 'slide' | 'grid' = recentRfqsLayout.layoutMode === 'GRID' ? 'grid' : 'slide';
 
   const [rfqSlideIndex, setRfqSlideIndex] = React.useState(0);
   const [rfqSlidePaused, setRfqSlidePaused] = React.useState(false);
@@ -868,31 +861,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Smooth Slide vs Double-Col Grid Switcher */}
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              <button
-                type="button"
-                onClick={() => setRfqViewMode('slide')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                  rfqViewMode === 'slide'
-                    ? 'bg-[#0F294D] text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Smooth Slide
-              </button>
-              <button
-                type="button"
-                onClick={() => setRfqViewMode('grid')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                  rfqViewMode === 'grid'
-                    ? 'bg-[#0F294D] text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                All 20 (2-Col)
-              </button>
-            </div>
             <button
               type="button"
               onClick={onOpenCreateRfq}
@@ -900,14 +868,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             >
               <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Post Buy Offer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('BUY_LEADS')}
-              className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
-            >
-              <span>{t('viewAllRfqs')} ({activeRfqsPool.length})</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
@@ -994,17 +954,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       Slide {rfqSlideIndex + 1}/{rfqSlides.length}
                     </span>
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('BUY_LEADS')}
-                      className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <span>Read More RFQs</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
                 </div>
               </div>
             ) : (
@@ -1033,38 +982,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       </div>
                     </article>
                   ))}
-                </div>
-
-                {/* Compact Read More Toggle / Full RFQ Directory Button */}
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                  {!showAllHomeRfqs && activeRfqsPool.length > 20 ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllHomeRfqs(true)}
-                      className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-                    >
-                      <span>Read More RFQs ({activeRfqsPool.length - displayedRfqs.length} More)</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('BUY_LEADS')}
-                      className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-                    >
-                      <span>Read More in Full RFQ Directory</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {showAllHomeRfqs && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllHomeRfqs(false)}
-                      className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      Show 20 Only
-                    </button>
-                  )}
                 </div>
               </div>
             )}
@@ -1574,14 +1491,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                   Register Your Company Free
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onNavigate('PREMIUM_MEMBERSHIP')}
-                className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Crown className="w-3.5 h-3.5" />
-                <span>Upgrade to Gold</span>
-              </button>
             </div>
           </div>
 
@@ -1594,7 +1503,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                   products && products.length > 0 ? products : MOCK_PRODUCTS,
                   usedNewRegImages
                 );
-                const isFree = String(company.tier || '').toUpperCase() === 'FREE';
                 const countryMeta = resolveWorldCountryMeta(company.country || 'global');
                 return (
                 <article
@@ -1619,17 +1527,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-[#0F294D] truncate">
                         {company.companyName}
                       </h3>
-                      {/* Membership Tier Badge Directly Underneath */}
                       <div className="flex flex-wrap items-center gap-1 mt-1">
-                        {isFree ? (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-200/90 text-slate-700 border border-slate-300 text-[9px] font-black uppercase tracking-wide">
-                            Free Member
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wide">
-                            {company.tier} Verified
-                          </span>
-                        )}
                         <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
                           New
                         </span>
@@ -1654,23 +1552,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       <CountryFlag country={company.country} size="xs" />
                       <span className="truncate">{company.country}</span>
                     </button>
-
-                    {isFree ? (
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          onNavigate('PREMIUM_MEMBERSHIP');
-                        }}
-                        className="text-[10px] font-bold text-[#EA580C] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        Go Gold →
-                      </button>
-                    ) : (
-                      <span className="text-[10px] font-bold text-emerald-700 whitespace-nowrap shrink-0">
-                        Verified ✓
-                      </span>
-                    )}
                   </div>
                 </article>
                 );
@@ -1777,15 +1658,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                   {company.description}
                 </p>
 
-                <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs tabular-nums">
-                  <div>
-                    <div className="text-[10px] text-slate-500">{t('tradeAssurance')}</div>
-                    <div className={`font-mono font-bold ${isFreeCompany ? 'text-amber-700' : 'text-emerald-700'}`}>
-                      {isFreeCompany
-                        ? 'Upgrade Eligible'
-                        : `$${(Number(company?.tradeAssuranceLimitUsd || 0) / 1000).toFixed(0)}k USD`}
-                    </div>
-                  </div>
+                <div className="grid grid-cols-1 gap-3 pt-3 border-t border-slate-100 text-xs tabular-nums">
                   <div>
                     <div className="text-[10px] text-slate-500">{t('factorySize')}</div>
                     <div className="font-bold text-slate-800">
@@ -1801,16 +1674,9 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                 {isFreeCompany ? (
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation();
-                      onNavigate('PREMIUM_MEMBERSHIP');
-                    }}
-                    className="text-[11px] font-bold text-blue-700 hover:underline truncate pr-2 cursor-pointer"
-                  >
-                    Upgrade to Verified Gold
-                  </button>
+                  <span className="text-[11px] text-slate-500 truncate pr-2">
+                    Registered Supplier Profile
+                  </span>
                 ) : (
                   <span className="text-[11px] text-slate-500 truncate pr-2">
                     {isUserPaidMember

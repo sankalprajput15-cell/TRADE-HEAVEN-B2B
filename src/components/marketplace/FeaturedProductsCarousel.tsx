@@ -8,7 +8,6 @@ import { optimizeImageUrl } from '../../services/productImageManagerService';
 
 const PREFETCHED_DETAIL_URLS = new Set<string>();
 import {
-  Star,
   Mail,
   Package,
   ArrowRight,
@@ -306,20 +305,11 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
     const safeMoq = Number(prod.moq ?? 1) || 1;
     const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
     const unitLabel = prod.moqUnit || prod.unit || 'Units';
-    const ratingScore = getProductEffectiveRating(prod);
-    const hasVerifiedReviews =
-      typeof prod.reviewCount === 'number' && prod.reviewCount > 0;
     const isVerifiedExporter =
       Boolean(prod.supplierIsVerified) ||
       prod.supplierTier === 'GOLD' ||
       prod.supplierTier === 'PLATINUM' ||
       prod.supplierTier === 'VIP';
-    const tierBadgeCode =
-      prod.supplierTier === 'VIP'
-        ? 'VIP'
-        : prod.supplierTier === 'PLATINUM'
-        ? 'GA'
-        : 'G';
     const isCardFixing = Boolean(fixingProductIds[prod.id]);
     const isCardUploading = Boolean(uploadingProductIds[prod.id]);
 
@@ -355,20 +345,6 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
               decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
-
-            {/* TradeWheel-Style Top-Right Tier Corner Badge (G / GA / VIP) */}
-            <div
-              className={`absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-10 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black tracking-tight shadow-2xs border ${
-                tierBadgeCode === 'VIP'
-                  ? 'bg-[#0F294D] text-amber-300 border-amber-400/50'
-                  : tierBadgeCode === 'GA'
-                  ? 'bg-[#EA580C] text-white border-orange-300/50'
-                  : 'bg-amber-400 text-slate-950 border-amber-500/60'
-              }`}
-              title={`Verified ${prod.supplierTier || 'Gold'} Supplier`}
-            >
-              {tierBadgeCode}
-            </div>
 
             {isAdminUser && onAdminFix && onAdminInspect && onAdminUploadClick && (
               <div
@@ -414,22 +390,10 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
 
           {/* Product Body (Optimized for Crisp 2-Column Mobile Density) */}
           <div className="p-2.5 sm:p-3.5 space-y-1.5 sm:space-y-2">
-            {/* Unboxed Metadata: Category & Top Rating */}
+            {/* Unboxed Metadata: Category */}
             <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px]">
               <span className="font-semibold text-blue-700 truncate">
                 {tText(prod.category)}
-              </span>
-              <span
-                className="inline-flex items-center gap-0.5 shrink-0 font-bold text-slate-900 tabular-nums"
-                aria-label={`Rated ${ratingScore.toFixed(1)} out of 5`}
-              >
-                <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-500 fill-amber-400 shrink-0" />
-                <span>{ratingScore.toFixed(1)}</span>
-                {hasVerifiedReviews && (
-                  <span className="hidden sm:inline text-slate-400 font-medium">
-                    ({prod.reviewCount})
-                  </span>
-                )}
               </span>
             </div>
 
