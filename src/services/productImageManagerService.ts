@@ -1235,17 +1235,6 @@ class ProductImageManagerService {
         }
       }
 
-      // 4. Last-resort dynamic backup JSON fallback (lazy-loaded only if server & static endpoints fail)
-      if (!srv) {
-        try {
-          const backupMod = await import('../data/productImageOverridesBackup.json');
-          const parsed = (backupMod as any)?.default || backupMod;
-          if (parsed && typeof parsed === 'object' && parsed.overrides) {
-            srv = parsed;
-          }
-        } catch {}
-      }
-
       // Never overwrite in-flight or newer local mutations made while the GET was in flight
       if (this.inFlightWriteCount > 0 || syncStartVersion !== this.stateWriteVersion) {
         this.isHydratedFromServer = true;

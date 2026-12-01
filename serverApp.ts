@@ -17510,6 +17510,11 @@ function getCachedUploadsDirFileSet(forceRefresh = false): Set<string> {
         next.add(name);
       }
     }
+    if (fs.existsSync(distUploadsStaticDir)) {
+      for (const name of fs.readdirSync(distUploadsStaticDir)) {
+        next.add(name);
+      }
+    }
   } catch {}
   cachedUploadsDirSet = next;
   cachedUploadsDirSetAt = now;
@@ -17670,13 +17675,18 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
   return task;
 }
 
-function resolvePublicPhysicalUploadUrl(rawUrl: unknown, sourceUrl?: unknown): string {
+function resolvePublicPhysicalUploadUrl(
+  rawUrl: unknown,
+  sourceUrl?: unknown,
+  keepIfMissingOnDisk = false
+): string {
   const s = String(rawUrl || '').trim();
   if (!s) return '';
   const qIdx = s.indexOf('?');
   const base = qIdx >= 0 ? s.slice(0, qIdx) : s;
   if (!base.startsWith('/assets/uploads/')) return s;
   const fn = path.basename(base);
+  if (isBlockedAdminUploadServerAsset(fn)) return '';
   const dirSet = getCachedUploadsDirFileSet();
   if (dirSet.has(fn)) return `/assets/uploads/${fn}`;
   const runtimeSet = getCachedRuntimeCacheDirFileSet();
@@ -17698,6 +17708,9 @@ function resolvePublicPhysicalUploadUrl(rawUrl: unknown, sourceUrl?: unknown): s
       return `/assets/uploads/${cur}`;
     }
   }
+  if (keepIfMissingOnDisk || LIVE_UPSTREAM_PROXY_ENABLED) {
+    return `/assets/uploads/${fn}`;
+  }
   return '';
 }
 
@@ -17711,7 +17724,11 @@ function buildSlimPublicProductImageState(state: ProductImageSystemState) {
     if (!ov || typeof ov !== 'object') continue;
     if (isServerRecordDeletedOrCleared(k, clearedSet)) continue;
     const ovSourceUrl = (ov as any).sourceUrl;
-    const resolvedPrimary = resolvePublicPhysicalUploadUrl((ov as any).primary, ovSourceUrl);
+    const keepEntry =
+      Boolean((ov as any).locked) ||
+      Boolean((ov as any).serverVerified) ||
+      isManualOverrideEntry(ov as any);
+    const resolvedPrimary = resolvePublicPhysicalUploadUrl((ov as any).primary, ovSourceUrl, keepEntry);
     if (!resolvedPrimary) continue;
     const entry: Record<string, any> = {
       primary: resolvedPrimary
@@ -17719,7 +17736,7 @@ function buildSlimPublicProductImageState(state: ProductImageSystemState) {
     if (Array.isArray((ov as any).gallery) && (ov as any).gallery.length > 1) {
       const resolvedGal = (ov as any).gallery
         .slice(0, 4)
-        .map((g: unknown) => resolvePublicPhysicalUploadUrl(g, ovSourceUrl))
+        .map((g: unknown) => resolvePublicPhysicalUploadUrl(g, ovSourceUrl, keepEntry))
         .filter(Boolean);
       if (resolvedGal.length > 1) {
         entry.gallery = resolvedGal;
@@ -33843,9 +33860,20 @@ async function startServer() {
       return vitePromise;
     };
 
+    let autoDistBuildTriggered = false;
     prewarmVite = () => {
       if (!fs.existsSync(path.join(distPath, 'index.html'))) {
         void getOrCreateVite();
+        if (!autoDistBuildTriggered) {
+          autoDistBuildTriggered = true;
+          setTimeout(() => {
+            import('vite')
+              .then(({ build: viteBuild }) => viteBuild({ logLevel: 'silent' }))
+              .catch(() => {
+                autoDistBuildTriggered = false;
+              });
+          }, 500);
+        }
       }
     };
 
@@ -33894,6 +33922,56 @@ async function startServer() {
           }
         }
         if (viteMiddleware) {
+          const acceptEncoding = String(req.headers['accept-encoding'] || '');
+          if (
+            acceptEncoding.includes('gzip') &&
+            (req.path.startsWith('/src/') || req.path.startsWith('/node_modules/') || req.path.startsWith('/@'))
+          ) {
+            const origWrite = res.write.bind(res);
+            const origEnd = res.end.bind(res);
+            const chunks: Buffer[] = [];
+            let passthrough = false;
+
+            (res as any).write = function (chunk: any, encoding?: any, cb?: any) {
+              if (passthrough || res.getHeader('Content-Encoding')) {
+                return origWrite(chunk, encoding, cb);
+              }
+              if (chunk) {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf-8'));
+              }
+              if (typeof encoding === 'function') encoding();
+              else if (typeof cb === 'function') cb();
+              return true;
+            };
+
+            (res as any).end = function (chunk?: any, encoding?: any, cb?: any) {
+              if (passthrough || res.getHeader('Content-Encoding')) {
+                return origEnd(chunk, encoding, cb);
+              }
+              if (chunk && typeof chunk !== 'function') {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf-8'));
+              }
+              const body = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+              const contentType = String(res.getHeader('Content-Type') || '');
+              const isCompressible =
+                body.length >= 1024 &&
+                (/javascript|typescript|json|css|text|svg|xml/i.test(contentType) || !contentType);
+              if (isCompressible && res.statusCode === 200) {
+                try {
+                  const gz = zlib.gzipSync(body, { level: 3 });
+                  res.setHeader('Content-Encoding', 'gzip');
+                  res.setHeader('Vary', 'Accept-Encoding');
+                  res.setHeader('Content-Length', String(gz.length));
+                  return origEnd(gz, typeof encoding === 'function' ? encoding : cb);
+                } catch {}
+              }
+              if (body.length > 0) {
+                res.setHeader('Content-Length', String(body.length));
+                return origEnd(body, typeof encoding === 'function' ? encoding : cb);
+              }
+              return origEnd(typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : cb);
+            };
+          }
           return viteMiddleware(req, res, next);
         }
         next();

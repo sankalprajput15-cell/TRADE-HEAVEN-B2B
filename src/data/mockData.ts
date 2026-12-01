@@ -1,6 +1,5 @@
 import { METRICS_DERIVED_RFQS } from './b2bTradeMetrics';
 import { MAPPED_CATALOG_DERIVED_RFQS, MAPPED_CATALOG_DERIVED_PRODUCTS, MAPPED_CATALOG_DATABASE } from './mappedCatalogDatabase';
-import backupOverridesJson from './productImageOverridesBackup.json';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 import { 
   GLOBAL_COPPER_POWDER_COMPANIES, 
@@ -7301,7 +7300,7 @@ const BASE_MOCK_PRODUCTS: Product[] = [
 ];
 
 const VERIFIED_BACKUP_OVERRIDES: Record<string, { primary?: string; gallery?: string[] }> =
-  (backupOverridesJson as { overrides?: Record<string, { primary?: string; gallery?: string[] }> })?.overrides || {};
+  (typeof window !== 'undefined' && (window as any).__TH_BOOT__?.criticalOverrides) || {};
 
 function applyVerifiedOverridesToProductCatalog(list: Product[]): Product[] {
   const usedPrimary = new Set<string>();
