@@ -1,6 +1,6 @@
 import React from 'react';
 import { Product, Currency, RfqRequirement, ActiveView, AuthUser } from '../../types';
-import { CURRENCY_RATES, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS } from '../../data/mockData';
+import { CURRENCY_RATES, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS, CATEGORIES_TREE } from '../../data/mockData';
 import { useLanguage } from '../../context/LanguageContext';
 import { SafeImage } from '../common/SafeImage';
 import { EditableText } from '../EditableText';
@@ -32,7 +32,12 @@ import {
   ArrowUp,
   ArrowDown,
   EyeOff,
-  Sliders
+  Sliders,
+  Search,
+  Pin,
+  PinOff,
+  Eye,
+  X
 } from 'lucide-react';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { securityService } from '../../services/securityService';
@@ -171,6 +176,87 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     [displayConfig, updateSection]
   );
 
+  const [activeLivePickerSectionId, setActiveLivePickerSectionId] = React.useState<string | null>(null);
+  const [livePickerQuery, setLivePickerQuery] = React.useState<string>('');
+
+  const getPickerMetaForSection = (sectionId: string) => {
+    if (sectionId === 'featuredProducts') {
+      return {
+        label: 'Products',
+        pinnedKey: 'pinnedProductIds' as const,
+        hiddenKey: 'hiddenProductIds' as const
+      };
+    }
+    if (sectionId === 'recentRfqs') {
+      return {
+        label: 'Buy Leads / RFQs',
+        pinnedKey: 'pinnedRfqIds' as const,
+        hiddenKey: 'hiddenRfqIds' as const
+      };
+    }
+    if (sectionId === 'verifiedSuppliers' || sectionId === 'newlyRegistered') {
+      return {
+        label: 'Suppliers',
+        pinnedKey: 'pinnedSupplierIds' as const,
+        hiddenKey: 'hiddenSupplierIds' as const
+      };
+    }
+    if (sectionId === 'categoryShowcase') {
+      return {
+        label: 'Categories',
+        pinnedKey: 'pinnedCategoryIds' as const,
+        hiddenKey: 'hiddenCategoryIds' as const
+      };
+    }
+    return null;
+  };
+
+  const handleToggleLivePinItem = (
+    pinnedKey: 'pinnedProductIds' | 'pinnedRfqIds' | 'pinnedSupplierIds' | 'pinnedCategoryIds',
+    hiddenKey: 'hiddenProductIds' | 'hiddenRfqIds' | 'hiddenSupplierIds' | 'hiddenCategoryIds',
+    itemId: string
+  ) => {
+    const currentPinned = (displayConfig[pinnedKey] as string[] | undefined) || [];
+    const currentHidden = (displayConfig[hiddenKey] as string[] | undefined) || [];
+    const isPinned = currentPinned.includes(itemId);
+    const nextPinned = isPinned
+      ? currentPinned.filter(id => id !== itemId)
+      : [itemId, ...currentPinned];
+    const nextHidden = isPinned ? currentHidden : currentHidden.filter(id => id !== itemId);
+    const modePatch: Partial<typeof displayConfig> = {};
+    if (!isPinned && pinnedKey === 'pinnedProductIds' && displayConfig.featuredProductsMode === 'AUTO_LATEST') {
+      modePatch.featuredProductsMode = 'PINNED_FIRST';
+    }
+    if (!isPinned && pinnedKey === 'pinnedRfqIds' && displayConfig.featuredRfqsMode === 'AUTO_LATEST') {
+      modePatch.featuredRfqsMode = 'PINNED_FIRST';
+    }
+    void updateSection('homepageDisplayConfig', {
+      ...displayConfig,
+      ...modePatch,
+      [pinnedKey]: nextPinned,
+      [hiddenKey]: nextHidden
+    });
+  };
+
+  const handleToggleLiveHideItem = (
+    pinnedKey: 'pinnedProductIds' | 'pinnedRfqIds' | 'pinnedSupplierIds' | 'pinnedCategoryIds',
+    hiddenKey: 'hiddenProductIds' | 'hiddenRfqIds' | 'hiddenSupplierIds' | 'hiddenCategoryIds',
+    itemId: string
+  ) => {
+    const currentPinned = (displayConfig[pinnedKey] as string[] | undefined) || [];
+    const currentHidden = (displayConfig[hiddenKey] as string[] | undefined) || [];
+    const isHidden = currentHidden.includes(itemId);
+    const nextHidden = isHidden
+      ? currentHidden.filter(id => id !== itemId)
+      : [...currentHidden, itemId];
+    const nextPinned = isHidden ? currentPinned : currentPinned.filter(id => id !== itemId);
+    void updateSection('homepageDisplayConfig', {
+      ...displayConfig,
+      [pinnedKey]: nextPinned,
+      [hiddenKey]: nextHidden
+    });
+  };
+
   const renderLiveEditSectionBar = (
     sectionId: string,
     label: string,
@@ -179,104 +265,319 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     if (!isLiveEditMode) return null;
     const idx = orderedSectionIds.indexOf(sectionId);
     const layoutObj = layoutKey ? (sectionLayouts as any)?.[layoutKey] : null;
+    const pickerMeta = getPickerMetaForSection(sectionId);
+    const isPickerOpen = Boolean(pickerMeta && activeLivePickerSectionId === sectionId);
+
+    const pinnedIdsForSection = pickerMeta
+      ? ((displayConfig[pickerMeta.pinnedKey] as string[] | undefined) || [])
+      : [];
+    const hiddenIdsForSection = pickerMeta
+      ? ((displayConfig[pickerMeta.hiddenKey] as string[] | undefined) || [])
+      : [];
+
+    const pickerItems = (() => {
+      if (!isPickerOpen || !pickerMeta) return [];
+      const q = livePickerQuery.trim().toLowerCase();
+      let pool: Array<{ id: string; title: string; subtitle: string }> = [];
+
+      if (sectionId === 'featuredProducts') {
+        const source = products && products.length > 0 ? products : MOCK_PRODUCTS;
+        pool = source
+          .filter(Boolean)
+          .map(p => ({
+            id: p.id,
+            title: p.title,
+            subtitle: `${p.category || 'Wholesale'} · ${p.supplierName || p.supplierCountry || ''}`
+          }));
+      } else if (sectionId === 'recentRfqs') {
+        const source = rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS;
+        pool = source
+          .filter(Boolean)
+          .map(r => ({
+            id: r.id,
+            title: r.productName,
+            subtitle: `${r.buyerCountry || 'Global'} · ${r.category || 'RFQ'}`
+          }));
+      } else if (sectionId === 'verifiedSuppliers' || sectionId === 'newlyRegistered') {
+        pool = (liveCompanies || [])
+          .filter(Boolean)
+          .map(c => ({
+            id: c.id,
+            title: c.companyName,
+            subtitle: `${c.country || 'Global'} · ${c.tier || 'Member'}`
+          }));
+      } else if (sectionId === 'categoryShowcase') {
+        const cats =
+          siteContent?.homepage?.categoriesList && siteContent.homepage.categoriesList.length > 0
+            ? siteContent.homepage.categoriesList
+            : CATEGORIES_TREE || [];
+        pool = cats.filter(Boolean).map((c: any) => ({
+          id: c.id,
+          title: c.name,
+          subtitle: c.productCount || c.description || 'Category'
+        }));
+      }
+
+      const matched = q
+        ? pool.filter(
+            item =>
+              item.title.toLowerCase().includes(q) ||
+              item.subtitle.toLowerCase().includes(q) ||
+              item.id.toLowerCase().includes(q)
+          )
+        : pool;
+
+      return matched.slice(0, 40);
+    })();
+
     return (
-      <div className="mb-2 px-3 py-2 rounded-xl bg-slate-900/95 text-white border border-amber-400/50 shadow-md flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black uppercase tracking-wider text-[10px]">
-            Section #{idx >= 0 ? idx + 1 : '-'}
-          </span>
-          <span className="font-bold text-white">{label}</span>
-        </div>
+      <div className="mb-2 px-3 py-2 rounded-xl bg-slate-900/95 text-white border border-amber-400/50 shadow-md space-y-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black uppercase tracking-wider text-[10px]">
+              Section #{idx >= 0 ? idx + 1 : '-'}
+            </span>
+            <span className="font-bold text-white">{label}</span>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {layoutKey && layoutObj && (
-            <div className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
-              <Sliders className="w-3 h-3 text-amber-400" />
-              <label className="text-[10px] text-slate-300 font-semibold">Cols:</label>
-              <select
-                value={layoutObj.columns || 4}
-                onChange={e =>
-                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
-                    columns: Number(e.target.value)
-                  })
-                }
-                className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
-              >
-                {[1, 2, 3, 4, 5, 6].map(n => (
-                  <option key={n} value={n}>
-                    {n} Col
-                  </option>
-                ))}
-              </select>
-
-              <label className="text-[10px] text-slate-300 font-semibold ml-1">Rows:</label>
-              <select
-                value={layoutObj.rows || 2}
-                onChange={e => {
-                  const rows = Number(e.target.value);
-                  const cols = Number(layoutObj.columns) || 4;
-                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
-                    rows,
-                    itemCount: Math.max(cols * rows, Number(layoutObj.itemCount) || cols * rows)
-                  });
+          <div className="flex flex-wrap items-center gap-2">
+            {pickerMeta && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isPickerOpen) {
+                    setActiveLivePickerSectionId(null);
+                  } else {
+                    setActiveLivePickerSectionId(sectionId);
+                    setLivePickerQuery('');
+                  }
                 }}
-                className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
+                className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                  isPickerOpen
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-400'
+                }`}
+                title={`Search ${pickerMeta.label} to put here or remove from this section`}
               >
-                {[1, 2, 3, 4, 5, 6, 8, 10].map(n => (
-                  <option key={n} value={n}>
-                    {n} Row
-                  </option>
-                ))}
-              </select>
+                <Search className="w-3 h-3 shrink-0" />
+                <span>Search &amp; Pin / Remove {pickerMeta.label}</span>
+                {(pinnedIdsForSection.length > 0 || hiddenIdsForSection.length > 0) && (
+                  <span className="px-1.5 py-0.2 rounded bg-slate-950/25 text-[10px] tabular-nums">
+                    {pinnedIdsForSection.length}P · {hiddenIdsForSection.length}H
+                  </span>
+                )}
+              </button>
+            )}
 
-              <label className="text-[10px] text-slate-300 font-semibold ml-1">Total:</label>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                value={layoutObj.itemCount || 12}
-                onChange={e =>
-                  handleUpdateSectionLayoutInLiveEdit(layoutKey, {
-                    itemCount: Math.max(1, Math.min(60, Number(e.target.value) || 4))
-                  })
-                }
-                className="w-12 bg-slate-900 text-emerald-300 font-bold text-[11px] rounded px-1.5 py-0.5 border border-slate-700 text-center"
-              />
+            {layoutKey && layoutObj && (
+              <div className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+                <Sliders className="w-3 h-3 text-amber-400" />
+                <label className="text-[10px] text-slate-300 font-semibold">Cols:</label>
+                <select
+                  value={layoutObj.columns || 4}
+                  onChange={e =>
+                    handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                      columns: Number(e.target.value)
+                    })
+                  }
+                  className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
+                >
+                  {[1, 2, 3, 4, 5, 6].map(n => (
+                    <option key={n} value={n}>
+                      {n} Col
+                    </option>
+                  ))}
+                </select>
+
+                <label className="text-[10px] text-slate-300 font-semibold ml-1">Rows:</label>
+                <select
+                  value={layoutObj.rows || 2}
+                  onChange={e => {
+                    const rows = Number(e.target.value);
+                    const cols = Number(layoutObj.columns) || 4;
+                    handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                      rows,
+                      itemCount: Math.max(cols * rows, Number(layoutObj.itemCount) || cols * rows)
+                    });
+                  }}
+                  className="bg-slate-900 text-amber-300 font-bold text-[11px] rounded px-1 py-0.5 border border-slate-700 cursor-pointer"
+                >
+                  {[1, 2, 3, 4, 5, 6, 8, 10].map(n => (
+                    <option key={n} value={n}>
+                      {n} Row
+                    </option>
+                  ))}
+                </select>
+
+                <label className="text-[10px] text-slate-300 font-semibold ml-1">Total:</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={layoutObj.itemCount || 12}
+                  onChange={e =>
+                    handleUpdateSectionLayoutInLiveEdit(layoutKey, {
+                      itemCount: Math.max(1, Math.min(60, Number(e.target.value) || 4))
+                    })
+                  }
+                  className="w-12 bg-slate-900 text-emerald-300 font-bold text-[11px] rounded px-1.5 py-0.5 border border-slate-700 text-center"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={idx <= 0}
+                onClick={() => handleMoveSectionInLiveEdit(sectionId, -1)}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Move Section Up"
+              >
+                <ArrowUp className="w-3 h-3" />
+                <span>Up</span>
+              </button>
+              <button
+                type="button"
+                disabled={idx < 0 || idx >= orderedSectionIds.length - 1}
+                onClick={() => handleMoveSectionInLiveEdit(sectionId, 1)}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Move Section Down"
+              >
+                <ArrowDown className="w-3 h-3" />
+                <span>Down</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleHideSectionInLiveEdit(sectionId)}
+                className="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Hide Section"
+              >
+                <EyeOff className="w-3 h-3" />
+                <span>Hide</span>
+              </button>
             </div>
-          )}
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={idx <= 0}
-              onClick={() => handleMoveSectionInLiveEdit(sectionId, -1)}
-              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-              title="Move Section Up"
-            >
-              <ArrowUp className="w-3 h-3" />
-              <span>Up</span>
-            </button>
-            <button
-              type="button"
-              disabled={idx < 0 || idx >= orderedSectionIds.length - 1}
-              onClick={() => handleMoveSectionInLiveEdit(sectionId, 1)}
-              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-              title="Move Section Down"
-            >
-              <ArrowDown className="w-3 h-3" />
-              <span>Down</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleHideSectionInLiveEdit(sectionId)}
-              className="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
-              title="Hide Section"
-            >
-              <EyeOff className="w-3 h-3" />
-              <span>Hide</span>
-            </button>
           </div>
         </div>
+
+        {isPickerOpen && pickerMeta && (
+          <div className="pt-2 border-t border-slate-700/80 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={livePickerQuery}
+                  onChange={e => setLivePickerQuery(e.target.value)}
+                  placeholder={`Search ${pickerMeta.label.toLowerCase()} by title, ID, category, or country...`}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400"
+                />
+                {livePickerQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLivePickerQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <span className="text-[10px] text-slate-300 tabular-nums">
+                {pinnedIdsForSection.length} Pinned · {hiddenIdsForSection.length} Removed
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveLivePickerSectionId(null)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer inline-flex items-center gap-1"
+              >
+                <X className="w-3 h-3" />
+                <span>Close</span>
+              </button>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-950/70">
+              {pickerItems.length === 0 ? (
+                <div className="p-3 text-center text-slate-400">
+                  No matching items found. Try another keyword or ID.
+                </div>
+              ) : (
+                pickerItems.map(item => {
+                  const isPinned = pinnedIdsForSection.includes(item.id);
+                  const isHidden = hiddenIdsForSection.includes(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-800/70"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-white truncate">{item.title}</div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {item.subtitle} · ID: {item.id}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleLivePinItem(
+                              pickerMeta.pinnedKey,
+                              pickerMeta.hiddenKey,
+                              item.id
+                            )
+                          }
+                          className={`px-2 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                            isPinned
+                              ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                              : 'bg-slate-800 text-slate-200 hover:bg-blue-600'
+                          }`}
+                        >
+                          {isPinned ? (
+                            <>
+                              <PinOff className="w-3 h-3" />
+                              <span>Pinned</span>
+                            </>
+                          ) : (
+                            <>
+                              <Pin className="w-3 h-3" />
+                              <span>Put Here</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleLiveHideItem(
+                              pickerMeta.pinnedKey,
+                              pickerMeta.hiddenKey,
+                              item.id
+                            )
+                          }
+                          className={`px-2 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                            isHidden
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                              : 'bg-rose-900/80 text-rose-200 hover:bg-rose-700'
+                          }`}
+                        >
+                          {isHidden ? (
+                            <>
+                              <Eye className="w-3 h-3" />
+                              <span>Restore</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3 h-3" />
+                              <span>Remove</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -541,13 +842,16 @@ export const TradeWheelHomePage: React.FC<Props> = ({
     });
 
     enriched.sort((a, b) => {
+      const aPinned = pinnedSet.has(a.id) ? 1 : 0;
+      const bPinned = pinnedSet.has(b.id) ? 1 : 0;
+      if (aPinned !== bPinned) return bPinned - aPinned;
       if (a.recentActivityTs !== b.recentActivityTs) {
         return b.recentActivityTs - a.recentActivityTs;
       }
       return 0;
     });
 
-    return enriched.slice(0, 40);
+    return enriched.slice(0, Math.max(40, pinnedSet.size));
   }, [rawRfqsSource, currentUser, imageSyncVersion, displayConfig.hiddenRfqIds, displayConfig.pinnedRfqIds]);
 
   const configuredRfqCount = Math.max(2, Number(recentRfqsLayout.itemCount) || 20);
@@ -653,20 +957,31 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const newlyRegisteredCompanies = React.useMemo(() => {
     const mockIds = new Set(MOCK_COMPANIES.map(c => c.id));
     const hiddenSet = new Set(displayConfig.hiddenSupplierIds || []);
+    const pinnedIds = displayConfig.pinnedSupplierIds || [];
+    const pinnedSet = new Set(pinnedIds);
     const limit = Math.max(1, Number(newlyRegisteredLayout.itemCount) || 8);
-    return liveCompanies
-      .filter(c => {
-        if (!c || hiddenSet.has(c.id)) return false;
-        const isCustom = !mockIds.has(c.id);
-        const isFree =
-          String(c.tier || '').toUpperCase() === 'FREE' ||
-          (Array.isArray(c.certifications) &&
-            c.certifications.some(cert => String(cert).toLowerCase().includes('newly registered')));
-        return isCustom || isFree;
-      })
+    const visibleAll = liveCompanies.filter(c => c && !hiddenSet.has(c.id));
+    const byId = new Map(visibleAll.map(c => [c.id, c]));
+    const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean) as typeof visibleAll;
+    const rest = visibleAll.filter(c => {
+      if (pinnedSet.has(c.id)) return false;
+      const isCustom = !mockIds.has(c.id);
+      const isFree =
+        String(c.tier || '').toUpperCase() === 'FREE' ||
+        (Array.isArray(c.certifications) &&
+          c.certifications.some(cert => String(cert).toLowerCase().includes('newly registered')));
+      return isCustom || isFree;
+    });
+    return [...pinned, ...rest]
       .slice(0, limit)
       .map(c => securityService.gateCompanyProfile(c, currentUser));
-  }, [liveCompanies, currentUser, displayConfig.hiddenSupplierIds, newlyRegisteredLayout.itemCount]);
+  }, [
+    liveCompanies,
+    currentUser,
+    displayConfig.hiddenSupplierIds,
+    displayConfig.pinnedSupplierIds,
+    newlyRegisteredLayout.itemCount
+  ]);
 
   // Deduplicate featuredProducts by resolved primary image URL on the first pass so two adjacent cards never repeat the same photo
   const deduplicateProductsByImage = React.useCallback((list: Product[], limit: number): Product[] => {
