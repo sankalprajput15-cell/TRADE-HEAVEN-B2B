@@ -163,6 +163,10 @@ export function mergeHomepageDisplayConfig(
     hiddenCategoryIds: Array.isArray(raw?.hiddenCategoryIds)
       ? raw.hiddenCategoryIds
       : DEFAULT_HOMEPAGE_DISPLAY_CONFIG.hiddenCategoryIds || [],
+    sectorShowcasesConfig:
+      raw?.sectorShowcasesConfig && typeof raw.sectorShowcasesConfig === 'object'
+        ? raw.sectorShowcasesConfig
+        : DEFAULT_HOMEPAGE_DISPLAY_CONFIG.sectorShowcasesConfig || {},
     customBlocks,
     sectionOrder: normalizeSectionOrder(raw?.sectionOrder, customBlocks),
     heroColumnsOrder: normalizedHeroOrder,

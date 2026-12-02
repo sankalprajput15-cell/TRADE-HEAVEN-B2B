@@ -178,6 +178,53 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
   const [activeLivePickerSectionId, setActiveLivePickerSectionId] = React.useState<string | null>(null);
   const [livePickerQuery, setLivePickerQuery] = React.useState<string>('');
+  const [activeSectorPicker, setActiveSectorPicker] = React.useState<{
+    sectorId: string;
+    mode: 'SUPPLIERS' | 'PRODUCTS';
+  } | null>(null);
+  const [sectorPickerQuery, setSectorPickerQuery] = React.useState<string>('');
+
+  const handleUpdateSectorShowcaseItem = React.useCallback(
+    (
+      sectorId: string,
+      target: 'SUPPLIERS' | 'PRODUCTS',
+      action: 'PIN' | 'HIDE',
+      itemId: string
+    ) => {
+      const allSectors = displayConfig.sectorShowcasesConfig || {};
+      const cur = allSectors[sectorId] || {};
+      const pinKey = target === 'SUPPLIERS' ? 'pinnedSupplierIds' : 'pinnedProductIds';
+      const hideKey = target === 'SUPPLIERS' ? 'hiddenSupplierIds' : 'hiddenProductIds';
+      const curPinned = Array.isArray(cur[pinKey]) ? cur[pinKey]! : [];
+      const curHidden = Array.isArray(cur[hideKey]) ? cur[hideKey]! : [];
+
+      let nextPinned = curPinned;
+      let nextHidden = curHidden;
+
+      if (action === 'PIN') {
+        const isPinned = curPinned.includes(itemId);
+        nextPinned = isPinned ? curPinned.filter(id => id !== itemId) : [itemId, ...curPinned];
+        nextHidden = isPinned ? curHidden : curHidden.filter(id => id !== itemId);
+      } else {
+        const isHidden = curHidden.includes(itemId);
+        nextHidden = isHidden ? curHidden.filter(id => id !== itemId) : [...curHidden, itemId];
+        nextPinned = isHidden ? curPinned : curPinned.filter(id => id !== itemId);
+      }
+
+      void updateSection('homepageDisplayConfig', {
+        ...displayConfig,
+        sectorShowcasesConfig: {
+          ...allSectors,
+          [sectorId]: {
+            ...cur,
+            [pinKey]: nextPinned,
+            [hideKey]: nextHidden
+          }
+        }
+      });
+    },
+    [displayConfig, updateSection]
+  );
 
   const getPickerMetaForSection = (sectionId: string) => {
     if (sectionId === 'featuredProducts') {
@@ -1493,8 +1540,24 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             }
           ];
 
+          const globalHiddenProdSet = new Set(displayConfig.hiddenProductIds || []);
+          const globalHiddenSuppSet = new Set(displayConfig.hiddenSupplierIds || []);
+          const sectorConfigsMap = displayConfig.sectorShowcasesConfig || {};
+
           return sectorDefinitions.map((sector, sectorIdx) => {
-            // 1. Pick distinct products for this sector with distinct resolved image URLs
+            const sectorCfg = sectorConfigsMap[sector.id] || {};
+            const sectorPinnedProdIds = Array.isArray(sectorCfg.pinnedProductIds) ? sectorCfg.pinnedProductIds : [];
+            const sectorHiddenProdSet = new Set([
+              ...globalHiddenProdSet,
+              ...(Array.isArray(sectorCfg.hiddenProductIds) ? sectorCfg.hiddenProductIds : [])
+            ]);
+            const sectorPinnedSuppIds = Array.isArray(sectorCfg.pinnedSupplierIds) ? sectorCfg.pinnedSupplierIds : [];
+            const sectorHiddenSuppSet = new Set([
+              ...globalHiddenSuppSet,
+              ...(Array.isArray(sectorCfg.hiddenSupplierIds) ? sectorCfg.hiddenSupplierIds : [])
+            ]);
+
+            // 1. Pick distinct products for this sector (respecting per-sector pinned & hidden items)
             const sectorProducts: Product[] = [];
             const resolveProdImg = (p: Product) =>
               productImageManagerService
@@ -1508,22 +1571,22 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 .split('?')[0]
                 .trim();
 
-            for (const p of allCatalog) {
-              if (!p || usedSectorProductIds.has(p.id)) continue;
-              const hay = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
-              if (!sector.keywords.some(kw => hay.includes(kw))) continue;
+            const prodById = new Map(allCatalog.filter(Boolean).map(p => [p.id, p]));
+            for (const pinnedPid of sectorPinnedProdIds) {
+              const p = prodById.get(pinnedPid);
+              if (!p || sectorHiddenProdSet.has(p.id) || sectorProducts.some(x => x.id === p.id)) continue;
               const img = resolveProdImg(p);
-              if (img && usedSectorImageUrls.has(img)) continue;
               usedSectorProductIds.add(p.id);
               if (img) usedSectorImageUrls.add(img);
               sectorProducts.push(p);
-              if (sectorProducts.length >= cardsPerSector) break;
+              if (sectorProducts.length >= Math.max(cardsPerSector, sectorPinnedProdIds.length)) break;
             }
 
-            // Second pass if sector needed more cards: allow any unused product with an unused image URL
             if (sectorProducts.length < cardsPerSector) {
               for (const p of allCatalog) {
-                if (!p || usedSectorProductIds.has(p.id)) continue;
+                if (!p || usedSectorProductIds.has(p.id) || sectorHiddenProdSet.has(p.id)) continue;
+                const hay = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+                if (!sector.keywords.some(kw => hay.includes(kw))) continue;
                 const img = resolveProdImg(p);
                 if (img && usedSectorImageUrls.has(img)) continue;
                 usedSectorProductIds.add(p.id);
@@ -1533,27 +1596,197 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               }
             }
 
-            // 2. Pick distinct suppliers for this sector so ra/liz/macon/OC Power never repeat across sectors
-            const sectorSuppliers: typeof allSuppliersPool = [];
-            for (const supp of allSuppliersPool) {
-              if (!supp || usedSectorSupplierIds.has(supp.id)) continue;
-              const hay = `${supp.companyName || ''} ${supp.businessType || ''} ${supp.description || ''}`.toLowerCase();
-              if (sector.keywords.some(kw => hay.includes(kw))) {
-                usedSectorSupplierIds.add(supp.id);
-                sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
-                if (sectorSuppliers.length >= 2) break;
+            // Second pass if sector needed more cards: allow any unused product with an unused image URL
+            if (sectorProducts.length < cardsPerSector) {
+              for (const p of allCatalog) {
+                if (!p || usedSectorProductIds.has(p.id) || sectorHiddenProdSet.has(p.id)) continue;
+                const img = resolveProdImg(p);
+                if (img && usedSectorImageUrls.has(img)) continue;
+                usedSectorProductIds.add(p.id);
+                if (img) usedSectorImageUrls.add(img);
+                sectorProducts.push(p);
+                if (sectorProducts.length >= cardsPerSector) break;
               }
             }
-            if (sectorSuppliers.length < 2) {
+
+            // 2. Pick distinct suppliers for this sector (respecting per-sector pinned & hidden suppliers)
+            const sectorSuppliers: typeof allSuppliersPool = [];
+            const suppById = new Map(allSuppliersPool.filter(Boolean).map(s => [s.id, s]));
+            const targetSupplierSlots = Math.max(2, Math.min(8, sectorPinnedSuppIds.length || 2));
+
+            for (const pinnedSid of sectorPinnedSuppIds) {
+              const supp = suppById.get(pinnedSid);
+              if (!supp || sectorHiddenSuppSet.has(supp.id) || sectorSuppliers.some(s => s.id === supp.id)) continue;
+              usedSectorSupplierIds.add(supp.id);
+              sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
+            }
+
+            if (sectorSuppliers.length < targetSupplierSlots) {
+              for (const supp of allSuppliersPool) {
+                if (!supp || usedSectorSupplierIds.has(supp.id) || sectorHiddenSuppSet.has(supp.id)) continue;
+                const hay = `${supp.companyName || ''} ${supp.businessType || ''} ${supp.description || ''}`.toLowerCase();
+                if (sector.keywords.some(kw => hay.includes(kw))) {
+                  usedSectorSupplierIds.add(supp.id);
+                  sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
+                  if (sectorSuppliers.length >= targetSupplierSlots) break;
+                }
+              }
+            }
+            if (sectorSuppliers.length < targetSupplierSlots) {
               const startOffset = (sectorIdx * 2) % Math.max(1, allSuppliersPool.length);
-              for (let i = 0; i < allSuppliersPool.length && sectorSuppliers.length < 2; i++) {
+              for (let i = 0; i < allSuppliersPool.length && sectorSuppliers.length < targetSupplierSlots; i++) {
                 const candidate = allSuppliersPool[(startOffset + i) % allSuppliersPool.length];
-                if (candidate && !usedSectorSupplierIds.has(candidate.id)) {
+                if (candidate && !usedSectorSupplierIds.has(candidate.id) && !sectorHiddenSuppSet.has(candidate.id)) {
                   usedSectorSupplierIds.add(candidate.id);
                   sectorSuppliers.push(securityService.gateCompanyProfile(candidate, currentUser));
                 }
               }
             }
+
+            const isSupplierPickerOpen =
+              isLiveEditMode &&
+              activeSectorPicker?.sectorId === sector.id &&
+              activeSectorPicker?.mode === 'SUPPLIERS';
+            const isProductPickerOpen =
+              isLiveEditMode &&
+              activeSectorPicker?.sectorId === sector.id &&
+              activeSectorPicker?.mode === 'PRODUCTS';
+
+            const renderSectorInlinePicker = (mode: 'SUPPLIERS' | 'PRODUCTS') => {
+              const q = sectorPickerQuery.trim().toLowerCase();
+              const pinnedList = mode === 'SUPPLIERS' ? sectorPinnedSuppIds : sectorPinnedProdIds;
+              const hiddenList = mode === 'SUPPLIERS'
+                ? (Array.isArray(sectorCfg.hiddenSupplierIds) ? sectorCfg.hiddenSupplierIds : [])
+                : (Array.isArray(sectorCfg.hiddenProductIds) ? sectorCfg.hiddenProductIds : []);
+
+              const pool =
+                mode === 'SUPPLIERS'
+                  ? allSuppliersPool.filter(Boolean).map(c => ({
+                      id: c.id,
+                      title: c.companyName,
+                      subtitle: `${c.country || 'Global'} · ${c.tier || 'Member'}`
+                    }))
+                  : allCatalog.filter(Boolean).map(p => ({
+                      id: p.id,
+                      title: p.title,
+                      subtitle: `${p.category || 'Wholesale'} · ${p.supplierName || p.supplierCountry || ''}`
+                    }));
+
+              const filteredList = (q
+                ? pool.filter(
+                    item =>
+                      item.title.toLowerCase().includes(q) ||
+                      item.subtitle.toLowerCase().includes(q) ||
+                      item.id.toLowerCase().includes(q)
+                  )
+                : pool
+              ).slice(0, 35);
+
+              return (
+                <div className="p-3 rounded-xl bg-slate-900 text-white border border-amber-400/50 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={sectorPickerQuery}
+                        onChange={e => setSectorPickerQuery(e.target.value)}
+                        placeholder={`Search ${mode === 'SUPPLIERS' ? 'suppliers' : 'products'} to add or remove in ${sector.title}...`}
+                        className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400"
+                      />
+                      {sectorPickerQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSectorPickerQuery('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                          aria-label="Clear search"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-slate-300 tabular-nums">
+                      {pinnedList.length} Added · {hiddenList.length} Removed
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSectorPicker(null)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Close</span>
+                    </button>
+                  </div>
+                  <div className="max-h-52 overflow-y-auto divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-950/70">
+                    {filteredList.length === 0 ? (
+                      <div className="p-3 text-center text-slate-400">No matching items found.</div>
+                    ) : (
+                      filteredList.map(item => {
+                        const isPinned = pinnedList.includes(item.id);
+                        const isHidden = hiddenList.includes(item.id);
+                        return (
+                          <div
+                            key={item.id}
+                            className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-800/70"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-white truncate">{item.title}</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {item.subtitle} · ID: {item.id}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateSectorShowcaseItem(sector.id, mode, 'PIN', item.id)}
+                                className={`px-2 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                  isPinned
+                                    ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                                    : 'bg-slate-800 text-slate-200 hover:bg-blue-600'
+                                }`}
+                              >
+                                {isPinned ? (
+                                  <>
+                                    <PinOff className="w-3 h-3" />
+                                    <span>Added</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Pin className="w-3 h-3" />
+                                    <span>Add Here</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateSectorShowcaseItem(sector.id, mode, 'HIDE', item.id)}
+                                className={`px-2 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                  isHidden
+                                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                    : 'bg-rose-900/80 text-rose-200 hover:bg-rose-700'
+                                }`}
+                              >
+                                {isHidden ? (
+                                  <>
+                                    <Eye className="w-3 h-3" />
+                                    <span>Restore</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <EyeOff className="w-3 h-3" />
+                                    <span>Remove</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            };
 
             return (
               <div
@@ -1588,7 +1821,31 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
                 {/* Featured Suppliers Row (Sector-Matched & Deduplicated Product-of-Supply Thumbnails) */}
                 <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
+                    {isLiveEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isSupplierPickerOpen) {
+                            setActiveSectorPicker(null);
+                          } else {
+                            setActiveSectorPicker({ sectorId: sector.id, mode: 'SUPPLIERS' });
+                            setSectorPickerQuery('');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                          isSupplierPickerOpen
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                        }`}
+                      >
+                        <Search className="w-3 h-3" />
+                        <span>Add / Remove Suppliers</span>
+                      </button>
+                    )}
+                  </div>
+                  {isSupplierPickerOpen && renderSectorInlinePicker('SUPPLIERS')}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {sectorSuppliers.map((supp, sIdx) => {
                       const suppMedia = resolveSupplierProductMedia(
@@ -1597,35 +1854,49 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                         usedSectorSupplierImages
                       );
                       return (
-                        <button
-                          key={`${sector.id}-supp-${supp.id || sIdx}`}
-                          type="button"
-                          onClick={() => onOpenStorefront(supp.id)}
-                          className="p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
-                        >
-                          <SafeImage
-                            src={suppMedia.productOfSupplyImage}
-                            fallbackSrc={suppMedia.productOfSupplyImage}
-                            alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
-                            supplierName={supp.companyName}
-                            productId={suppMedia.productOfSupplyId}
-                            productTitle={suppMedia.productOfSupplyTitle}
-                            category={suppMedia.productOfSupplyCategory}
-                            type="product"
-                            isThumbnail={true}
-                            className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 shrink-0 shadow-2xs"
-                            imgClassName="group-hover:scale-105 transition-transform duration-300"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
-                              {supp.companyName}
+                        <div key={`${sector.id}-supp-${supp.id || sIdx}`} className="relative group/supp">
+                          <button
+                            type="button"
+                            onClick={() => onOpenStorefront(supp.id)}
+                            className="w-full p-3 rounded-xl bg-[#F8FAFC] hover:bg-blue-50/50 border border-slate-200 hover:border-[#0F294D] transition-all cursor-pointer flex items-center gap-3 text-left group"
+                          >
+                            <SafeImage
+                              src={suppMedia.productOfSupplyImage}
+                              fallbackSrc={suppMedia.productOfSupplyImage}
+                              alt={`${supp.companyName} — ${suppMedia.productOfSupplyTitle}`}
+                              supplierName={supp.companyName}
+                              productId={suppMedia.productOfSupplyId}
+                              productTitle={suppMedia.productOfSupplyTitle}
+                              category={suppMedia.productOfSupplyCategory}
+                              type="product"
+                              isThumbnail={true}
+                              className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 shrink-0 shadow-2xs"
+                              imgClassName="group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] truncate">
+                                {supp.companyName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                                <CountryFlag country={supp.country} size="xs" />
+                                <span className="truncate">{supp.country}</span>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-                              <CountryFlag country={supp.country} size="xs" />
-                              <span className="truncate">{supp.country}</span>
-                            </div>
-                          </div>
-                        </button>
+                          </button>
+                          {isLiveEditMode && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleUpdateSectorShowcaseItem(sector.id, 'SUPPLIERS', 'HIDE', supp.id);
+                              }}
+                              title={`Remove ${supp.companyName} from ${sector.title}`}
+                              className="absolute -top-2 -right-2 z-20 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1633,7 +1904,31 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
                 {/* Featured Products Grid with Top-Right Tier Corner Badges (G / GA / VIP) */}
                 <div className="space-y-2 pt-1">
-                  <div className="text-xs font-bold text-slate-700">Featured Products</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-700">Featured Products</div>
+                    {isLiveEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isProductPickerOpen) {
+                            setActiveSectorPicker(null);
+                          } else {
+                            setActiveSectorPicker({ sectorId: sector.id, mode: 'PRODUCTS' });
+                            setSectorPickerQuery('');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                          isProductPickerOpen
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                        }`}
+                      >
+                        <Search className="w-3 h-3" />
+                        <span>Add / Remove Products</span>
+                      </button>
+                    )}
+                  </div>
+                  {isProductPickerOpen && renderSectorInlinePicker('PRODUCTS')}
                   <div className={`grid ${sectorGridClass} gap-3.5`}>
                     {sectorProducts.map((prod, pIdx) => {
                       const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
@@ -1647,8 +1942,21 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                         <article
                           key={`${sector.id}-prod-${prod.id || pIdx}`}
                           onClick={() => onSelectProduct(prod)}
-                          className="bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
+                          className="relative bg-white rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
                         >
+                          {isLiveEditMode && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleUpdateSectorShowcaseItem(sector.id, 'PRODUCTS', 'HIDE', prod.id);
+                              }}
+                              title={`Remove ${prod.title} from ${sector.title}`}
+                              className="absolute top-2 left-2 z-20 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <div className="relative aspect-square bg-slate-50 border-b border-slate-100 overflow-hidden">
                             <SafeImage
                               src={imgUrl}

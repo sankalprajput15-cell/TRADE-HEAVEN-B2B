@@ -2795,7 +2795,7 @@ export async function fixSingleCatalogImage(params: {
   let authoritativeNoMatch = false;
   for (const endpoint of singleFixEndpoints) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 7500) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 22000) : null;
     try {
       const res = await fetch(endpoint, {
         method: 'POST',

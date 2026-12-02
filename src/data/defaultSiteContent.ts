@@ -239,6 +239,15 @@ export interface HomepageDisplayConfig {
   hiddenSupplierIds: string[];
   pinnedCategoryIds?: string[];
   hiddenCategoryIds?: string[];
+  sectorShowcasesConfig?: Record<
+    string,
+    {
+      pinnedSupplierIds?: string[];
+      hiddenSupplierIds?: string[];
+      pinnedProductIds?: string[];
+      hiddenProductIds?: string[];
+    }
+  >;
   sectionOrder?: string[];
   heroColumnsOrder?: HeroColumnId[];
   heroColumnVisibility?: {
@@ -280,6 +289,7 @@ export const DEFAULT_HOMEPAGE_DISPLAY_CONFIG: HomepageDisplayConfig = {
   hiddenSupplierIds: [],
   pinnedCategoryIds: [],
   hiddenCategoryIds: [],
+  sectorShowcasesConfig: {},
   sectionOrder: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
   heroColumnsOrder: [...DEFAULT_HERO_COLUMNS_ORDER],
   heroColumnVisibility: {

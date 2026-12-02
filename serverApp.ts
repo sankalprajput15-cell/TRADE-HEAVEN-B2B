@@ -17366,21 +17366,25 @@ async function pullNewerManualOverridesFromLiveServer(force = false): Promise<nu
           )
         : (currentServerImageEdits.get(cleanPid) || 0);
 
+      // Never let remote pull revert a locally replaced or deleted URL
+      if (localEntry && !localFileMissing && isUrlBlockedForOverride(localEntry, remoteEntry.primary)) {
+        continue;
+      }
+
       // Pull if:
       // 1) local override does not exist, OR
       // 2) local override points to a missing/generic file, OR
-      // 3) remote override is strictly newer than our local override/edit by > 1s
+      // 3) remote override is strictly newer than our local override/edit (and for locked manual overrides, newer by > 60s)
+      const isLocalLockedManual = Boolean(localEntry && localEntry.locked && isManualOverrideEntry(localEntry) && !localFileMissing);
+      const freshnessMarginMs = isLocalLockedManual ? 60000 : 1000;
       const shouldPull =
         !localEntry ||
         !localBase ||
         isGenericOrPlaceholderServerUrl(localBase) ||
         localFileMissing ||
-        (remoteMs > localMs + 1000 && cleanRemotePrimary !== localBase);
+        (remoteMs > localMs + freshnessMarginMs && cleanRemotePrimary !== localBase);
 
       if (!shouldPull) continue;
-      if (localEntry && !localFileMissing && isUrlBlockedForOverride(localEntry, remoteEntry.primary) && remoteMs <= localMs) {
-        continue;
-      }
 
       let localPrimary = cleanRemotePrimary;
       if (cleanRemotePrimary.startsWith('/assets/uploads/')) {
@@ -19419,21 +19423,28 @@ async function handleSetProductImagesRequest(req: express.Request, res: express.
         ...prevCandidates.map(u => stripUrlQueryBase(u))
       ).filter(u => u && u !== cleanPrimBase);
 
+      const existingOverrideTs = Math.max(
+        parseServerTimestampMs(existing?.imageUpdatedAt),
+        parseServerTimestampMs(existing?.updatedAt)
+      );
+      const effectiveMs = Math.max(nowMs, existingOverrideTs + 1000);
+      const effectiveIso = new Date(effectiveMs).toISOString();
+
       // Update ALL stores FIRST, then permanently delete replaced old files
       (serverProductImageState.overrides as any)[cleanId] = {
         primary: cleanPrim,
         gallery: resolvedGallery,
         format: format || (cleanPrim.split('.').pop()?.split('?')[0]?.toUpperCase() || 'JPG'),
-        updatedAt: nowIso,
-        imageUpdatedAt: nowMs,
+        updatedAt: effectiveIso,
+        imageUpdatedAt: effectiveMs,
         updatedBy: 'admin-manual',
         locked: true,
         serverVerified: true,
-        verifiedAt: nowIso,
+        verifiedAt: effectiveIso,
         replacedOldUrls
       };
-      recordCurrentServerImageEdit(cleanId, nowMs);
-      recordServerProductActivityTimestamp(cleanId, nowMs);
+      recordCurrentServerImageEdit(cleanId, effectiveMs);
+      recordServerProductActivityTimestamp(cleanId, effectiveMs);
       clearConflictingTitleOverridesForProductId(cleanId, cleanPrim);
       syncCategoryHeaderUrlIntoSiteContent(cleanId, '', cleanPrim);
       snapshotUpdates.push({ id: cleanId, imageUrl: cleanPrim, gallery: resolvedGallery });
@@ -30798,9 +30809,9 @@ async function fixSingleCatalogImageRecord(params: {
               maxMirrorAttempts: resolvedSourceMode === 'alibaba_only' ? 12 : 6
             }
           : {
-              wallDeadlineMs: Date.now() + 18000,
-              geminiTimeoutMs: 5000,
-              maxMirrorAttempts: 10
+              wallDeadlineMs: Date.now() + 13000,
+              geminiTimeoutMs: 4200,
+              maxMirrorAttempts: 8
             })
       });
       finalImageUrl = resolved.newImageUrl;
@@ -30836,7 +30847,11 @@ async function fixSingleCatalogImageRecord(params: {
       }
     }
 
-    const activityMs = Date.now();
+    const prevOverrideTs = Math.max(
+      parseServerTimestampMs(existingOverride?.imageUpdatedAt),
+      parseServerTimestampMs(existingOverride?.updatedAt)
+    );
+    const activityMs = Math.max(Date.now(), prevOverrideTs + 1000);
     const nowIso = new Date(activityMs).toISOString();
 
     if (finalImageUrl) {
