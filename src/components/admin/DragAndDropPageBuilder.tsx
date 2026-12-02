@@ -19,7 +19,9 @@ import {
   Layers,
   Image as ImageIcon,
   Sliders,
-  Search
+  Search,
+  Minus,
+  X
 } from 'lucide-react';
 import {
   HomepageDisplayConfig,
@@ -29,7 +31,8 @@ import {
   DEFAULT_HOMEPAGE_DISPLAY_CONFIG,
   DEFAULT_HOMEPAGE_SECTION_ORDER,
   DEFAULT_HERO_COLUMNS_ORDER,
-  DEFAULT_SITE_SECTION_LAYOUTS
+  DEFAULT_SITE_SECTION_LAYOUTS,
+  DEFAULT_SECTOR_SHOWCASES
 } from '../../data/defaultSiteContent';
 import {
   mergeHomepageDisplayConfig,
@@ -203,9 +206,86 @@ export const DragAndDropPageBuilder: React.FC<DragAndDropPageBuilderProps> = ({
   const [inspectingProduct, setInspectingProduct] = useState<{ product: Product; imageUrl: string } | null>(null);
   const [fixingIds, setFixingIds] = useState<Record<string, boolean>>({});
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [activeBuilderSectorPicker, setActiveBuilderSectorPicker] = useState<{
+    sectorId: string;
+    mode: 'SUPPLIERS' | 'PRODUCTS';
+  } | null>(null);
+  const [builderSectorQuery, setBuilderSectorQuery] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetRef = useRef<{ product: Product; currentUrl: string } | null>(null);
+
+  const handleBuilderSectorCount = (
+    sectorId: string,
+    target: 'SUPPLIERS' | 'PRODUCTS',
+    nextCount: number
+  ) => {
+    const maxCap = target === 'SUPPLIERS' ? 12 : 24;
+    const clamped = Math.max(0, Math.min(maxCap, Math.round(nextCount)));
+    const countKey = target === 'SUPPLIERS' ? 'supplierCount' : 'productCount';
+    onUpdateDisplayConfig(prev => {
+      const allSectors = prev.sectorShowcasesConfig || {};
+      const cur = allSectors[sectorId] || {};
+      return {
+        ...prev,
+        sectorShowcasesConfig: {
+          ...allSectors,
+          [sectorId]: {
+            ...cur,
+            [countKey]: clamped
+          }
+        }
+      };
+    });
+  };
+
+  const handleBuilderSectorItem = (
+    sectorId: string,
+    target: 'SUPPLIERS' | 'PRODUCTS',
+    action: 'PIN' | 'HIDE',
+    itemId: string
+  ) => {
+    onUpdateDisplayConfig(prev => {
+      const allSectors = prev.sectorShowcasesConfig || {};
+      const cur = allSectors[sectorId] || {};
+      const pinKey = target === 'SUPPLIERS' ? 'pinnedSupplierIds' : 'pinnedProductIds';
+      const hideKey = target === 'SUPPLIERS' ? 'hiddenSupplierIds' : 'hiddenProductIds';
+      const countKey = target === 'SUPPLIERS' ? 'supplierCount' : 'productCount';
+      const maxCap = target === 'SUPPLIERS' ? 12 : 24;
+      const curPinned = Array.isArray(cur[pinKey]) ? cur[pinKey]! : [];
+      const curHidden = Array.isArray(cur[hideKey]) ? cur[hideKey]! : [];
+
+      let nextPinned = curPinned;
+      let nextHidden = curHidden;
+      const nextPatch: Record<string, any> = {};
+
+      if (action === 'PIN') {
+        const isPinned = curPinned.includes(itemId);
+        nextPinned = isPinned ? curPinned.filter(id => id !== itemId) : [itemId, ...curPinned];
+        nextHidden = isPinned ? curHidden : curHidden.filter(id => id !== itemId);
+        if (!isPinned && typeof cur[countKey] === 'number' && cur[countKey]! < nextPinned.length) {
+          nextPatch[countKey] = Math.min(maxCap, nextPinned.length);
+        }
+      } else {
+        const isHidden = curHidden.includes(itemId);
+        nextHidden = isHidden ? curHidden.filter(id => id !== itemId) : [...curHidden, itemId];
+        nextPinned = isHidden ? curPinned : curPinned.filter(id => id !== itemId);
+      }
+
+      return {
+        ...prev,
+        sectorShowcasesConfig: {
+          ...allSectors,
+          [sectorId]: {
+            ...cur,
+            ...nextPatch,
+            [pinKey]: nextPinned,
+            [hideKey]: nextHidden
+          }
+        }
+      };
+    });
+  };
 
   // New custom promo block state
   const [newBlockTitle, setNewBlockTitle] = useState('');
@@ -1102,6 +1182,192 @@ export const DragAndDropPageBuilder: React.FC<DragAndDropPageBuilderProps> = ({
               </div>
             </div>
           </div>
+
+          {elementTarget === 'sectorShowcases' && (
+            <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                  <h4 className="text-xs font-black text-[#0F294D]">
+                    Commodity Sectors (6 Showcases) — Increase / Decrease Display Count &amp; Add / Remove Items
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Set exact Featured Suppliers &amp; Featured Products counts per commodity sector, or search to add/remove items.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {DEFAULT_SECTOR_SHOWCASES.map(sec => {
+                  const cfg = config.sectorShowcasesConfig?.[sec.id] || {};
+                  const supCount =
+                    typeof cfg.supplierCount === 'number'
+                      ? cfg.supplierCount
+                      : Math.max(2, Math.min(12, cfg.pinnedSupplierIds?.length || 2));
+                  const prodCount =
+                    typeof cfg.productCount === 'number'
+                      ? cfg.productCount
+                      : Math.max(0, Math.min(24, Number(activeElementLayout.itemCount) || 4));
+                  const isSupOpen =
+                    activeBuilderSectorPicker?.sectorId === sec.id &&
+                    activeBuilderSectorPicker?.mode === 'SUPPLIERS';
+                  const isProdOpen =
+                    activeBuilderSectorPicker?.sectorId === sec.id &&
+                    activeBuilderSectorPicker?.mode === 'PRODUCTS';
+
+                  return (
+                    <div key={sec.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+                      <div className="font-black text-xs text-[#0F294D]">{sec.title}</div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-700">Suppliers:</span>
+                          <button
+                            type="button"
+                            disabled={supCount <= 0}
+                            onClick={() => handleBuilderSectorCount(sec.id, 'SUPPLIERS', supCount - 1)}
+                            className="w-6 h-6 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-6 text-center font-black text-[#0F294D] tabular-nums">{supCount}</span>
+                          <button
+                            type="button"
+                            disabled={supCount >= 12}
+                            onClick={() => handleBuilderSectorCount(sec.id, 'SUPPLIERS', supCount + 1)}
+                            className="w-6 h-6 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isSupOpen) setActiveBuilderSectorPicker(null);
+                            else {
+                              setActiveBuilderSectorPicker({ sectorId: sec.id, mode: 'SUPPLIERS' });
+                              setBuilderSectorQuery('');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer border ${
+                            isSupOpen
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-blue-600 text-white border-blue-500 hover:bg-blue-500'
+                          }`}
+                        >
+                          Add / Remove Suppliers
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-700">Products:</span>
+                          <button
+                            type="button"
+                            disabled={prodCount <= 0}
+                            onClick={() => handleBuilderSectorCount(sec.id, 'PRODUCTS', prodCount - 1)}
+                            className="w-6 h-6 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-6 text-center font-black text-emerald-700 tabular-nums">{prodCount}</span>
+                          <button
+                            type="button"
+                            disabled={prodCount >= 24}
+                            onClick={() => handleBuilderSectorCount(sec.id, 'PRODUCTS', prodCount + 1)}
+                            className="w-6 h-6 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isProdOpen) setActiveBuilderSectorPicker(null);
+                            else {
+                              setActiveBuilderSectorPicker({ sectorId: sec.id, mode: 'PRODUCTS' });
+                              setBuilderSectorQuery('');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer border ${
+                            isProdOpen
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-blue-600 text-white border-blue-500 hover:bg-blue-500'
+                          }`}
+                        >
+                          Add / Remove Products
+                        </button>
+                      </div>
+
+                      {(isSupOpen || isProdOpen) && (() => {
+                        const mode = activeBuilderSectorPicker!.mode;
+                        const q = builderSectorQuery.trim().toLowerCase();
+                        const pinnedList = (mode === 'SUPPLIERS' ? cfg.pinnedSupplierIds : cfg.pinnedProductIds) || [];
+                        const hiddenList = (mode === 'SUPPLIERS' ? cfg.hiddenSupplierIds : cfg.hiddenProductIds) || [];
+                        const pool =
+                          mode === 'SUPPLIERS'
+                            ? MOCK_COMPANIES.map(c => ({ id: c.id, title: c.companyName, sub: c.country || '' }))
+                            : allProducts.map(p => ({ id: p.id, title: p.title, sub: p.category || '' }));
+                        const filtered = (q
+                          ? pool.filter(x => x.title.toLowerCase().includes(q) || x.sub.toLowerCase().includes(q) || x.id.toLowerCase().includes(q))
+                          : pool
+                        ).slice(0, 25);
+
+                        return (
+                          <div className="p-2.5 rounded-lg bg-slate-900 text-white space-y-2 text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={builderSectorQuery}
+                                onChange={e => setBuilderSectorQuery(e.target.value)}
+                                placeholder={`Search ${mode === 'SUPPLIERS' ? 'suppliers' : 'products'}...`}
+                                className="flex-1 px-2.5 py-1 rounded bg-slate-800 border border-slate-600 text-white placeholder:text-slate-400"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setActiveBuilderSectorPicker(null)}
+                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="max-h-40 overflow-y-auto divide-y divide-slate-800">
+                              {filtered.map(item => {
+                                const isPinned = pinnedList.includes(item.id);
+                                const isHidden = hiddenList.includes(item.id);
+                                return (
+                                  <div key={item.id} className="py-1.5 flex items-center justify-between gap-2">
+                                    <div className="min-w-0 flex-1 truncate">{item.title}</div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBuilderSectorItem(sec.id, mode, 'PIN', item.id)}
+                                        className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                                          isPinned ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 hover:bg-blue-600'
+                                        }`}
+                                      >
+                                        {isPinned ? 'Added' : 'Add'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBuilderSectorItem(sec.id, mode, 'HIDE', item.id)}
+                                        className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                                          isHidden ? 'bg-emerald-600 text-white' : 'bg-rose-800 hover:bg-rose-700'
+                                        }`}
+                                      >
+                                        {isHidden ? 'Restore' : 'Remove'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Live Draggable Cards Grid Preview */}
           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">

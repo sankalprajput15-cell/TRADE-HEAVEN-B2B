@@ -228,6 +228,45 @@ export const DEFAULT_SITE_SECTION_LAYOUTS: SiteSectionLayouts = {
   }
 };
 
+export interface SectorShowcaseDefinition {
+  id: string;
+  title: string;
+  keywords: string[];
+}
+
+export const DEFAULT_SECTOR_SHOWCASES: SectorShowcaseDefinition[] = [
+  {
+    id: 'sector-agriculture',
+    title: 'AGRICULTURE & FOOD',
+    keywords: ['agriculture', 'rice', 'grain', 'spice', 'food', 'seed', 'oil', 'agro', 'vanilla', 'shrimp', 'sugar', 'mango', 'cashew']
+  },
+  {
+    id: 'sector-machinery',
+    title: 'MACHINERY & INDUSTRIAL',
+    keywords: ['machinery', 'industrial', 'machine', 'pump', 'cnc', 'generator', 'equipment', 'excavator', 'chipper', 'foundry', 'conveyor', 'trench']
+  },
+  {
+    id: 'sector-apparel',
+    title: 'APPAREL & TEXTILES',
+    keywords: ['apparel', 'textile', 'garment', 'cotton', 'fabric', 'clothing', 'jacket', 'wear', 'leather', 'denim', 'embroidery', 'belt']
+  },
+  {
+    id: 'sector-beauty',
+    title: 'BEAUTY, MEDICAL & PERSONAL CARE',
+    keywords: ['beauty', 'cosmetic', 'skin', 'care', 'hair', 'soap', 'essential', 'medical', 'health', 'diagnostic', 'surgical', 'glove', 'kevlar']
+  },
+  {
+    id: 'sector-packaging',
+    title: 'PACKAGING, CHEMICALS & MINERALS',
+    keywords: ['packaging', 'chemical', 'mineral', 'jade', 'polymer', 'bottle', 'solvent', 'steel', 'metal', 'copper', 'coal', 'en590', 'diesel']
+  },
+  {
+    id: 'sector-home-garden',
+    title: 'HOME, ELECTRONICS & SOLAR',
+    keywords: ['home', 'solar', 'electronic', 'led', 'battery', 'pcb', 'pool', 'swimming', 'spa', 'gas', 'generation']
+  }
+];
+
 export interface HomepageDisplayConfig {
   featuredProductsMode: 'AUTO_LATEST' | 'PINNED_FIRST' | 'PINNED_ONLY';
   pinnedProductIds: string[];
@@ -246,6 +285,8 @@ export interface HomepageDisplayConfig {
       hiddenSupplierIds?: string[];
       pinnedProductIds?: string[];
       hiddenProductIds?: string[];
+      supplierCount?: number;
+      productCount?: number;
     }
   >;
   sectionOrder?: string[];

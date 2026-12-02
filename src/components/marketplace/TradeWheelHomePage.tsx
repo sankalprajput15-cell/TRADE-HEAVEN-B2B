@@ -37,7 +37,9 @@ import {
   Pin,
   PinOff,
   Eye,
-  X
+  X,
+  Plus,
+  Minus
 } from 'lucide-react';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { securityService } from '../../services/securityService';
@@ -46,7 +48,11 @@ import { productImageManagerService } from '../../services/productImageManagerSe
 import { fixSingleCatalogImage } from '../../services/visualProductImageService';
 import { AdminQuickImageInspectorModal } from '../admin/AdminQuickImageInspectorModal';
 import { useSiteContent } from '../../context/SiteContentContext';
-import { DEFAULT_SITE_SECTION_LAYOUTS, DEFAULT_HOMEPAGE_SECTION_ORDER } from '../../data/defaultSiteContent';
+import {
+  DEFAULT_SITE_SECTION_LAYOUTS,
+  DEFAULT_HOMEPAGE_SECTION_ORDER,
+  DEFAULT_SECTOR_SHOWCASES
+} from '../../data/defaultSiteContent';
 import {
   mergeHomepageDisplayConfig,
   getResponsiveGridColsClass,
@@ -195,16 +201,22 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       const cur = allSectors[sectorId] || {};
       const pinKey = target === 'SUPPLIERS' ? 'pinnedSupplierIds' : 'pinnedProductIds';
       const hideKey = target === 'SUPPLIERS' ? 'hiddenSupplierIds' : 'hiddenProductIds';
+      const countKey = target === 'SUPPLIERS' ? 'supplierCount' : 'productCount';
+      const maxCap = target === 'SUPPLIERS' ? 12 : 24;
       const curPinned = Array.isArray(cur[pinKey]) ? cur[pinKey]! : [];
       const curHidden = Array.isArray(cur[hideKey]) ? cur[hideKey]! : [];
 
       let nextPinned = curPinned;
       let nextHidden = curHidden;
+      const nextPatch: Record<string, any> = {};
 
       if (action === 'PIN') {
         const isPinned = curPinned.includes(itemId);
         nextPinned = isPinned ? curPinned.filter(id => id !== itemId) : [itemId, ...curPinned];
         nextHidden = isPinned ? curHidden : curHidden.filter(id => id !== itemId);
+        if (!isPinned && typeof cur[countKey] === 'number' && cur[countKey]! < nextPinned.length) {
+          nextPatch[countKey] = Math.min(maxCap, nextPinned.length);
+        }
       } else {
         const isHidden = curHidden.includes(itemId);
         nextHidden = isHidden ? curHidden.filter(id => id !== itemId) : [...curHidden, itemId];
@@ -217,8 +229,30 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           ...allSectors,
           [sectorId]: {
             ...cur,
+            ...nextPatch,
             [pinKey]: nextPinned,
             [hideKey]: nextHidden
+          }
+        }
+      });
+    },
+    [displayConfig, updateSection]
+  );
+
+  const handleUpdateSectorDisplayCount = React.useCallback(
+    (sectorId: string, target: 'SUPPLIERS' | 'PRODUCTS', nextCount: number) => {
+      const allSectors = displayConfig.sectorShowcasesConfig || {};
+      const cur = allSectors[sectorId] || {};
+      const maxCap = target === 'SUPPLIERS' ? 12 : 24;
+      const clamped = Math.max(0, Math.min(maxCap, Math.round(nextCount)));
+      const countKey = target === 'SUPPLIERS' ? 'supplierCount' : 'productCount';
+      void updateSection('homepageDisplayConfig', {
+        ...displayConfig,
+        sectorShowcasesConfig: {
+          ...allSectors,
+          [sectorId]: {
+            ...cur,
+            [countKey]: clamped
           }
         }
       });
@@ -1504,41 +1538,19 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
           const usedSectorSupplierIds = new Set<string>();
           const usedSectorSupplierImages = new Set<string>();
-          const cardsPerSector = Math.max(2, Math.min(8, Number(sectorShowcasesLayout.columns) || 4));
-          const sectorGridClass = getResponsiveGridColsClass(cardsPerSector, false, true);
+          const sectorCols = Math.max(1, Math.min(6, Number(sectorShowcasesLayout.columns) || 4));
+          const defaultProductsPerSector = Math.max(
+            0,
+            Math.min(
+              24,
+              Number(sectorShowcasesLayout.itemCount) ||
+                sectorCols * Math.max(1, Number(sectorShowcasesLayout.rows) || 1) ||
+                4
+            )
+          );
+          const sectorGridClass = getResponsiveGridColsClass(sectorCols, false, true);
 
-          const sectorDefinitions = [
-            {
-              id: 'sector-agriculture',
-              title: 'AGRICULTURE & FOOD',
-              keywords: ['agriculture', 'rice', 'grain', 'spice', 'food', 'seed', 'oil', 'agro', 'vanilla', 'shrimp', 'sugar', 'mango', 'cashew']
-            },
-            {
-              id: 'sector-machinery',
-              title: 'MACHINERY & INDUSTRIAL',
-              keywords: ['machinery', 'industrial', 'machine', 'pump', 'cnc', 'generator', 'equipment', 'excavator', 'chipper', 'foundry', 'conveyor', 'trench']
-            },
-            {
-              id: 'sector-apparel',
-              title: 'APPAREL & TEXTILES',
-              keywords: ['apparel', 'textile', 'garment', 'cotton', 'fabric', 'clothing', 'jacket', 'wear', 'leather', 'denim', 'embroidery', 'belt']
-            },
-            {
-              id: 'sector-beauty',
-              title: 'BEAUTY, MEDICAL & PERSONAL CARE',
-              keywords: ['beauty', 'cosmetic', 'skin', 'care', 'hair', 'soap', 'essential', 'medical', 'health', 'diagnostic', 'surgical', 'glove', 'kevlar']
-            },
-            {
-              id: 'sector-packaging',
-              title: 'PACKAGING, CHEMICALS & MINERALS',
-              keywords: ['packaging', 'chemical', 'mineral', 'jade', 'polymer', 'bottle', 'solvent', 'steel', 'metal', 'copper', 'coal', 'en590', 'diesel']
-            },
-            {
-              id: 'sector-home-garden',
-              title: 'HOME, ELECTRONICS & SOLAR',
-              keywords: ['home', 'solar', 'electronic', 'led', 'battery', 'pcb', 'pool', 'swimming', 'spa', 'gas', 'generation']
-            }
-          ];
+          const sectorDefinitions = DEFAULT_SECTOR_SHOWCASES;
 
           const globalHiddenProdSet = new Set(displayConfig.hiddenProductIds || []);
           const globalHiddenSuppSet = new Set(displayConfig.hiddenSupplierIds || []);
@@ -1557,7 +1569,16 @@ export const TradeWheelHomePage: React.FC<Props> = ({
               ...(Array.isArray(sectorCfg.hiddenSupplierIds) ? sectorCfg.hiddenSupplierIds : [])
             ]);
 
-            // 1. Pick distinct products for this sector (respecting per-sector pinned & hidden items)
+            const targetProductSlots =
+              typeof sectorCfg.productCount === 'number'
+                ? Math.max(0, Math.min(24, sectorCfg.productCount))
+                : defaultProductsPerSector;
+            const targetSupplierSlots =
+              typeof sectorCfg.supplierCount === 'number'
+                ? Math.max(0, Math.min(12, sectorCfg.supplierCount))
+                : Math.max(2, Math.min(12, sectorPinnedSuppIds.length || 2));
+
+            // 1. Pick distinct products for this sector (respecting per-sector pinned, hidden, and count)
             const sectorProducts: Product[] = [];
             const resolveProdImg = (p: Product) =>
               productImageManagerService
@@ -1572,17 +1593,19 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 .trim();
 
             const prodById = new Map(allCatalog.filter(Boolean).map(p => [p.id, p]));
-            for (const pinnedPid of sectorPinnedProdIds) {
-              const p = prodById.get(pinnedPid);
-              if (!p || sectorHiddenProdSet.has(p.id) || sectorProducts.some(x => x.id === p.id)) continue;
-              const img = resolveProdImg(p);
-              usedSectorProductIds.add(p.id);
-              if (img) usedSectorImageUrls.add(img);
-              sectorProducts.push(p);
-              if (sectorProducts.length >= Math.max(cardsPerSector, sectorPinnedProdIds.length)) break;
+            if (targetProductSlots > 0) {
+              for (const pinnedPid of sectorPinnedProdIds) {
+                const p = prodById.get(pinnedPid);
+                if (!p || sectorHiddenProdSet.has(p.id) || sectorProducts.some(x => x.id === p.id)) continue;
+                const img = resolveProdImg(p);
+                usedSectorProductIds.add(p.id);
+                if (img) usedSectorImageUrls.add(img);
+                sectorProducts.push(p);
+                if (sectorProducts.length >= targetProductSlots) break;
+              }
             }
 
-            if (sectorProducts.length < cardsPerSector) {
+            if (sectorProducts.length < targetProductSlots) {
               for (const p of allCatalog) {
                 if (!p || usedSectorProductIds.has(p.id) || sectorHiddenProdSet.has(p.id)) continue;
                 const hay = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
@@ -1592,12 +1615,12 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 usedSectorProductIds.add(p.id);
                 if (img) usedSectorImageUrls.add(img);
                 sectorProducts.push(p);
-                if (sectorProducts.length >= cardsPerSector) break;
+                if (sectorProducts.length >= targetProductSlots) break;
               }
             }
 
             // Second pass if sector needed more cards: allow any unused product with an unused image URL
-            if (sectorProducts.length < cardsPerSector) {
+            if (sectorProducts.length < targetProductSlots) {
               for (const p of allCatalog) {
                 if (!p || usedSectorProductIds.has(p.id) || sectorHiddenProdSet.has(p.id)) continue;
                 const img = resolveProdImg(p);
@@ -1605,20 +1628,22 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 usedSectorProductIds.add(p.id);
                 if (img) usedSectorImageUrls.add(img);
                 sectorProducts.push(p);
-                if (sectorProducts.length >= cardsPerSector) break;
+                if (sectorProducts.length >= targetProductSlots) break;
               }
             }
 
-            // 2. Pick distinct suppliers for this sector (respecting per-sector pinned & hidden suppliers)
+            // 2. Pick distinct suppliers for this sector (respecting per-sector pinned, hidden, and count)
             const sectorSuppliers: typeof allSuppliersPool = [];
             const suppById = new Map(allSuppliersPool.filter(Boolean).map(s => [s.id, s]));
-            const targetSupplierSlots = Math.max(2, Math.min(8, sectorPinnedSuppIds.length || 2));
 
-            for (const pinnedSid of sectorPinnedSuppIds) {
-              const supp = suppById.get(pinnedSid);
-              if (!supp || sectorHiddenSuppSet.has(supp.id) || sectorSuppliers.some(s => s.id === supp.id)) continue;
-              usedSectorSupplierIds.add(supp.id);
-              sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
+            if (targetSupplierSlots > 0) {
+              for (const pinnedSid of sectorPinnedSuppIds) {
+                const supp = suppById.get(pinnedSid);
+                if (!supp || sectorHiddenSuppSet.has(supp.id) || sectorSuppliers.some(s => s.id === supp.id)) continue;
+                usedSectorSupplierIds.add(supp.id);
+                sectorSuppliers.push(securityService.gateCompanyProfile(supp, currentUser));
+                if (sectorSuppliers.length >= targetSupplierSlots) break;
+              }
             }
 
             if (sectorSuppliers.length < targetSupplierSlots) {
@@ -1820,32 +1845,60 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                 </div>
 
                 {/* Featured Suppliers Row (Sector-Matched & Deduplicated Product-of-Supply Thumbnails) */}
+                {(sectorSuppliers.length > 0 || isLiveEditMode) && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-slate-700">Featured Suppliers</div>
                     {isLiveEditMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isSupplierPickerOpen) {
-                            setActiveSectorPicker(null);
-                          } else {
-                            setActiveSectorPicker({ sectorId: sector.id, mode: 'SUPPLIERS' });
-                            setSectorPickerQuery('');
-                          }
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
-                          isSupplierPickerOpen
-                            ? 'bg-amber-400 text-slate-950 border-amber-300'
-                            : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
-                        }`}
-                      >
-                        <Search className="w-3 h-3" />
-                        <span>Add / Remove Suppliers</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1 bg-slate-900 text-white px-2 py-1 rounded-lg border border-slate-700 text-[11px] font-bold">
+                          <span className="text-slate-300">Show:</span>
+                          <button
+                            type="button"
+                            disabled={targetSupplierSlots <= 0}
+                            onClick={() => handleUpdateSectorDisplayCount(sector.id, 'SUPPLIERS', targetSupplierSlots - 1)}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                            title="Decrease suppliers displayed"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="min-w-[1.25rem] text-center text-amber-300 tabular-nums">
+                            {targetSupplierSlots}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={targetSupplierSlots >= 12}
+                            onClick={() => handleUpdateSectorDisplayCount(sector.id, 'SUPPLIERS', targetSupplierSlots + 1)}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                            title="Increase suppliers displayed"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isSupplierPickerOpen) {
+                              setActiveSectorPicker(null);
+                            } else {
+                              setActiveSectorPicker({ sectorId: sector.id, mode: 'SUPPLIERS' });
+                              setSectorPickerQuery('');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                            isSupplierPickerOpen
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                          }`}
+                        >
+                          <Search className="w-3 h-3" />
+                          <span>Add / Remove Suppliers</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                   {isSupplierPickerOpen && renderSectorInlinePicker('SUPPLIERS')}
+                  {sectorSuppliers.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {sectorSuppliers.map((supp, sIdx) => {
                       const suppMedia = resolveSupplierProductMedia(
@@ -1900,35 +1953,69 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       );
                     })}
                   </div>
+                  ) : isLiveEditMode ? (
+                    <div className="px-3 py-2 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-[11px] text-slate-500">
+                      Featured Suppliers display is set to 0 for {sector.title}. Click + above to show suppliers again.
+                    </div>
+                  ) : null}
                 </div>
+                )}
 
                 {/* Featured Products Grid with Top-Right Tier Corner Badges (G / GA / VIP) */}
+                {(sectorProducts.length > 0 || isLiveEditMode) && (
                 <div className="space-y-2 pt-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-slate-700">Featured Products</div>
                     {isLiveEditMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isProductPickerOpen) {
-                            setActiveSectorPicker(null);
-                          } else {
-                            setActiveSectorPicker({ sectorId: sector.id, mode: 'PRODUCTS' });
-                            setSectorPickerQuery('');
-                          }
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
-                          isProductPickerOpen
-                            ? 'bg-amber-400 text-slate-950 border-amber-300'
-                            : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
-                        }`}
-                      >
-                        <Search className="w-3 h-3" />
-                        <span>Add / Remove Products</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1 bg-slate-900 text-white px-2 py-1 rounded-lg border border-slate-700 text-[11px] font-bold">
+                          <span className="text-slate-300">Show:</span>
+                          <button
+                            type="button"
+                            disabled={targetProductSlots <= 0}
+                            onClick={() => handleUpdateSectorDisplayCount(sector.id, 'PRODUCTS', targetProductSlots - 1)}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                            title="Decrease products displayed"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="min-w-[1.25rem] text-center text-emerald-300 tabular-nums">
+                            {targetProductSlots}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={targetProductSlots >= 24}
+                            onClick={() => handleUpdateSectorDisplayCount(sector.id, 'PRODUCTS', targetProductSlots + 1)}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                            title="Increase products displayed"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isProductPickerOpen) {
+                              setActiveSectorPicker(null);
+                            } else {
+                              setActiveSectorPicker({ sectorId: sector.id, mode: 'PRODUCTS' });
+                              setSectorPickerQuery('');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                            isProductPickerOpen
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                          }`}
+                        >
+                          <Search className="w-3 h-3" />
+                          <span>Add / Remove Products</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                   {isProductPickerOpen && renderSectorInlinePicker('PRODUCTS')}
+                  {sectorProducts.length > 0 ? (
                   <div className={`grid ${sectorGridClass} gap-3.5`}>
                     {sectorProducts.map((prod, pIdx) => {
                       const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
@@ -1991,7 +2078,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                       );
                     })}
                   </div>
+                  ) : isLiveEditMode ? (
+                    <div className="px-3 py-2 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-[11px] text-slate-500">
+                      Featured Products display is set to 0 for {sector.title}. Click + above to show products again.
+                    </div>
+                  ) : null}
                 </div>
+                )}
               </div>
             );
           });
