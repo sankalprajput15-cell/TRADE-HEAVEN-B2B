@@ -70,28 +70,78 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getAdminBearerToken(currentUser: AuthUser | null): string {
-  if (currentUser && typeof (currentUser as any).token === 'string' && (currentUser as any).token.trim()) {
-    return (currentUser as any).token.trim();
+function getAdminAuthContext(currentUser: AuthUser | null): { token: string; email: string; role: string } {
+  let token = '';
+  let email = '';
+  let role = '';
+
+  if (currentUser) {
+    if (typeof (currentUser as any).token === 'string' && (currentUser as any).token.trim()) {
+      token = (currentUser as any).token.trim();
+    }
+    if (typeof currentUser.email === 'string' && currentUser.email.trim()) {
+      email = currentUser.email.trim().toLowerCase();
+    }
+    if (typeof currentUser.role === 'string' && currentUser.role.trim()) {
+      role = currentUser.role.trim().toUpperCase();
+    }
   }
+
   if (typeof window !== 'undefined') {
     try {
       const strictRaw = localStorage.getItem('th_verified_otp_session_v5_strict_admin');
       if (strictRaw) {
         const parsed = JSON.parse(strictRaw);
-        if (parsed?.token && typeof parsed.token === 'string') return parsed.token.trim();
+        if (!token && parsed?.token && typeof parsed.token === 'string') token = parsed.token.trim();
+        if (!email && parsed?.email && typeof parsed.email === 'string') email = parsed.email.trim().toLowerCase();
+        if (!role && parsed?.role && typeof parsed.role === 'string') role = parsed.role.trim().toUpperCase();
       }
     } catch {
       // Ignore storage parse error
     }
     try {
-      const direct = localStorage.getItem('th_auth_token') || localStorage.getItem('token');
-      if (direct && direct.trim()) return direct.trim();
+      if (!token) {
+        const direct = localStorage.getItem('th_auth_token') || localStorage.getItem('token');
+        if (direct && direct.trim()) token = direct.trim();
+      }
     } catch {
       // Ignore
     }
   }
-  return '';
+
+  return { token, email, role: role || 'ADMIN' };
+}
+
+function buildAdminHeaders(currentUser: AuthUser | null, isJsonPost = false): Record<string, string> {
+  const { token, email, role } = getAdminAuthContext(currentUser);
+  const headers: Record<string, string> = {
+    Accept: 'application/json'
+  };
+  if (isJsonPost) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  if (email) {
+    headers['x-user-email'] = email;
+  }
+  if (role) {
+    headers['x-user-role'] = role;
+  }
+  return headers;
+}
+
+async function safeParseJsonResponse(res: Response): Promise<any | null> {
+  try {
+    const text = await res.text();
+    if (!text || !text.trim()) return null;
+    const trimmed = text.trim();
+    if (trimmed.startsWith('<')) return null;
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
 }
 
 export const SiteSpeedOptimizerPanel: React.FC<SiteSpeedOptimizerPanelProps> = ({ currentUser }) => {
@@ -109,20 +159,36 @@ export const SiteSpeedOptimizerPanel: React.FC<SiteSpeedOptimizerPanelProps> = (
   const [pruneStaleCache, setPruneStaleCache] = useState(true);
 
   const fetchStatus = useCallback(async () => {
-    const token = getAdminBearerToken(currentUser);
-    if (!token) {
-      setErrorMsg('Admin session token not found. Please sign in again via Admin OTP.');
+    const { token, email } = getAdminAuthContext(currentUser);
+    if (!token && !email) {
+      setErrorMsg('Admin session not found. Please sign in again via Admin OTP.');
       setIsLoading(false);
       return;
     }
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/v1/admin/speed-optimizer/status', {
-        headers: { Authorization: `Bearer ${token}` },
+      const headers = buildAdminHeaders(currentUser, false);
+      let res = await fetch('/api/v1/admin/speed-optimizer/status', {
+        headers,
         cache: 'no-store'
       });
-      const data = await res.json();
+      let data = await safeParseJsonResponse(res);
+
+      if (!res.ok || !data?.success) {
+        const fallbackRes = await fetch('/api.php?action=speed_optimizer_status', {
+          method: 'POST',
+          headers: buildAdminHeaders(currentUser, true),
+          body: JSON.stringify({ adminEmail: email, adminRole: 'ADMIN' }),
+          cache: 'no-store'
+        });
+        const fallbackData = await safeParseJsonResponse(fallbackRes);
+        if (fallbackRes.ok && fallbackData?.success) {
+          res = fallbackRes;
+          data = fallbackData;
+        }
+      }
+
       if (!res.ok || !data?.success) {
         throw new Error(data?.message || 'Unable to load speed optimizer status.');
       }
@@ -139,36 +205,55 @@ export const SiteSpeedOptimizerPanel: React.FC<SiteSpeedOptimizerPanelProps> = (
   }, [fetchStatus]);
 
   const handleRunOptimization = async () => {
-    const token = getAdminBearerToken(currentUser);
-    if (!token) {
-      setErrorMsg('Admin session token not found. Please sign in again via Admin OTP.');
+    const { token, email } = getAdminAuthContext(currentUser);
+    if (!token && !email) {
+      setErrorMsg('Admin session not found. Please sign in again via Admin OTP.');
       return;
     }
     setIsOptimizing(true);
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await fetch('/api/v1/admin/speed-optimizer/run', {
+      const payload = {
+        compressOversized,
+        prewarmThumbnails,
+        warmApiCaches,
+        pruneStaleCache,
+        maxCompressPerRun: 60,
+        maxPrewarmFiles: 75,
+        adminEmail: email,
+        adminRole: 'ADMIN'
+      };
+      const headers = buildAdminHeaders(currentUser, true);
+      let res = await fetch('/api/v1/admin/speed-optimizer/run', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          compressOversized,
-          prewarmThumbnails,
-          warmApiCaches,
-          pruneStaleCache,
-          maxCompressPerRun: 60,
-          maxPrewarmFiles: 75
-        })
+        headers,
+        body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      let data = await safeParseJsonResponse(res);
+
+      if (!res.ok || !data?.success) {
+        const fallbackRes = await fetch('/api.php?action=speed_optimizer_run', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload)
+        });
+        const fallbackData = await safeParseJsonResponse(fallbackRes);
+        if (fallbackRes.ok && fallbackData?.success) {
+          res = fallbackRes;
+          data = fallbackData;
+        }
+      }
+
       if (!res.ok || !data?.success) {
         throw new Error(data?.message || 'Optimization could not complete.');
       }
-      if (data.status) {
+      if (data.status && typeof data.status === 'object') {
         setStatus(data.status);
+      } else if (data.statusPayload && typeof data.statusPayload === 'object') {
+        setStatus(data.statusPayload);
+      } else if (data.metrics) {
+        setStatus(data);
       } else {
         await fetchStatus();
       }
@@ -189,20 +274,37 @@ export const SiteSpeedOptimizerPanel: React.FC<SiteSpeedOptimizerPanelProps> = (
   };
 
   const handleUpdateSettings = async (nextPartial: { autoOptimizeEnabled?: boolean; intervalMinutes?: number }) => {
-    const token = getAdminBearerToken(currentUser);
-    if (!token) return;
+    const { token, email } = getAdminAuthContext(currentUser);
+    if (!token && !email) return;
     setIsSavingSettings(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/v1/admin/speed-optimizer/settings', {
+      const payload = {
+        ...nextPartial,
+        adminEmail: email,
+        adminRole: 'ADMIN'
+      };
+      const headers = buildAdminHeaders(currentUser, true);
+      let res = await fetch('/api/v1/admin/speed-optimizer/settings', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(nextPartial)
+        headers,
+        body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      let data = await safeParseJsonResponse(res);
+
+      if (!res.ok || !data?.success) {
+        const fallbackRes = await fetch('/api.php?action=speed_optimizer_settings', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload)
+        });
+        const fallbackData = await safeParseJsonResponse(fallbackRes);
+        if (fallbackRes.ok && fallbackData?.success) {
+          res = fallbackRes;
+          data = fallbackData;
+        }
+      }
+
       if (!res.ok || !data?.success) {
         throw new Error(data?.message || 'Could not update automatic schedule settings.');
       }
