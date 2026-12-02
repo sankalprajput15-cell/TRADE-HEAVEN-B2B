@@ -164,7 +164,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
   const handleUpdateSectionLayoutInLiveEdit = React.useCallback(
     (
-      layoutKey: 'featuredProducts' | 'recentRfqs' | 'verifiedSuppliers' | 'sectorShowcases' | 'newlyRegisteredCompanies',
+      layoutKey:
+        | 'featuredProducts'
+        | 'recentRfqs'
+        | 'verifiedSuppliers'
+        | 'sectorShowcases'
+        | 'categoryShowcase'
+        | 'newlyRegisteredCompanies',
       patch: Record<string, any>
     ) => {
       const current = (displayConfig.sectionLayouts as any)?.[layoutKey] || {};
@@ -341,7 +347,13 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const renderLiveEditSectionBar = (
     sectionId: string,
     label: string,
-    layoutKey?: 'featuredProducts' | 'recentRfqs' | 'verifiedSuppliers' | 'sectorShowcases' | 'newlyRegisteredCompanies'
+    layoutKey?:
+      | 'featuredProducts'
+      | 'recentRfqs'
+      | 'verifiedSuppliers'
+      | 'sectorShowcases'
+      | 'categoryShowcase'
+      | 'newlyRegisteredCompanies'
   ) => {
     if (!isLiveEditMode) return null;
     const idx = orderedSectionIds.indexOf(sectionId);
@@ -2160,7 +2172,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       {/* 4. VERIFIED B2B INDUSTRIES & CATEGORY SHOWCASE */}
       {sectionVisibility.categoryShowcase && (
       <div style={{ order: getSectionOrderIndex('categoryShowcase') }}>
-      {renderLiveEditSectionBar('categoryShowcase', 'Verified B2B Industries & Category Showcase')}
+      {renderLiveEditSectionBar('categoryShowcase', 'Verified B2B Industries & Category Showcase', 'categoryShowcase')}
       <CategoryMegaMenu
         selectedCategory={selectedCategory}
         onSelectCategory={handleSelectCategoryFromMenu}
@@ -2177,105 +2189,6 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         onOpenCreateRfq={onOpenCreateRfq}
       />
       </div>
-      )}
-
-      {/* 4.9 NEWLY REGISTERED GLOBAL COMPANIES — INSTANT RECOGNITION & UPGRADE INSPIRATION */}
-      {sectionVisibility.newlyRegistered !== false && newlyRegisteredCompanies.length > 0 && (
-        <div style={{ order: getSectionOrderIndex('newlyRegistered') }}>
-        {renderLiveEditSectionBar('newlyRegistered', 'Latest Registered Companies', 'newlyRegisteredCompanies')}
-        <section className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-            <div>
-              <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-[#EA580C]" />
-                <span>Live New Member Recognition · Homepage &amp; Country Directory</span>
-              </div>
-              <h2 className="text-base sm:text-xl font-black text-[#0F294D] mt-0.5">
-                Latest Registered Companies
-              </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Newly joined companies appear automatically on the Homepage and their Country Trade Portal. Upgrade to Gold or VIP for verified badge priority.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {onOpenRegisterFree && (
-                <button
-                  type="button"
-                  onClick={onOpenRegisterFree}
-                  className="px-3.5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Register Your Company Free
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className={`grid ${getResponsiveGridColsClass(newlyRegisteredLayout.columns || 4, false, true)} gap-3`}>
-            {(() => {
-              const usedNewRegImages = new Set<string>();
-              return newlyRegisteredCompanies.map((company, idx) => {
-                const compMedia = resolveSupplierProductMedia(
-                  company,
-                  products && products.length > 0 ? products : MOCK_PRODUCTS,
-                  usedNewRegImages
-                );
-                const countryMeta = resolveWorldCountryMeta(company.country || 'global');
-                return (
-                <article
-                  key={`newly-reg-${company.id || idx}`}
-                  onClick={() => onOpenStorefront(company.id)}
-                  className="bg-[#F8FAFC] hover:bg-white border border-slate-200 hover:border-[#0F294D] rounded-xl p-3 sm:p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-2.5 group"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <SafeImage
-                      src={compMedia.productOfSupplyImage}
-                      fallbackSrc={compMedia.productOfSupplyImage}
-                      alt={`${company.companyName} — ${compMedia.productOfSupplyTitle}`}
-                      supplierName={company.companyName}
-                      productId={compMedia.productOfSupplyId}
-                      productTitle={compMedia.productOfSupplyTitle}
-                      category={compMedia.productOfSupplyCategory}
-                      type="product"
-                      isThumbnail={true}
-                      className="w-10 h-10 rounded-lg border border-slate-200 bg-white shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-[#0F294D] truncate">
-                        {company.companyName}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-1 mt-1">
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
-                          New
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-200/80 text-[10px]">
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        if (onSelectCountry) {
-                          onSelectCountry(countryMeta.id);
-                        } else {
-                          onNavigate('COUNTRY_HUB');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 text-slate-600 hover:text-blue-700 font-semibold truncate cursor-pointer"
-                      title={`View ${company.country} Country Trade Portal`}
-                    >
-                      <CountryFlag country={company.country} size="xs" />
-                      <span className="truncate">{company.country}</span>
-                    </button>
-                  </div>
-                </article>
-                );
-              });
-            })()}
-          </div>
-        </section>
-        </div>
       )}
 
       {/* 5. AUDITED GLOBAL MANUFACTURERS & SUPPLIERS SHOWCASE */}

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   getCountryTradeProfile,
+  findCountryByUrlSegment,
   CountryTradeProfile,
   CountrySupplier,
   CountryBuyOffer,
@@ -80,10 +81,14 @@ const REGION_HERO_IMAGE: Record<WorldCountryMeta['region'], string> = {
 
 function matchesCountryName(candidate: string | undefined, profile: CountryTradeProfile): boolean {
   if (!candidate) return false;
+  const resolved = findCountryByUrlSegment(candidate);
+  if (resolved && (resolved.code === profile.code || resolved.id === profile.id)) {
+    return true;
+  }
   const sc = candidate.toLowerCase().trim();
   const targetName = profile.name.toLowerCase().trim();
   const targetId = profile.id.toLowerCase().replace(/-/g, ' ').trim();
-  if (sc === targetName || sc.includes(targetName) || targetName.includes(sc) && sc.length >= 4) return true;
+  if (sc === targetName || sc.includes(targetName) || (targetName.includes(sc) && sc.length >= 4)) return true;
   if (sc === targetId || sc.includes(targetId)) return true;
   if (profile.code === 'GB' && (sc === 'uk' || sc.includes('united kingdom') || sc.includes('britain') || sc.includes('england'))) return true;
   if (profile.code === 'US' && (sc === 'usa' || sc === 'us' || sc.includes('united states') || sc.includes('america'))) return true;
@@ -263,6 +268,7 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
       };
     });
 
+    realMatching.sort((a, b) => Number(Boolean(b.isNewlyRegistered)) - Number(Boolean(a.isNewlyRegistered)));
     const seen = new Set(realMatching.map(s => s.name.toLowerCase()));
     const combined = [...realMatching];
     profile.latestSuppliers.forEach(sup => {
@@ -971,24 +977,25 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                 </section>
               )}
 
-              {/* 4c. LATEST SUPPLIERS IN COUNTRY (3-COL DIRECTORY MATCHING SCREENSHOT 1) */}
+              {/* 4c. LATEST SUPPLIERS IN COUNTRY (NEWLY REGISTERED & VERIFIED COUNTRY EXPORTERS) */}
               {(activeTab === 'overview' || activeTab === 'suppliers') && (
                 <section className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
-                  <div className="flex items-end justify-between border-b border-slate-100 pb-3">
+                  <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-                        Latest Suppliers in {profile.name}
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                        <CountryFlag country={profile.code} size="xs" />
+                        <span>Latest &amp; Newly Registered Suppliers in {profile.name}</span>
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Newly verified manufacturers, trading companies &amp; wholesale distributors
+                        Newly registered companies, verified manufacturers, trading houses &amp; wholesale distributors in {profile.name}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-slate-500 tabular-nums hidden sm:inline">
+                    <span className="text-xs font-semibold text-slate-500 tabular-nums">
                       {visibleLatestSuppliers.length} Listed
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {visibleLatestSuppliers.map((sup) => {
                       const suppMedia = resolveSupplierProductMedia(
                         {
@@ -1003,9 +1010,12 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                       return (
                       <div
                         key={sup.id}
-                        className="flex items-start gap-3.5 group"
+                        onClick={() =>
+                          onOpenContactModal ? onOpenContactModal(sup.name, profile.name) : null
+                        }
+                        className="p-3.5 rounded-xl border border-slate-200 hover:border-[#0F294D] bg-slate-50/60 hover:bg-white transition-all flex items-start gap-3.5 group cursor-pointer shadow-2xs"
                       >
-                        <div className="w-14 h-14 rounded-lg border border-slate-200 bg-white shrink-0 overflow-hidden">
+                        <div className="w-12 h-12 rounded-lg border border-slate-200 bg-white shrink-0 overflow-hidden">
                           <SafeImage
                             src={suppMedia.storefrontLogoImage}
                             fallbackSrc={suppMedia.productOfSupplyImage}
@@ -1020,15 +1030,9 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenContactModal ? onOpenContactModal(sup.name, profile.name) : null
-                            }
-                            className="text-left font-bold text-xs sm:text-[13px] text-slate-900 hover:text-blue-700 leading-snug line-clamp-2 cursor-pointer transition-colors"
-                          >
+                          <div className="text-left font-bold text-xs sm:text-[13px] text-slate-900 group-hover:text-blue-700 leading-snug line-clamp-2 transition-colors">
                             {sup.name}
-                          </button>
+                          </div>
                           <div className="flex flex-wrap items-center gap-1">
                             {sup.tier === 'Free Member' || sup.isFreeMember ? (
                               <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 text-[9px] font-black uppercase tracking-wide">
@@ -1053,9 +1057,9 @@ export const CountryB2bPortalView: React.FC<CountryB2bPortalViewProps> = ({
                             <span className="font-semibold text-slate-800">Main Products: </span>
                             {sup.mainProduct}
                           </p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            <span className="font-semibold text-slate-700">City: </span>
-                            {sup.city}
+                          <p className="text-[11px] text-slate-500 truncate flex items-center gap-1">
+                            <CountryFlag country={profile.code} size="xs" />
+                            <span className="truncate">{sup.city}, {profile.name}</span>
                           </p>
                         </div>
                       </div>

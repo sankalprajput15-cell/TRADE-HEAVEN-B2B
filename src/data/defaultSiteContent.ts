@@ -350,7 +350,7 @@ export const DEFAULT_HOMEPAGE_DISPLAY_CONFIG: HomepageDisplayConfig = {
     sectorShowcases: true,
     inlineRfqForm: true,
     categoryShowcase: true,
-    newlyRegistered: true,
+    newlyRegistered: false,
     verifiedSuppliers: true,
     onboardingBanner: true,
     faqSection: true,

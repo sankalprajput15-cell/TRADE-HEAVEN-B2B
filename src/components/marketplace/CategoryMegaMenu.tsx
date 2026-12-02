@@ -225,23 +225,9 @@ export const CategoryMegaMenu: React.FC<Props> = ({
 
   return (
     <div id="category-mega-menu" className="relative bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-sm group">
-      
-      {/* Live Visual Edit Trigger (Strictly Admin / Creator Only) */}
-      {isAdmin && isLiveEditMode && (
-        <button
-          id="btn-edit-categories"
-          type="button"
-          onClick={() => openQuickEdit('CATEGORIES')}
-          className="absolute top-4 right-4 z-20 px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-md hover:bg-amber-300 transition-all cursor-pointer"
-        >
-          <Edit3 className="w-3.5 h-3.5" />
-          <span>Edit Categories</span>
-        </button>
-      )}
-
-      {/* Section Header with Direct Navigation Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-5">
-        <div>
+      {/* Section Header with Direct Navigation Actions (No overlapping absolute button) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-5">
+        <div className="min-w-0">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold border border-blue-200 mb-1.5">
             <Layers className="w-3.5 h-3.5 text-blue-600" />
             <span>{t('categoriesHeading')}</span>
@@ -256,11 +242,24 @@ export const CategoryMegaMenu: React.FC<Props> = ({
 
         {/* Quick Top Links */}
         <div className="flex items-center flex-wrap gap-2 shrink-0">
+          {isAdmin && isLiveEditMode && (
+            <button
+              id="btn-edit-categories"
+              type="button"
+              onClick={() => openQuickEdit('CATEGORIES')}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-xs transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+              <span>Edit Categories</span>
+            </button>
+          )}
+
           {selectedCategory && (
             <button
               id="btn-clear-category-filter"
+              type="button"
               onClick={() => onSelectCategory('')}
-              className="text-xs text-blue-600 hover:text-blue-800 font-bold transition-colors bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 shrink-0 cursor-pointer flex items-center gap-1"
+              className="text-xs text-blue-600 hover:text-blue-800 font-bold transition-colors bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
               <span>{t('allCategories')} ({tText(selectedCategory)})</span>
               <span className="text-blue-400">×</span>
@@ -269,22 +268,24 @@ export const CategoryMegaMenu: React.FC<Props> = ({
 
           <button
             id="btn-nav-all-products"
+            type="button"
             onClick={() => onNavigate ? onNavigate('PRODUCT_DIRECTORY') : handleCategoryClick('')}
-            className="text-xs font-bold text-slate-700 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            className="text-xs font-bold text-slate-700 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap"
           >
-            <Package className="w-3.5 h-3.5 text-blue-600" />
+            <Package className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span>{t('viewAllProducts')}</span>
-            <ArrowRight className="w-3 h-3 text-slate-400" />
+            <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
 
           <button
             id="btn-nav-all-suppliers"
+            type="button"
             onClick={() => onNavigate ? onNavigate('SUPPLIERS_DIRECTORY') : onNavigateToSuppliers?.()}
-            className="text-xs font-bold text-slate-700 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-emerald-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            className="text-xs font-bold text-slate-700 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-emerald-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap"
           >
-            <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+            <Building2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>{t('fullSupplierDirectory')}</span>
-            <ArrowRight className="w-3 h-3 text-slate-400" />
+            <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
         </div>
       </div>
@@ -341,10 +342,10 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                   : 'bg-white border-slate-200/90 hover:border-[#0F294D] hover:shadow-md'
               }`}
             >
-              <div>
+              <div className="space-y-3.5">
                 {/* Header Row: Crisp Real Sector Photo + Unobstructed Title & Metadata */}
                 <div className="flex items-start gap-3.5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200 relative shadow-2xs">
+                  <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl overflow-hidden shrink-0 bg-slate-100 border border-slate-200 relative shadow-2xs">
                     <SafeImage 
                       src={catImage} 
                       fallbackSrc={verifiedFallbackImage}
@@ -362,11 +363,11 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                   </div>
 
                   {/* Category Info */}
-                  <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/70 whitespace-nowrap">
                         <span className="shrink-0">{getCategoryIcon(cat.iconName || 'Box')}</span>
-                        <span>{cat.productCount}</span>
+                        <span className="truncate">{cat.productCount}</span>
                       </span>
                       {cat.badge && (
                         <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 inline-flex items-center gap-0.5 whitespace-nowrap">
@@ -388,8 +389,8 @@ export const CategoryMegaMenu: React.FC<Props> = ({
 
                 {/* Clickable Subcategory Tags / Links */}
                 {subcategoriesList.length > 0 && (
-                  <div className="mt-3.5 pt-3 border-t border-slate-100">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-slate-100">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex flex-wrap items-center justify-between gap-1.5">
                       <span>Top Subcategories</span>
                       <span className="text-[10px] text-emerald-600 font-bold lowercase whitespace-nowrap">verified metrics</span>
                     </div>
@@ -421,8 +422,8 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                 )}
               </div>
 
-              {/* Action Bar at Bottom of Card (Explicit, Functional Links) */}
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              {/* Action Bar at Bottom of Card — Non-Overlapping Wrapping Flex & Distinct Primary CTA */}
+              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <button
                   id={`cat-products-link-${cat.id}`}
                   type="button"
@@ -430,19 +431,19 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                     e.stopPropagation();
                     handleCategoryClick(cat.name);
                   }}
-                  className="text-xs font-bold text-blue-700 hover:text-[#EA580C] inline-flex items-center gap-1 hover:underline cursor-pointer whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-lg bg-[#0F294D] group-hover:bg-[#EA580C] text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                 >
                   <Package className="w-3.5 h-3.5 shrink-0" />
                   <span>View Products</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     id={`cat-suppliers-link-${cat.id}`}
                     type="button"
                     onClick={(e) => handleSuppliersClick(cat.name, e)}
-                    className="text-[11px] font-semibold text-slate-700 hover:text-emerald-700 bg-slate-50 hover:bg-emerald-50 px-2.5 py-1 rounded-md border border-slate-200 hover:border-emerald-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-semibold text-slate-700 hover:text-emerald-700 bg-slate-50 hover:bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     title={`View verified manufacturers for ${cat.name}`}
                   >
                     <Building2 className="w-3 h-3 text-emerald-600 shrink-0" />
@@ -453,7 +454,7 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                     id={`cat-rfqs-link-${cat.id}`}
                     type="button"
                     onClick={(e) => handleRfqsClick(cat.name, e)}
-                    className="text-[11px] font-semibold text-slate-700 hover:text-amber-700 bg-slate-50 hover:bg-amber-50 px-2.5 py-1 rounded-md border border-slate-200 hover:border-amber-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-semibold text-slate-700 hover:text-amber-700 bg-slate-50 hover:bg-amber-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-amber-200 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     title={`View live buy leads or post RFQ for ${cat.name}`}
                   >
                     <FileText className="w-3 h-3 text-amber-600 shrink-0" />
