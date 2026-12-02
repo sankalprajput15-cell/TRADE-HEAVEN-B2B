@@ -388,7 +388,7 @@ export const CustomerReviews: React.FC = () => {
                         alt={review.name}
                         width={36}
                         height={36}
-                        loading="eager"
+                        loading="lazy"
                         decoding="async"
                         onError={() => {
                           setFailedAvatarIndices(prev => (prev[index] ? prev : { ...prev, [index]: true }));

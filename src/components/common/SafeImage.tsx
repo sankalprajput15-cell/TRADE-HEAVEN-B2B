@@ -249,7 +249,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
   const optimalWidth = useMemo(() => {
     if (targetWidth && targetWidth > 0) return targetWidth;
-    if (isThumbnail || type === 'avatar' || type === 'logo' || type === 'category') return 320;
+    if (type === 'avatar' || type === 'logo') return 160;
+    if (isThumbnail || type === 'category') return 240;
     if (priority) return 960;
     return 480;
   }, [targetWidth, isThumbnail, type, priority]);
@@ -826,9 +827,9 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   };
 
   const showLiveButton = isLiveUploadActive && !disableLiveUpload && !isThumbnail && !isLogoOrAvatar;
-  const effectiveLoading = callerLoading || 'eager';
+  const effectiveLoading = callerLoading || (priority ? 'eager' : 'lazy');
   const effectiveDecoding = callerDecoding || (priority ? 'sync' : 'async');
-  const effectiveFetchPriority = callerFetchPriority || (priority ? 'high' : undefined);
+  const effectiveFetchPriority = callerFetchPriority || (priority ? 'high' : isThumbnail ? 'low' : undefined);
   const responsiveSrcSet = useMemo(() => {
     if (!currentCandidate || effectiveAttemptIndex > 0 || currentCandidate.startsWith('data:') || currentCandidate.startsWith('blob:')) {
       return undefined;

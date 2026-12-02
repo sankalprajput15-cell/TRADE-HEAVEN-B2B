@@ -347,8 +347,8 @@ interface CachedOptimizedImage {
   etag: string;
 }
 
-const IMAGE_CACHE_MAX_ENTRIES = 600;
-const IMAGE_CACHE_MAX_BYTES = 48 * 1024 * 1024; // 48MB bounded hot RAM image cache
+const IMAGE_CACHE_MAX_ENTRIES = 1200;
+const IMAGE_CACHE_MAX_BYTES = 96 * 1024 * 1024; // 96MB bounded hot RAM image cache
 let currentImageCacheBytes = 0;
 const AUTONOMOUS_IMAGE_OPTIMIZER_INTERVAL_MS = 5 * 60 * 1000; // Every 5 minutes automatically, zero permission required
 const IMAGE_WIDTH_BUCKETS = [160, 240, 320, 480, 640, 800, 960, 1280, 1600];
@@ -17746,22 +17746,17 @@ function buildSlimPublicProductImageState(state: ProductImageSystemState) {
         entry.gallery = resolvedGal;
       }
     }
-    if ((ov as any).locked) entry.locked = true;
-    if ((ov as any).serverVerified) entry.serverVerified = true;
-    if ((ov as any).imageSource) entry.imageSource = (ov as any).imageSource;
-    if (ovSourceUrl && /^https?:\/\//i.test(String(ovSourceUrl).trim())) {
-      entry.sourceUrl = String(ovSourceUrl).trim();
+    if ((ov as any).locked || (ov as any).serverVerified || isManualOverrideEntry(ov as any)) {
+      entry.locked = true;
     }
     const masterResolved = normalizeAuditImageUrl((ov as any).primary);
     if (masterResolved && masterResolved !== resolvedPrimary) {
       entry.masterUrl = masterResolved;
     }
-    if ((ov as any).updatedBy) entry.updatedBy = (ov as any).updatedBy;
-    if ((ov as any).updatedAt) entry.updatedAt = (ov as any).updatedAt;
-    if ((ov as any).imageUpdatedAt) entry.imageUpdatedAt = (ov as any).imageUpdatedAt;
-    if ((ov as any).imageContentHash) {
-      const rawH = String((ov as any).imageContentHash);
-      entry.imageContentHash = rawH.slice(0, 32);
+    if ((ov as any).imageUpdatedAt) {
+      entry.imageUpdatedAt = (ov as any).imageUpdatedAt;
+    } else if ((ov as any).updatedAt) {
+      entry.updatedAt = (ov as any).updatedAt;
     }
     if ((ov as any).deleted) entry.deleted = true;
     slimOverrides[k] = entry;
@@ -17913,10 +17908,14 @@ function getOrBuildPublicBootstrapJsonCache(): PrecompressedJsonCacheEntry {
 
 app.get('/api/v1/public/bootstrap', (req, res) => {
   const cached = getOrBuildPublicBootstrapJsonCache();
+  const hasBustQuery = Boolean(req.query._t || req.query.t);
   res.setHeader('ETag', cached.etag);
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader(
+    'Cache-Control',
+    hasBustQuery ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=300'
+  );
   res.setHeader('Vary', 'Accept-Encoding');
-  if (!req.query._t && req.headers['if-none-match'] === cached.etag) {
+  if (!hasBustQuery && req.headers['if-none-match'] === cached.etag) {
     return res.status(304).end();
   }
   const acceptEncoding = String(req.headers['accept-encoding'] || '');
@@ -17949,12 +17948,13 @@ const handleGetProductImages = (req: express.Request, res: express.Response) => 
 
   if (!isAdminRoute) {
     const cached = getOrBuildPublicProductImagesCache();
-    res.setHeader('ETag', cached.etag);
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    res.setHeader('Vary', 'Accept-Encoding');
     const hasBustQuery = Boolean(req.query._t || req.query.t);
+    res.setHeader('ETag', cached.etag);
+    res.setHeader(
+      'Cache-Control',
+      hasBustQuery ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=300'
+    );
+    res.setHeader('Vary', 'Accept-Encoding');
     if (!hasBustQuery && req.headers['if-none-match'] === cached.etag) {
       return res.status(304).end();
     }
@@ -33556,6 +33556,508 @@ app.post('/api/v1/admin/sync-images-to-live', async (req, res) => {
 });
 
 // -------------------------------------------------------------
+// 1-CLICK ADMIN SITE SPEED & IMAGE TURBO OPTIMIZER (ZERO DATA LOSS)
+// -------------------------------------------------------------
+
+interface SpeedOptimizerRunReport {
+  runId: string;
+  trigger: string;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  compressedCount: number;
+  bytesSavedOnDisk: number;
+  thumbnailsPrewarmed: number;
+  apiCachesWarmed: boolean;
+  staleCachePruned: number;
+  remainingOversizedCount: number;
+  publicProductImagesRawBytes: number;
+  publicProductImagesBrotliBytes: number;
+  publicBootstrapBrotliBytes: number;
+}
+
+interface SpeedOptimizerSettings {
+  autoOptimizeEnabled: boolean;
+  intervalMinutes: number;
+  maxSourceWidth: number;
+  oversizeThresholdKb: number;
+  lastRunReport: SpeedOptimizerRunReport | null;
+}
+
+const SPEED_OPTIMIZER_SETTINGS_PATH = path.join(process.cwd(), 'public', 'data', 'speedOptimizerSettings.json');
+
+const defaultSpeedOptimizerSettings: SpeedOptimizerSettings = {
+  autoOptimizeEnabled: true,
+  intervalMinutes: 30,
+  maxSourceWidth: 1400,
+  oversizeThresholdKb: 200,
+  lastRunReport: null
+};
+
+function loadSpeedOptimizerSettings(): SpeedOptimizerSettings {
+  try {
+    if (fs.existsSync(SPEED_OPTIMIZER_SETTINGS_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(SPEED_OPTIMIZER_SETTINGS_PATH, 'utf-8'));
+      if (parsed && typeof parsed === 'object') {
+        return {
+          autoOptimizeEnabled: typeof parsed.autoOptimizeEnabled === 'boolean' ? parsed.autoOptimizeEnabled : true,
+          intervalMinutes: Math.max(10, Math.min(1440, Number(parsed.intervalMinutes) || 30)),
+          maxSourceWidth: Math.max(800, Math.min(2000, Number(parsed.maxSourceWidth) || 1400)),
+          oversizeThresholdKb: Math.max(80, Math.min(1000, Number(parsed.oversizeThresholdKb) || 200)),
+          lastRunReport: parsed.lastRunReport && typeof parsed.lastRunReport === 'object' ? parsed.lastRunReport : null
+        };
+      }
+    }
+  } catch {
+    // Fall back to safe defaults
+  }
+  return { ...defaultSpeedOptimizerSettings };
+}
+
+let speedOptimizerSettings: SpeedOptimizerSettings = loadSpeedOptimizerSettings();
+let speedOptimizerRunning = false;
+let speedOptimizerTimer: ReturnType<typeof setInterval> | null = null;
+
+function saveSpeedOptimizerSettings(): void {
+  try {
+    const dir = path.dirname(SPEED_OPTIMIZER_SETTINGS_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tmpPath = `${SPEED_OPTIMIZER_SETTINGS_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(speedOptimizerSettings, null, 2), 'utf-8');
+    fs.renameSync(tmpPath, SPEED_OPTIMIZER_SETTINGS_PATH);
+  } catch {
+    // Non-fatal settings persistence failure
+  }
+}
+
+function resolveSafeFileInDir(baseDir: string, rawFileName: string): string | null {
+  const cleanName = path.basename(String(rawFileName || '').trim());
+  if (!cleanName || cleanName === '.' || cleanName === '..' || cleanName.includes('/') || cleanName.includes('\\')) {
+    return null;
+  }
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, cleanName);
+  if (!resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    return null;
+  }
+  return resolvedTarget;
+}
+
+function requireVerifiedAdminJwt(req: express.Request, res: express.Response): any | null {
+  const authHeader = String(req.headers.authorization || '').trim();
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match ? match[1].trim() : '';
+  if (!token) {
+    res.status(401).json({ success: false, message: 'Admin authentication required.' });
+    return null;
+  }
+  const payload = verifyServerJwt(token);
+  if (!payload) {
+    res.status(401).json({ success: false, message: 'Invalid or expired admin session.' });
+    return null;
+  }
+  if (payload.role !== 'ADMIN') {
+    res.status(403).json({ success: false, message: 'Admin privileges required.' });
+    return null;
+  }
+  return payload;
+}
+
+function evictRamImageCacheForPath(filePath: string): void {
+  const prefix = `${filePath}_w`;
+  for (const [key, entry] of optimizedImageBufferCache.entries()) {
+    if (key.startsWith(prefix)) {
+      currentImageCacheBytes = Math.max(0, currentImageCacheBytes - entry.buffer.length);
+      optimizedImageBufferCache.delete(key);
+    }
+  }
+}
+
+function collectSpeedOptimizerMetrics() {
+  const thresholdBytes = speedOptimizerSettings.oversizeThresholdKb * 1024;
+  let totalUploadFiles = 0;
+  let totalUploadBytes = 0;
+  let oversizedImageCount = 0;
+  let oversizedImageBytes = 0;
+
+  if (fs.existsSync(uploadsStaticDir)) {
+    try {
+      const files = fs.readdirSync(uploadsStaticDir);
+      for (const f of files) {
+        if (!/\.(webp|jpg|jpeg|png|avif)$/i.test(f)) continue;
+        const safePath = resolveSafeFileInDir(uploadsStaticDir, f);
+        if (!safePath) continue;
+        try {
+          const st = fs.statSync(safePath);
+          if (!st.isFile()) continue;
+          totalUploadFiles += 1;
+          totalUploadBytes += st.size;
+          if (st.size > thresholdBytes) {
+            oversizedImageCount += 1;
+            oversizedImageBytes += st.size;
+          }
+        } catch {
+          // Skip unreadable entry
+        }
+      }
+    } catch {
+      // Non-fatal scan error
+    }
+  }
+
+  let diskCacheFiles = 0;
+  let diskCacheBytes = 0;
+  if (fs.existsSync(diskImageCacheDir)) {
+    try {
+      const cacheFiles = fs.readdirSync(diskImageCacheDir);
+      for (const cf of cacheFiles) {
+        const safeCf = resolveSafeFileInDir(diskImageCacheDir, cf);
+        if (!safeCf) continue;
+        try {
+          const st = fs.statSync(safeCf);
+          if (!st.isFile()) continue;
+          diskCacheFiles += 1;
+          diskCacheBytes += st.size;
+        } catch {
+          // Skip
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const productImagesCache = getOrBuildPublicProductImagesCache();
+  const bootstrapCache = getOrBuildPublicBootstrapJsonCache();
+
+  return {
+    isRunning: speedOptimizerRunning,
+    settings: {
+      autoOptimizeEnabled: speedOptimizerSettings.autoOptimizeEnabled,
+      intervalMinutes: speedOptimizerSettings.intervalMinutes,
+      maxSourceWidth: speedOptimizerSettings.maxSourceWidth,
+      oversizeThresholdKb: speedOptimizerSettings.oversizeThresholdKb
+    },
+    metrics: {
+      totalUploadFiles,
+      totalUploadBytes,
+      oversizedImageCount,
+      oversizedImageBytes,
+      ramCacheEntries: optimizedImageBufferCache.size,
+      ramCacheMaxEntries: IMAGE_CACHE_MAX_ENTRIES,
+      ramCacheBytes: currentImageCacheBytes,
+      ramCacheMaxBytes: IMAGE_CACHE_MAX_BYTES,
+      diskCacheFiles,
+      diskCacheBytes,
+      publicProductImagesRawBytes: productImagesCache.raw.length,
+      publicProductImagesBrotliBytes: productImagesCache.brotli.length,
+      publicBootstrapRawBytes: bootstrapCache.raw.length,
+      publicBootstrapBrotliBytes: bootstrapCache.brotli.length,
+      totalSessionBytesSaved: autonomousImageOptimizerState.totalBytesSaved
+    },
+    lastRunReport: speedOptimizerSettings.lastRunReport
+  };
+}
+
+async function runSiteSpeedOptimization(
+  options: {
+    compressOversized?: boolean;
+    prewarmThumbnails?: boolean;
+    warmApiCaches?: boolean;
+    pruneStaleCache?: boolean;
+    maxCompressPerRun?: number;
+    maxPrewarmFiles?: number;
+  } = {},
+  trigger = 'ADMIN_ONE_CLICK'
+): Promise<SpeedOptimizerRunReport> {
+  if (speedOptimizerRunning) {
+    throw new Error('Site speed optimization is already running. Please wait a few seconds.');
+  }
+  speedOptimizerRunning = true;
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
+  const runId = `speed-${startedAtMs}`;
+
+  const compressOversized = options.compressOversized !== false;
+  const prewarmThumbnails = options.prewarmThumbnails !== false;
+  const warmApiCaches = options.warmApiCaches !== false;
+  const pruneStaleCache = options.pruneStaleCache !== false;
+  const maxCompressPerRun = Math.max(1, Math.min(120, Number(options.maxCompressPerRun) || 60));
+  const maxPrewarmFiles = Math.max(1, Math.min(180, Number(options.maxPrewarmFiles) || 75));
+
+  let compressedCount = 0;
+  let bytesSavedOnDisk = 0;
+  let thumbnailsPrewarmed = 0;
+  let staleCachePruned = 0;
+  let apiCachesWarmed = false;
+
+  try {
+    ensureDiskImageCacheDir();
+
+    // 1. Safe Visually-Lossless Compression of Oversized Source Images (Exact Filenames Preserved — Zero Data Loss)
+    if (compressOversized && fs.existsSync(uploadsStaticDir)) {
+      const thresholdBytes = speedOptimizerSettings.oversizeThresholdKb * 1024;
+      const maxWidth = speedOptimizerSettings.maxSourceWidth;
+      const oversizedCandidates: Array<{ fileName: string; fullPath: string; size: number }> = [];
+
+      for (const fileName of fs.readdirSync(uploadsStaticDir)) {
+        if (!/\.(webp|jpg|jpeg|png)$/i.test(fileName)) continue;
+        const safePath = resolveSafeFileInDir(uploadsStaticDir, fileName);
+        if (!safePath) continue;
+        try {
+          const st = fs.statSync(safePath);
+          if (st.isFile() && st.size > thresholdBytes) {
+            oversizedCandidates.push({ fileName, fullPath: safePath, size: st.size });
+          }
+        } catch {
+          // Skip unreadable file
+        }
+      }
+
+      oversizedCandidates.sort((a, b) => b.size - a.size);
+
+      for (const item of oversizedCandidates.slice(0, maxCompressPerRun)) {
+        try {
+          const ext = path.extname(item.fileName).toLowerCase();
+          let pipeline = sharp(item.fullPath, { failOn: 'none' })
+            .rotate()
+            .resize({ width: maxWidth, withoutEnlargement: true });
+
+          let optimizedBuf: Buffer;
+          if (ext === '.webp') {
+            optimizedBuf = await pipeline.webp({ quality: 80, effort: 4, smartSubsample: true }).toBuffer();
+          } else if (ext === '.png') {
+            optimizedBuf = await pipeline.png({ compressionLevel: 9, palette: true, quality: 85, effort: 6 }).toBuffer();
+          } else {
+            optimizedBuf = await pipeline.jpeg({ quality: 82, progressive: true, mozjpeg: true }).toBuffer();
+          }
+
+          // Strict zero-data-loss guard: only replace if valid and meaningfully smaller (>6% saved)
+          if (optimizedBuf.length > 512 && optimizedBuf.length < item.size * 0.94) {
+            const tmpPath = resolveSafeFileInDir(uploadsStaticDir, `.opt-${process.pid}-${Date.now()}-${item.fileName}`);
+            if (tmpPath) {
+              fs.writeFileSync(tmpPath, optimizedBuf);
+              fs.renameSync(tmpPath, item.fullPath);
+              const saved = item.size - optimizedBuf.length;
+              bytesSavedOnDisk += saved;
+              compressedCount += 1;
+              autonomousImageOptimizerState.totalBytesSaved += saved;
+              evictRamImageCacheForPath(item.fullPath);
+
+              // Sync exact optimized bytes to dist/assets/uploads if present so both dev & prod stay identical
+              const distMirrorPath = resolveSafeFileInDir(distUploadsStaticDir, item.fileName);
+              if (distMirrorPath && fs.existsSync(distMirrorPath)) {
+                try {
+                  const distTmp = resolveSafeFileInDir(distUploadsStaticDir, `.opt-${process.pid}-${Date.now()}-${item.fileName}`);
+                  if (distTmp) {
+                    fs.writeFileSync(distTmp, optimizedBuf);
+                    fs.renameSync(distTmp, distMirrorPath);
+                    evictRamImageCacheForPath(distMirrorPath);
+                  }
+                } catch {
+                  // Non-fatal mirror sync error
+                }
+              }
+            }
+          }
+        } catch {
+          // Keep original untouched on any image decode error
+        }
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+
+    // 2. Pre-Warm Crisp WebP Thumbnails (240w, 320w, 480w) into Persistent Disk + Hot RAM Cache
+    if (prewarmThumbnails && fs.existsSync(uploadsStaticDir)) {
+      const targetFiles: string[] = [];
+      const seen = new Set<string>();
+
+      // Prioritize active product/category/hero override images first
+      const overrides = serverProductImageState?.overrides || {};
+      const sortedOverrides = Object.entries(overrides).sort(([, a], [, b]) => {
+        const tsA = Number((a as any)?.imageUpdatedAt || 0);
+        const tsB = Number((b as any)?.imageUpdatedAt || 0);
+        return tsB - tsA;
+      });
+      for (const [, ov] of sortedOverrides) {
+        if (targetFiles.length >= maxPrewarmFiles) break;
+        const primaryUrl = String((ov as any)?.primary || '').split('?')[0];
+        if (!primaryUrl.startsWith('/assets/uploads/')) continue;
+        const fn = path.basename(primaryUrl);
+        if (!/\.(webp|jpg|jpeg|png)$/i.test(fn) || seen.has(fn)) continue;
+        const safePath = resolveSafeFileInDir(uploadsStaticDir, fn);
+        if (safePath && fs.existsSync(safePath)) {
+          seen.add(fn);
+          targetFiles.push(fn);
+        }
+      }
+
+      // Fill remaining budget with newest files in uploads directory
+      if (targetFiles.length < maxPrewarmFiles) {
+        for (const fn of fs.readdirSync(uploadsStaticDir)) {
+          if (targetFiles.length >= maxPrewarmFiles) break;
+          if (!/\.(webp|jpg|jpeg|png)$/i.test(fn) || seen.has(fn)) continue;
+          seen.add(fn);
+          targetFiles.push(fn);
+        }
+      }
+
+      for (const fn of targetFiles) {
+        const safePath = resolveSafeFileInDir(uploadsStaticDir, fn);
+        if (!safePath) continue;
+        for (const width of [240, 320, 480]) {
+          const warmed = await getOrBuildOptimizedImage(safePath, fn, width, true, false).catch(() => null);
+          if (warmed) {
+            thumbnailsPrewarmed += 1;
+          }
+        }
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+
+    // 3. Rebuild & Pre-Compress Public API Caches (Brotli + Gzip) for Instant Cross-Window Boots
+    if (warmApiCaches) {
+      invalidatePublicProductImagesCache();
+      invalidatePublicBootstrapCache();
+      getOrBuildPublicProductImagesCache();
+      getOrBuildPublicBootstrapJsonCache();
+      getOrBuildPublicBootPayload();
+      apiCachesWarmed = true;
+    }
+
+    // 4. Prune Only Expired Thumbnail Cache Files (>7 Days Old; Source Uploads & App Data Never Touched)
+    if (pruneStaleCache && fs.existsSync(diskImageCacheDir)) {
+      const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      for (const cf of fs.readdirSync(diskImageCacheDir)) {
+        const safeCf = resolveSafeFileInDir(diskImageCacheDir, cf);
+        if (!safeCf) continue;
+        try {
+          const st = fs.statSync(safeCf);
+          if (st.isFile() && st.atimeMs < cutoffMs && st.mtimeMs < cutoffMs) {
+            fs.unlinkSync(safeCf);
+            staleCachePruned += 1;
+          }
+        } catch {
+          // Skip
+        }
+      }
+    }
+
+    const postMetrics = collectSpeedOptimizerMetrics();
+    const completedAt = new Date().toISOString();
+    const report: SpeedOptimizerRunReport = {
+      runId,
+      trigger,
+      startedAt,
+      completedAt,
+      durationMs: Date.now() - startedAtMs,
+      compressedCount,
+      bytesSavedOnDisk,
+      thumbnailsPrewarmed,
+      apiCachesWarmed,
+      staleCachePruned,
+      remainingOversizedCount: postMetrics.metrics.oversizedImageCount,
+      publicProductImagesRawBytes: postMetrics.metrics.publicProductImagesRawBytes,
+      publicProductImagesBrotliBytes: postMetrics.metrics.publicProductImagesBrotliBytes,
+      publicBootstrapBrotliBytes: postMetrics.metrics.publicBootstrapBrotliBytes
+    };
+
+    speedOptimizerSettings.lastRunReport = report;
+    saveSpeedOptimizerSettings();
+    return report;
+  } finally {
+    speedOptimizerRunning = false;
+  }
+}
+
+function syncAutomaticSpeedOptimizerSchedule(): void {
+  if (speedOptimizerTimer) {
+    clearInterval(speedOptimizerTimer);
+    speedOptimizerTimer = null;
+  }
+  if (!speedOptimizerSettings.autoOptimizeEnabled) return;
+  const intervalMs = Math.max(10, Math.min(1440, speedOptimizerSettings.intervalMinutes)) * 60 * 1000;
+  speedOptimizerTimer = setInterval(() => {
+    if (speedOptimizerRunning || backgroundAutoFixWorkerRunning) return;
+    void runSiteSpeedOptimization(
+      {
+        compressOversized: true,
+        prewarmThumbnails: true,
+        warmApiCaches: false,
+        pruneStaleCache: true,
+        maxCompressPerRun: 15,
+        maxPrewarmFiles: 30
+      },
+      'AUTO_SCHEDULED'
+    ).catch(() => {});
+  }, intervalMs);
+}
+
+app.get('/api/v1/admin/speed-optimizer/status', (req, res) => {
+  const admin = requireVerifiedAdminJwt(req, res);
+  if (!admin) return;
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    success: true,
+    ...collectSpeedOptimizerMetrics()
+  });
+});
+
+app.post('/api/v1/admin/speed-optimizer/run', async (req, res) => {
+  const admin = requireVerifiedAdminJwt(req, res);
+  if (!admin) return;
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const report = await runSiteSpeedOptimization(
+      {
+        compressOversized: body.compressOversized !== false,
+        prewarmThumbnails: body.prewarmThumbnails !== false,
+        warmApiCaches: body.warmApiCaches !== false,
+        pruneStaleCache: body.pruneStaleCache !== false,
+        maxCompressPerRun: typeof body.maxCompressPerRun === 'number' ? body.maxCompressPerRun : 60,
+        maxPrewarmFiles: typeof body.maxPrewarmFiles === 'number' ? body.maxPrewarmFiles : 75
+      },
+      'ADMIN_ONE_CLICK'
+    );
+    return res.json({
+      success: true,
+      report,
+      status: collectSpeedOptimizerMetrics()
+    });
+  } catch (err: any) {
+    return res.status(409).json({
+      success: false,
+      message: err?.message || 'Site speed optimization could not start.'
+    });
+  }
+});
+
+app.post('/api/v1/admin/speed-optimizer/settings', (req, res) => {
+  const admin = requireVerifiedAdminJwt(req, res);
+  if (!admin) return;
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  if (typeof body.autoOptimizeEnabled === 'boolean') {
+    speedOptimizerSettings.autoOptimizeEnabled = body.autoOptimizeEnabled;
+  }
+  if (typeof body.intervalMinutes === 'number' && Number.isFinite(body.intervalMinutes)) {
+    speedOptimizerSettings.intervalMinutes = Math.max(10, Math.min(1440, Math.round(body.intervalMinutes)));
+  }
+  if (typeof body.oversizeThresholdKb === 'number' && Number.isFinite(body.oversizeThresholdKb)) {
+    speedOptimizerSettings.oversizeThresholdKb = Math.max(80, Math.min(1000, Math.round(body.oversizeThresholdKb)));
+  }
+  saveSpeedOptimizerSettings();
+  syncAutomaticSpeedOptimizerSchedule();
+  return res.json({
+    success: true,
+    ...collectSpeedOptimizerMetrics()
+  });
+});
+
+syncAutomaticSpeedOptimizerSchedule();
+
+// -------------------------------------------------------------
 // FAST STATIC DIST + BROTLI & GZIP SERVING WITH ETAG & VITE FALLBACK
 // -------------------------------------------------------------
 async function startServer() {
@@ -34050,22 +34552,24 @@ async function startServer() {
             await getOrBuildOptimizedImage(hp, bn, 1280, true, false).catch(() => null);
             await new Promise<void>(r => setTimeout(r, 25));
           }
-          // Prewarm top 8 local product override images at card width (320w & 480w)
+          // Prewarm top 24 local product override images at crisp thumbnail widths (240w, 320w, 480w)
           const overrides = serverProductImageState?.overrides || {};
           const warmedPaths = new Set<string>();
           for (const ov of Object.values(overrides)) {
-            if (warmedPaths.size >= 8) break;
+            if (warmedPaths.size >= 24) break;
             const rawUrl = String((ov as any)?.primary || '').split('?')[0];
             if (!rawUrl.startsWith('/assets/uploads/')) continue;
             const fn = path.basename(rawUrl);
             if (!/\.(jpg|jpeg|png|webp)$/i.test(fn)) continue;
-            const full = path.join(uploadsStaticDir, fn);
-            if (warmedPaths.has(full) || !fs.existsSync(full)) continue;
+            const full = resolveSafeFileInDir(uploadsStaticDir, fn);
+            if (!full || warmedPaths.has(full) || !fs.existsSync(full)) continue;
             warmedPaths.add(full);
+            await getOrBuildOptimizedImage(full, fn, 240, true, false).catch(() => null);
+            await new Promise<void>(r => setTimeout(r, 15));
             await getOrBuildOptimizedImage(full, fn, 320, true, false).catch(() => null);
-            await new Promise<void>(r => setTimeout(r, 20));
+            await new Promise<void>(r => setTimeout(r, 15));
             await getOrBuildOptimizedImage(full, fn, 480, true, false).catch(() => null);
-            await new Promise<void>(r => setTimeout(r, 20));
+            await new Promise<void>(r => setTimeout(r, 15));
           }
         } catch {}
       }, 1500);

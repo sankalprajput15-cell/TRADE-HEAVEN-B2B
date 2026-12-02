@@ -42,6 +42,7 @@ import { AdminWalletManagerModule } from './AdminWalletManagerModule';
 import { WholeSitePageControlCenter } from './WholeSitePageControlCenter';
 import { WholeSiteImageStudio } from './WholeSiteImageStudio';
 import { CountryPortalCmsManager } from './CountryPortalCmsManager';
+import { SiteSpeedOptimizerPanel } from './SiteSpeedOptimizerPanel';
 import { useNotifications } from '../../context/NotificationContext';
 import { 
   Layout, 
@@ -85,6 +86,7 @@ import {
 
 export type AdminDashboardTabId = 
   | 'ADMIN_MENU_OVERVIEW'
+  | 'SITE_SPEED_OPTIMIZER'
   | 'WHOLE_SITE_MANAGER'
   | 'ACTIVE_USERS'
   | 'BUYER_CHAT_DESK'
@@ -145,6 +147,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         // Define all valid tabs for strict validation
         const validTabs: string[] = [
           'ADMIN_MENU_OVERVIEW',
+          'SITE_SPEED_OPTIMIZER',
           'WHOLE_SITE_MANAGER',
           'ACTIVE_USERS',
           'BUYER_CHAT_DESK',
@@ -161,6 +164,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         // Direct match
         if (validTabs.includes(normalized)) {
           return normalized as AdminDashboardTabId;
+        }
+        if (
+          normalized === 'SPEED' ||
+          normalized === 'SPEED_OPTIMIZER' ||
+          normalized === 'IMAGE_SPEED' ||
+          normalized === 'TURBO'
+        ) {
+          return 'SITE_SPEED_OPTIMIZER';
         }
         if (
           normalized === 'WHOLE_SITE' ||
@@ -645,6 +656,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     icon: any;
   }> = [
     { id: 'ADMIN_MENU_OVERVIEW', label: '🏠 Admin Menu & Live Users', icon: Layout },
+    { id: 'SITE_SPEED_OPTIMIZER', label: '⚡ Site Speed & Image Booster', icon: Zap },
     { id: 'WHOLE_SITE_MANAGER', label: '🗺️ Whole Site Page Manager', icon: Globe },
     { id: 'ACTIVE_USERS', label: '🟢 Active Users', icon: Users },
     { id: 'WALLET_MANAGER', label: '💰 Financial Management', icon: Wallet },
@@ -1126,6 +1138,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* VIEW CONDITIONAL RENDERING */}
         {activeTab === 'ADMIN_MENU_OVERVIEW' && (
           <div className="space-y-6" data-testid="admin-menu-overview">
+            {/* Quick-Launch 1-Click Site Speed & Image Booster Banner */}
+            <div className="bg-gradient-to-r from-[#0F294D] to-[#1D4ED8] rounded-2xl p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm border border-blue-900/50">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black leading-tight">
+                    1-Click Site Speed &amp; Fast Image Booster
+                  </h3>
+                  <p className="text-xs text-blue-100 mt-0.5">
+                    Compress heavy uploads, pre-warm fast WebP thumbnails, and accelerate loading across all browser windows with zero data loss.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectSidebarTab('SITE_SPEED_OPTIMIZER')}
+                className="px-4 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Open Speed Booster</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             <WholeSiteImageStudio
               onViewLiveItem={(record) => {
                 onNavigate('HOMEPAGE');
@@ -1210,6 +1248,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onRefresh={() => void fetchLiveActiveUsers()}
               onToggleAuthEmailAlerts={() => void handleToggleAuthEmailAlerts()}
             />
+          </div>
+        )}
+
+        {activeTab === 'SITE_SPEED_OPTIMIZER' && (
+          <div className="space-y-4" data-testid="admin-site-speed-optimizer-section">
+            <SiteSpeedOptimizerPanel currentUser={effectiveAdminUser} />
           </div>
         )}
 

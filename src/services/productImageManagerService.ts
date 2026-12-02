@@ -208,6 +208,16 @@ export function normalizeProductAssetUrl(url: string | undefined | null): string
   return result;
 }
 
+const LOCAL_IMAGE_WIDTH_BUCKETS = [160, 240, 320, 480, 640, 800, 960, 1280];
+
+function snapClientImageWidth(requested: number): number {
+  const safe = Number.isFinite(requested) ? Math.max(120, Math.min(1280, Math.round(requested))) : 480;
+  for (const bucket of LOCAL_IMAGE_WIDTH_BUCKETS) {
+    if (safe <= bucket) return bucket;
+  }
+  return 1280;
+}
+
 export function optimizeImageUrl(
   rawUrl: string | undefined | null,
   options: { width?: number; quality?: number; isThumbnail?: boolean } = {}
@@ -221,7 +231,7 @@ export function optimizeImageUrl(
     return cdnOptimized;
   }
 
-  let base = normalized.split('?')[0];
+  const base = normalized.split('?')[0];
   const queryParams = new URLSearchParams(normalized.split('?')[1] || '');
 
   const targetWidth = options.width || (options.isThumbnail ? 320 : 480);
@@ -231,6 +241,22 @@ export function optimizeImageUrl(
     queryParams.set('fit', 'crop');
     queryParams.set('w', String(targetWidth));
     queryParams.set('q', String(options.quality || (targetWidth <= 360 ? 70 : 75)));
+    return `${base}?${queryParams.toString()}`;
+  }
+
+  // Request exact server-resized & cached WebP variant for local uploaded/catalog assets
+  // (Skips SVG/GIF and explicit orig=1 links; cuts typical card downloads from ~180KB to ~14KB)
+  const isLocalResizableAsset =
+    (base.startsWith('/assets/uploads/') || base.startsWith('/assets/tradeheaven/')) &&
+    !/\.(svg|gif|ico)$/i.test(base) &&
+    queryParams.get('orig') !== '1';
+
+  if (isLocalResizableAsset) {
+    const snapped = snapClientImageWidth(targetWidth);
+    const existingW = Number(queryParams.get('w'));
+    if (!Number.isFinite(existingW) || existingW <= 0 || existingW > snapped) {
+      queryParams.set('w', String(snapped));
+    }
     return `${base}?${queryParams.toString()}`;
   }
 

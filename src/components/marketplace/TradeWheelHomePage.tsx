@@ -1401,7 +1401,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                   Cannot find the exact specification? Broadcast a custom Buying Request to 12,500+ factories.
                 </div>
                 <div className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
-                  Showing {displayedRfqs.length} latest buy offers of {activeRfqsPool.length} active international requests
+                  Showing verified international buy offers and custom procurement inquiries
                 </div>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
@@ -2065,7 +2065,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
                               category={prod.category}
                               type="product"
                               isThumbnail={true}
-                              loading="eager"
+                              loading="lazy"
                               decoding="async"
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
