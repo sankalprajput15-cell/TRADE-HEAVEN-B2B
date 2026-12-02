@@ -1724,6 +1724,7 @@ export interface TradeHeavenImageUsageInfo {
   ownerIds: string[];
   ownerTitles: string[];
   tag: string;
+  matchedLocalUrl?: string;
 }
 
 const EXTERNAL_SOURCE_TO_LOCAL_USAGE = new Map<string, string>();
@@ -1753,6 +1754,8 @@ export function getTradeHeavenImageUsageInfo(
 
   const ownerIds: string[] = [];
   const ownerTitles: string[] = [];
+  let matchedLocalUrl: string | undefined = mirrored || (clean.startsWith('/') ? clean : undefined);
+
   const addOwner = (id: string, title?: string) => {
     const cid = String(id || '').trim();
     if (!cid || (excl && cid === excl)) return;
@@ -1770,7 +1773,23 @@ export function getTradeHeavenImageUsageInfo(
     if (hashTok) {
       for (const [uKey, owners] of extraUsageMap.entries()) {
         if (extractClientUploadUrlHashToken(uKey) === hashTok) {
+          if (!matchedLocalUrl && uKey.startsWith('/')) {
+            matchedLocalUrl = uKey;
+          }
           for (const h of owners) addOwner(h.id, h.title);
+        }
+      }
+    }
+    // Also check if any key in extraUsageMap mirrors to clean/mirrored via LOCAL_MIRROR_MAP
+    if (ownerIds.length === 0) {
+      for (const [extKey, locVal] of LOCAL_MIRROR_MAP.entries()) {
+        const cleanLoc = String(locVal || '').split('?')[0].split('#')[0];
+        if (cleanLoc && (cleanLoc === clean || (mirrored && cleanLoc === mirrored))) {
+          const hits = extraUsageMap.get(cleanLoc) || extraUsageMap.get(extKey.split('?')[0].split('#')[0]);
+          if (hits) {
+            if (!matchedLocalUrl && cleanLoc.startsWith('/')) matchedLocalUrl = cleanLoc;
+            for (const h of hits) addOwner(h.id, h.title);
+          }
         }
       }
     }
@@ -1790,6 +1809,7 @@ export function getTradeHeavenImageUsageInfo(
     count,
     ownerIds,
     ownerTitles,
+    matchedLocalUrl,
     tag: inUse
       ? count > 1
         ? `IN USE (${count}) · TRADE HEAVEN`

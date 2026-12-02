@@ -3562,6 +3562,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       {/* All-In-One Inspector Modal (Candidates + Manual Upload + Crop + Auto-Fix + URL + Live Check) */}
       {inspectingItem && (
         <AdminQuickImageInspectorModal
+          key={inspectingItem.id}
           product={
             {
               id: inspectingItem.id,
@@ -3583,6 +3584,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           liveHref={inspectingItem.liveHref}
           status={inspectingItem.status}
           statusDetail={inspectingItem.statusDetail}
+          allSiteItems={allItems}
+          onSwitchToEditItem={targetId => {
+            const target = allItems.find(it => it.id === targetId);
+            if (target) {
+              setInspectingItem(target);
+            }
+          }}
           duplicatePeers={
             inspectingItem.currentUrl
               ? (duplicatePeersByUrl.get(inspectingItem.currentUrl) || []).filter(p => p.id !== inspectingItem.id)
