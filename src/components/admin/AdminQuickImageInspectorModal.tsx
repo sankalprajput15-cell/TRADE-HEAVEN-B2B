@@ -52,7 +52,7 @@ export interface SiteImageUsageCatalogItem {
   liveHref?: string;
 }
 
-interface ResolvedUsageOwner {
+export interface ResolvedUsageOwner {
   id: string;
   title: string;
   type: string;
@@ -61,6 +61,28 @@ interface ResolvedUsageOwner {
   liveHref: string;
   currentUrl: string;
   canJumpEdit: boolean;
+}
+
+function humanizeUploadFilename(rawUrl: string): string {
+  const clean = String(rawUrl || '').trim().split('?')[0].split('#')[0];
+  const base = clean.split('/').pop() || '';
+  if (!base) return '';
+  const stripped = base
+    .replace(/\.[^.]+$/, '')
+    .replace(/^(?:cat|auto|trade-heaven|rfq|prod|hero|site)-/i, '')
+    .replace(/-[0-9a-f]{10,12}(?:-\d+)?$/i, '')
+    .replace(/-\d{10,14}$/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  if (!stripped || stripped.length < 3) return '';
+  return stripped.replace(/\b[a-z]/g, ch => ch.toUpperCase());
+}
+
+function normalizeSlugForMatch(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 interface AdminQuickImageInspectorModalProps {
@@ -74,7 +96,7 @@ interface AdminQuickImageInspectorModalProps {
   statusDetail?: string;
   duplicatePeers?: Array<{ id: string; title: string; type: string }>;
   allSiteItems?: SiteImageUsageCatalogItem[];
-  onSwitchToEditItem?: (targetId: string) => void;
+  onSwitchToEditItem?: (targetId: string, fallbackOwner?: ResolvedUsageOwner) => void;
   skippedReason?: string;
   onCheckLiveOnSite?: () => void;
   onImageDeleted?: (productId: string, deletedFile: boolean) => void;
@@ -93,12 +115,12 @@ interface AdminQuickImageInspectorModalProps {
 }
 
 export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorModalProps> = ({
-  product,
-  currentImageUrl,
-  targetType = 'PRODUCT',
-  fieldPath,
-  siteLocationLabel,
-  liveHref,
+  product: initialProduct,
+  currentImageUrl: initialCurrentImageUrl,
+  targetType: initialTargetType = 'PRODUCT',
+  fieldPath: initialFieldPath,
+  siteLocationLabel: initialSiteLocationLabel,
+  liveHref: initialLiveHref,
   status,
   statusDetail,
   duplicatePeers,
@@ -110,6 +132,23 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
   onClose,
   onImageUpdated
 }) => {
+  const [internalTargetOverride, setInternalTargetOverride] = useState<ResolvedUsageOwner | null>(null);
+  const product = useMemo<Product>(() => {
+    if (!internalTargetOverride) return initialProduct;
+    return {
+      ...initialProduct,
+      id: internalTargetOverride.id,
+      title: internalTargetOverride.title,
+      category: internalTargetOverride.category || initialProduct.category,
+      images: internalTargetOverride.currentUrl ? [internalTargetOverride.currentUrl] : []
+    };
+  }, [initialProduct, internalTargetOverride]);
+  const currentImageUrl = internalTargetOverride ? internalTargetOverride.currentUrl : initialCurrentImageUrl;
+  const targetType = (internalTargetOverride?.type as any) || initialTargetType;
+  const fieldPath = internalTargetOverride ? undefined : initialFieldPath;
+  const siteLocationLabel = internalTargetOverride ? internalTargetOverride.siteLocationLabel : initialSiteLocationLabel;
+  const liveHref = internalTargetOverride ? internalTargetOverride.liveHref : initialLiveHref;
+
   const [originalUrl] = useState<string>(currentImageUrl);
   const [liveUrl, setLiveUrl] = useState<string>(currentImageUrl);
   const [liveImgBroken, setLiveImgBroken] = useState<boolean>(false);
@@ -219,12 +258,31 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     return { mediaLibraryItems: libList, localSearchPool: poolList };
   }, [liveVersion, product.id]);
 
-  const siteItemById = React.useMemo(() => {
-    const map = new Map<string, SiteImageUsageCatalogItem>();
+  const { siteItemById, siteItemByUrl, siteItemByLowerTitle, siteItemsWithSlugs } = React.useMemo(() => {
+    const byId = new Map<string, SiteImageUsageCatalogItem>();
+    const byUrl = new Map<string, SiteImageUsageCatalogItem>();
+    const byLowerTitle = new Map<string, SiteImageUsageCatalogItem>();
+    const withSlugs: Array<{ slug: string; item: SiteImageUsageCatalogItem }> = [];
+
+    const registerItem = (item: SiteImageUsageCatalogItem) => {
+      if (!item?.id) return;
+      const id = String(item.id).trim();
+      byId.set(id, item);
+      const stripped = id.replace(/^prod-db-/i, '');
+      if (stripped && !byId.has(stripped)) byId.set(stripped, item);
+      if (!byId.has(`prod-db-${stripped}`)) byId.set(`prod-db-${stripped}`, item);
+      const cleanU = String(item.currentUrl || '').trim().split('?')[0].split('#')[0];
+      if (cleanU && !byUrl.has(cleanU)) byUrl.set(cleanU, item);
+      const lowTitle = String(item.title || '').trim().toLowerCase();
+      if (lowTitle && !byLowerTitle.has(lowTitle)) byLowerTitle.set(lowTitle, item);
+      const slug = normalizeSlugForMatch(item.title || '');
+      if (slug.length >= 6) withSlugs.push({ slug, item });
+    };
+
     for (const p of MOCK_PRODUCTS || []) {
       if (!p?.id) continue;
       const id = String(p.id);
-      map.set(id, {
+      registerItem({
         id,
         title: String(p.title || id),
         type: 'PRODUCT',
@@ -235,11 +293,42 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       });
     }
     for (const item of allSiteItems || []) {
-      if (!item?.id) continue;
-      map.set(String(item.id), item);
+      registerItem(item);
     }
-    return map;
+    return {
+      siteItemById: byId,
+      siteItemByUrl: byUrl,
+      siteItemByLowerTitle: byLowerTitle,
+      siteItemsWithSlugs: withSlugs
+    };
   }, [allSiteItems]);
+
+  const resolveCatalogItemForOverride = useCallback(
+    (rawOwnerId: string, rawUrl?: string): SiteImageUsageCatalogItem | undefined => {
+      const id = String(rawOwnerId || '').trim();
+      if (!id) return undefined;
+      const direct =
+        siteItemById.get(id) ||
+        siteItemByLowerTitle.get(id.toLowerCase());
+      if (direct) return direct;
+      const cleanU = String(rawUrl || '').trim().split('?')[0].split('#')[0];
+      if (cleanU && siteItemByUrl.has(cleanU)) {
+        return siteItemByUrl.get(cleanU);
+      }
+      if (cleanU) {
+        const humanFromUrl = humanizeUploadFilename(cleanU);
+        const urlSlug = normalizeSlugForMatch(humanFromUrl);
+        if (urlSlug.length >= 12) {
+          const hit = siteItemsWithSlugs.find(
+            entry => entry.slug.startsWith(urlSlug) || urlSlug.startsWith(entry.slug.slice(0, 24))
+          );
+          if (hit) return hit.item;
+        }
+      }
+      return undefined;
+    },
+    [siteItemById, siteItemByLowerTitle, siteItemByUrl, siteItemsWithSlugs]
+  );
 
   // Build active Trade Heaven image usage map across all site items, overrides & catalog products (excluding current product.id)
   const tradeHeavenUsageMap = React.useMemo(() => {
@@ -249,10 +338,17 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     const registerUrl = (rawUrl: string | undefined, ownerId: string, ownerTitle?: string) => {
       const clean = String(rawUrl || '').trim().split('?')[0].split('#')[0];
       if (!clean || ownerId === product.id) return;
-      const resolvedTitle = ownerTitle || siteItemById.get(ownerId)?.title || ownerId;
+      const matchedCatalog = resolveCatalogItemForOverride(ownerId, clean);
+      const effectiveId = matchedCatalog?.id || ownerId;
+      if (effectiveId === product.id) return;
+      const resolvedTitle =
+        matchedCatalog?.title ||
+        (ownerTitle && ownerTitle !== ownerId ? ownerTitle : '') ||
+        humanizeUploadFilename(clean) ||
+        ownerId;
       const list = map.get(clean) || [];
-      if (!list.some(x => x.id === ownerId)) {
-        list.push({ id: ownerId, title: resolvedTitle });
+      if (!list.some(x => x.id === effectiveId)) {
+        list.push({ id: effectiveId, title: resolvedTitle });
         map.set(clean, list);
       }
     };
@@ -263,17 +359,21 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
     }
     for (const [ovId, ov] of Object.entries(st.overrides || {})) {
       if (!ov || ovId === product.id) continue;
-      const label = siteItemById.get(ovId)?.title || ovId;
-      registerUrl(ov.primary, ovId, label);
+      const matched = resolveCatalogItemForOverride(ovId, ov.primary);
+      const label = matched?.title || humanizeUploadFilename(ov.primary || '') || ovId;
+      registerUrl(ov.primary, matched?.id || ovId, label);
+      if ((ov as any).masterUrl) {
+        registerUrl((ov as any).masterUrl, matched?.id || ovId, label);
+      }
       if (Array.isArray(ov.gallery)) {
-        for (const g of ov.gallery) registerUrl(g, ovId, label);
+        for (const g of ov.gallery) registerUrl(g, matched?.id || ovId, label);
       }
       if ((ov as any).sourceUrl) {
-        registerUrl((ov as any).sourceUrl, ovId, label);
+        registerUrl((ov as any).sourceUrl, matched?.id || ovId, label);
       }
       if (Array.isArray((ov as any).replacedOldUrls)) {
         for (const oldU of (ov as any).replacedOldUrls) {
-          registerUrl(oldU, ovId, label);
+          registerUrl(oldU, matched?.id || ovId, label);
         }
       }
     }
@@ -284,13 +384,25 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       registerUrl(activeUrl, p.id, p.title);
     }
     return map;
-  }, [liveVersion, product.id, allSiteItems, siteItemById]);
+  }, [liveVersion, product.id, allSiteItems, resolveCatalogItemForOverride]);
 
   const checkCandidateUsage = useCallback(
     (candidateUrl: string) => {
       return getTradeHeavenImageUsageInfo(candidateUrl, product.id, tradeHeavenUsageMap);
     },
     [product.id, tradeHeavenUsageMap]
+  );
+
+  const handleInspectAndCorrectOwner = useCallback(
+    (owner: ResolvedUsageOwner) => {
+      setUsagePreviewTarget(null);
+      if (onSwitchToEditItem) {
+        onSwitchToEditItem(owner.id, owner);
+      } else {
+        setInternalTargetOverride(owner);
+      }
+    },
+    [onSwitchToEditItem]
   );
 
   const openUsageInspector = useCallback(
@@ -306,7 +418,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
       if (ownerIdSet.size === 0) {
         const needleUrls = new Set<string>([cleanCand, cleanLocal].filter(Boolean));
         const extractHash = (u: string) => {
-          const m = u.match(/[-_]([0-9a-f]{12})\.(?:webp|jpe?g|png|avif)$/i);
+          const m = u.match(/[-_]([0-9a-f]{10,12})\.(?:webp|jpe?g|png|avif)$/i);
           return m ? m[1].toLowerCase() : '';
         };
         const needleHashes = new Set<string>(Array.from(needleUrls).map(extractHash).filter(Boolean));
@@ -314,6 +426,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
           if (!ov || ovId === product.id) continue;
           const urlsToCheck = [
             ov.primary,
+            (ov as any).masterUrl,
             ...(Array.isArray(ov.gallery) ? ov.gallery : []),
             (ov as any).sourceUrl,
             ...(Array.isArray((ov as any).replacedOldUrls) ? (ov as any).replacedOldUrls : [])
@@ -337,37 +450,57 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
         }
       }
 
-      const owners: ResolvedUsageOwner[] = Array.from(ownerIdSet).map(ownerId => {
-        const item = siteItemById.get(ownerId);
-        const ov = st.overrides?.[ownerId];
-        const idx = usage.ownerIds.indexOf(ownerId);
-        const fallbackTitle = idx >= 0 && usage.ownerTitles[idx] ? usage.ownerTitles[idx] : ownerId;
-        const resolvedUrl =
-          String(item?.currentUrl || ov?.primary || cleanLocal || candidateUrl).trim();
+      const seenResolvedIds = new Set<string>();
+      const owners: ResolvedUsageOwner[] = [];
+
+      for (const rawOwnerId of Array.from(ownerIdSet)) {
+        const ov = st.overrides?.[rawOwnerId];
+        const matchedItem = resolveCatalogItemForOverride(
+          rawOwnerId,
+          ov?.primary || cleanLocal || candidateUrl
+        );
+        const effectiveId = matchedItem?.id || rawOwnerId;
+        if (effectiveId === product.id || seenResolvedIds.has(effectiveId)) continue;
+        seenResolvedIds.add(effectiveId);
+
+        const idx = usage.ownerIds.indexOf(rawOwnerId);
+        const rawUsageTitle = idx >= 0 && usage.ownerTitles[idx] ? usage.ownerTitles[idx] : '';
+        const resolvedUrl = String(
+          matchedItem?.currentUrl || ov?.primary || cleanLocal || candidateUrl
+        ).trim();
+        const readableTitle =
+          matchedItem?.title ||
+          (rawUsageTitle && rawUsageTitle !== rawOwnerId && rawUsageTitle !== 'Trade Heaven Active Catalog'
+            ? rawUsageTitle
+            : '') ||
+          humanizeUploadFilename(resolvedUrl) ||
+          rawOwnerId;
+
         const inferredType =
-          item?.type ||
-          (ownerId.startsWith('rfq-')
+          matchedItem?.type ||
+          (effectiveId.startsWith('rfq-')
             ? 'RFQ'
-            : ownerId.startsWith('cat-')
+            : effectiveId.startsWith('cat-')
               ? 'CATEGORY'
-              : ownerId.startsWith('hero-')
+              : effectiveId.startsWith('hero-')
                 ? 'HERO_SLIDE'
-                : ownerId.startsWith('site-')
+                : effectiveId.startsWith('site-')
                   ? 'SITE_ASSET'
                   : 'PRODUCT');
         const defaultHref =
           inferredType === 'RFQ'
-            ? '/?view=BUYING_REQUESTS'
+            ? `/?view=BUY_LEADS&rfq=${encodeURIComponent(effectiveId)}`
             : inferredType === 'CATEGORY' || inferredType === 'HERO_SLIDE' || inferredType === 'SITE_ASSET'
-              ? '/'
-              : `/?view=PRODUCT_DETAIL&id=${encodeURIComponent(ownerId)}`;
-        return {
-          id: ownerId,
-          title: item?.title || fallbackTitle,
+              ? '/?view=HOMEPAGE'
+              : `/?view=PRODUCT_DIRECTORY&product=${encodeURIComponent(effectiveId)}`;
+
+        owners.push({
+          id: effectiveId,
+          title: readableTitle,
           type: inferredType,
-          category: item?.category,
+          category: matchedItem?.category || 'Trade Heaven Catalog',
           siteLocationLabel:
-            item?.siteLocationLabel ||
+            matchedItem?.siteLocationLabel ||
             (inferredType === 'RFQ'
               ? 'Buy Leads / Recent RFQs'
               : inferredType === 'CATEGORY'
@@ -375,11 +508,31 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                 : inferredType === 'HERO_SLIDE'
                   ? 'Homepage Hero Slider'
                   : 'Trade Heaven Product Catalog'),
-          liveHref: item?.liveHref || defaultHref,
+          liveHref: matchedItem?.liveHref || defaultHref,
           currentUrl: resolvedUrl,
-          canJumpEdit: Boolean(onSwitchToEditItem && allSiteItems?.some(it => it.id === ownerId))
-        };
-      });
+          canJumpEdit: true
+        });
+      }
+
+      if (owners.length === 0) {
+        const targetUrl = String(cleanLocal || candidateUrl).trim();
+        const matchedBySlug = resolveCatalogItemForOverride('catalog-active', targetUrl);
+        const fallbackId = matchedBySlug?.id || `media-${(targetUrl.split('/').pop() || 'photo').replace(/[^a-z0-9-_]/gi, '').slice(0, 36)}`;
+        const fallbackTitle =
+          matchedBySlug?.title ||
+          humanizeUploadFilename(targetUrl) ||
+          'Trade Heaven Catalog Image';
+        owners.push({
+          id: fallbackId,
+          title: fallbackTitle,
+          type: matchedBySlug?.type || 'PRODUCT',
+          category: matchedBySlug?.category || 'Trade Heaven Catalog',
+          siteLocationLabel: matchedBySlug?.siteLocationLabel || 'Trade Heaven Active Media & Catalog',
+          liveHref: matchedBySlug?.liveHref || `/?view=PRODUCT_DIRECTORY&product=${encodeURIComponent(fallbackId)}`,
+          currentUrl: matchedBySlug?.currentUrl || targetUrl,
+          canJumpEdit: true
+        });
+      }
 
       setUsagePreviewTarget({
         candidateUrl,
@@ -388,7 +541,7 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
         owners
       });
     },
-    [allSiteItems, onSwitchToEditItem, product.id, siteItemById]
+    [allSiteItems, product.id, resolveCatalogItemForOverride]
   );
 
   const deferredLibraryFilter = useDeferredValue(libraryFilter);
@@ -2228,6 +2381,17 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                     {usagePreviewTarget.usage.matchedLocalUrl || usagePreviewTarget.candidateUrl}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {usagePreviewTarget.owners[0] && (
+                      <button
+                        type="button"
+                        onClick={() => handleInspectAndCorrectOwner(usagePreviewTarget.owners[0])}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F294D] hover:bg-blue-950 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                        title="Open this listing in the Image Inspector so you can replace or correct its photo if it is wrong"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Inspect &amp; Correct This Image</span>
+                      </button>
+                    )}
                     <a
                       href={usagePreviewTarget.usage.matchedLocalUrl || usagePreviewTarget.candidateUrl}
                       target="_blank"
@@ -2257,75 +2421,60 @@ export const AdminQuickImageInspectorModal: React.FC<AdminQuickImageInspectorMod
                 <div className="text-xs font-black uppercase tracking-wide text-slate-600">
                   Where on Trade Heaven this image is used
                 </div>
-                {usagePreviewTarget.owners.length === 0 ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 space-y-1.5">
-                    <div className="font-bold">
-                      Used on Trade Heaven ({usagePreviewTarget.usage.ownerTitles.join(', ') || 'Active Catalog'})
-                    </div>
-                    <p className="text-[11px] text-amber-900">
-                      This photo is already stored in your active Trade Heaven media registry. You can open the full image above to inspect it.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {usagePreviewTarget.owners.map(owner => (
-                      <div
-                        key={owner.id}
-                        className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-slate-300 transition-colors"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-black uppercase text-slate-700">
-                              {owner.type}
-                            </span>
-                            <span className="text-[11px] font-mono text-slate-500">{owner.id}</span>
-                          </div>
-                          <div className="text-sm font-bold text-slate-900 leading-snug">
-                            {owner.title}
-                          </div>
-                          <div className="text-[11px] text-slate-600 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
-                            <span>{owner.siteLocationLabel}</span>
-                          </div>
+                <div className="space-y-2.5">
+                  {usagePreviewTarget.owners.map(owner => (
+                    <div
+                      key={owner.id}
+                      className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-slate-300 transition-colors"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-black uppercase text-slate-700">
+                            {owner.type}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-500">{owner.id}</span>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {owner.canJumpEdit && onSwitchToEditItem && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setUsagePreviewTarget(null);
-                                onSwitchToEditItem(owner.id);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F294D] hover:bg-blue-950 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              <span>Edit This Image</span>
-                            </button>
-                          )}
-                          <a
-                            href={owner.liveHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            <span>Open Live Page</span>
-                          </a>
-                          <a
-                            href={owner.currentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold transition-colors"
-                          >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            <span>Image</span>
-                          </a>
+                        <div className="text-sm font-bold text-slate-900 leading-snug">
+                          {owner.title}
+                        </div>
+                        <div className="text-[11px] text-slate-600 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
+                          <span>{owner.siteLocationLabel}</span>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleInspectAndCorrectOwner(owner)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F294D] hover:bg-blue-950 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                          title={`Inspect and replace the image for "${owner.title}"`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Inspect &amp; Correct Image</span>
+                        </button>
+                        <a
+                          href={owner.liveHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Open Live Page</span>
+                        </a>
+                        <a
+                          href={owner.currentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold transition-colors"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          <span>Image</span>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 

@@ -3585,10 +3585,44 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           status={inspectingItem.status}
           statusDetail={inspectingItem.statusDetail}
           allSiteItems={allItems}
-          onSwitchToEditItem={targetId => {
-            const target = allItems.find(it => it.id === targetId);
+          onSwitchToEditItem={(targetId, fallbackOwner) => {
+            const cleanTargetId = String(targetId || '').trim();
+            const strippedId = cleanTargetId.replace(/^prod-db-/i, '');
+            const cleanUrl = String(fallbackOwner?.currentUrl || '').split('?')[0].split('#')[0].trim();
+            const target =
+              allItems.find(it => it.id === cleanTargetId) ||
+              allItems.find(it => it.id.replace(/^prod-db-/i, '') === strippedId) ||
+              allItems.find(it => it.title.toLowerCase() === cleanTargetId.toLowerCase()) ||
+              (cleanUrl
+                ? allItems.find(it => it.currentUrl.split('?')[0].split('#')[0].trim() === cleanUrl)
+                : undefined);
             if (target) {
               setInspectingItem(target);
+              return;
+            }
+            if (fallbackOwner) {
+              const synthType: SiteImageTargetType =
+                fallbackOwner.type === 'CATEGORY' ||
+                fallbackOwner.type === 'RFQ' ||
+                fallbackOwner.type === 'HERO_SLIDE' ||
+                fallbackOwner.type === 'SITE_ASSET'
+                  ? fallbackOwner.type
+                  : 'PRODUCT';
+              setInspectingItem({
+                id: cleanTargetId || `media-${Date.now()}`,
+                type: synthType,
+                title: fallbackOwner.title || cleanTargetId || 'Trade Heaven Catalog Image',
+                category: fallbackOwner.category || 'Trade Heaven Catalog',
+                baseUrl: fallbackOwner.currentUrl,
+                currentUrl: fallbackOwner.currentUrl,
+                status: 'VERIFIED',
+                statusDetail: 'Active Trade Heaven image override',
+                changedAtMs: Date.now(),
+                isChangedLive: false,
+                siteLocationLabel: fallbackOwner.siteLocationLabel || 'Trade Heaven Product Catalog',
+                liveRouteView: synthType === 'RFQ' ? 'BUY_LEADS' : 'PRODUCT_DIRECTORY',
+                liveHref: fallbackOwner.liveHref || `/?view=PRODUCT_DIRECTORY&product=${encodeURIComponent(cleanTargetId)}`
+              });
             }
           }}
           duplicatePeers={
