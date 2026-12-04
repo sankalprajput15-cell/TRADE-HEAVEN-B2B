@@ -1,20 +1,41 @@
 import React from 'react';
 import { Product, Currency, RfqRequirement, ActiveView, AuthUser } from '../../types';
-import { CURRENCY_RATES, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS, CATEGORIES_TREE } from '../../data/mockData';
+import { CURRENCY_RATES, CATEGORIES_TREE } from '../../data/coreLightData';
+import {
+  getCatalogCompanies,
+  getCatalogRfqs,
+  getCatalogProducts,
+  subscribeFullCatalogLoaded
+} from '../../data/catalogLoader';
 import { useLanguage } from '../../context/LanguageContext';
 import { SafeImage } from '../common/SafeImage';
 import { EditableText } from '../EditableText';
 import { EditableImage } from '../EditableImage';
 import { HeroSection } from './HeroSection';
-import { CategoryMegaMenu } from './CategoryMegaMenu';
-import { DynamicFaqSection } from '../common/DynamicFaqSection';
 import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
-import { SuppliersByRegionBar } from './SuppliersByRegionBar';
 import { CountryFlag } from '../common/CountryFlag';
 import { FeaturedProductsCarousel, sortTopRatedProducts } from './FeaturedProductsCarousel';
-import { SlidingCompanyAdsSection, GlidingTradeEventsSection } from './GlidingAdsAndEvents';
 import { PlatformAnnouncementBanner } from './PlatformAnnouncementBanner';
-import heroLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
+import heroLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.webp';
+
+const CategoryMegaMenu = React.lazy(() =>
+  import('./CategoryMegaMenu').then(m => ({ default: m.CategoryMegaMenu }))
+);
+const DynamicFaqSection = React.lazy(() =>
+  import('../common/DynamicFaqSection').then(m => ({ default: m.DynamicFaqSection }))
+);
+const SuppliersByRegionBar = React.lazy(() =>
+  import('./SuppliersByRegionBar').then(m => ({ default: m.SuppliersByRegionBar }))
+);
+const SlidingCompanyAdsSection = React.lazy(() =>
+  import('./GlidingAdsAndEvents').then(m => ({ default: m.SlidingCompanyAdsSection }))
+);
+const GlidingTradeEventsSection = React.lazy(() =>
+  import('./GlidingAdsAndEvents').then(m => ({ default: m.GlidingTradeEventsSection }))
+);
+const AdminQuickImageInspectorModal = React.lazy(() =>
+  import('../admin/AdminQuickImageInspectorModal').then(m => ({ default: m.AdminQuickImageInspectorModal }))
+);
 import {
   ShieldCheck,
   Award,
@@ -45,8 +66,6 @@ import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { securityService } from '../../services/securityService';
 import { isPaidMemberUser } from '../../services/freeLeadService';
 import { productImageManagerService } from '../../services/productImageManagerService';
-import { fixSingleCatalogImage } from '../../services/visualProductImageService';
-import { AdminQuickImageInspectorModal } from '../admin/AdminQuickImageInspectorModal';
 import { useSiteContent } from '../../context/SiteContentContext';
 import {
   DEFAULT_SITE_SECTION_LAYOUTS,
@@ -374,7 +393,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       let pool: Array<{ id: string; title: string; subtitle: string }> = [];
 
       if (sectionId === 'featuredProducts') {
-        const source = products && products.length > 0 ? products : MOCK_PRODUCTS;
+        const source = products && products.length > 0 ? products : getCatalogProducts();
         pool = source
           .filter(Boolean)
           .map(p => ({
@@ -383,7 +402,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             subtitle: `${p.category || 'Wholesale'} · ${p.supplierName || p.supplierCountry || ''}`
           }));
       } else if (sectionId === 'recentRfqs') {
-        const source = rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS;
+        const source = rfqs && rfqs.length > 0 ? rfqs : getCatalogRfqs();
         pool = source
           .filter(Boolean)
           .map(r => ({
@@ -750,6 +769,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
       setFixingProductIds(prev => ({ ...prev, [pid]: true }));
       setAdminImageNotice(null);
       try {
+        const { fixSingleCatalogImage } = await import('../../services/visualProductImageService');
         const res = await fixSingleCatalogImage({
           recordId: pid,
           recordType: 'PRODUCT',
@@ -832,6 +852,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           throw new Error('Uploaded file could not be persisted to server storage.');
         }
         const cleanUrl = uploaded.url.split('?')[0];
+        const { fixSingleCatalogImage } = await import('../../services/visualProductImageService');
         const res = await fixSingleCatalogImage({
           recordId: pid,
           recordType: 'PRODUCT',
@@ -887,7 +908,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
   const isUserPaidMember = isPaidMemberUser(currentUser);
 
-  const rawRfqsSource = React.useMemo(() => (rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS), [rfqs]);
+  const rawRfqsSource = React.useMemo(() => (rfqs && rfqs.length > 0 ? rfqs : getCatalogRfqs()), [rfqs, imageSyncVersion]);
 
   const activeRfqsPool = React.useMemo(() => {
     const hiddenSet = new Set(displayConfig.hiddenRfqIds || []);
@@ -1013,9 +1034,9 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const [liveCompanies, setLiveCompanies] = React.useState(() => {
     try {
       const initial = getAllSuppliersWithUsers();
-      return initial.length > 0 ? initial : MOCK_COMPANIES;
+      return initial.length > 0 ? initial : getCatalogCompanies();
     } catch {
-      return MOCK_COMPANIES;
+      return getCatalogCompanies();
     }
   });
 
@@ -1031,16 +1052,29 @@ export const TradeWheelHomePage: React.FC<Props> = ({
         // Keep existing list on transient error
       }
     };
-    loadLiveCompanies();
+
+    // Defer non-critical background suppliers sync until after initial paint
+    const timer = window.setTimeout(() => {
+      void loadLiveCompanies();
+    }, 2400);
+
+    const unsubCatalog = subscribeFullCatalogLoaded(() => {
+      if (isMounted) {
+        const updated = getAllSuppliersWithUsers();
+        if (updated.length > 0) setLiveCompanies(updated);
+      }
+    });
 
     const handleRefresh = () => {
-      loadLiveCompanies();
+      void loadLiveCompanies();
     };
     window.addEventListener('th-registered-companies-updated', handleRefresh);
     window.addEventListener('tradeheaven_auth_changed', handleRefresh);
     window.addEventListener('tradeheaven_users_updated', handleRefresh);
     return () => {
       isMounted = false;
+      window.clearTimeout(timer);
+      unsubCatalog();
       window.removeEventListener('th-registered-companies-updated', handleRefresh);
       window.removeEventListener('tradeheaven_auth_changed', handleRefresh);
       window.removeEventListener('tradeheaven_users_updated', handleRefresh);
@@ -1048,7 +1082,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   }, [currentUser]);
 
   const newlyRegisteredCompanies = React.useMemo(() => {
-    const mockIds = new Set(MOCK_COMPANIES.map(c => c.id));
+    const mockIds = new Set(getCatalogCompanies().map(c => c.id));
     const hiddenSet = new Set(displayConfig.hiddenSupplierIds || []);
     const pinnedIds = displayConfig.pinnedSupplierIds || [];
     const pinnedSet = new Set(pinnedIds);
@@ -1107,7 +1141,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
   const featuredProducts = React.useMemo(() => {
     const prodLimit = Math.max(1, featuredProductsLayout.itemCount || 12);
     const hasLiveProducts = Boolean(products && products.length > 0);
-    const source = hasLiveProducts ? products : MOCK_PRODUCTS;
+    const source = hasLiveProducts ? products : getCatalogProducts();
     const synced = productImageManagerService.sortProductsLatestUploadedFirst(
       productImageManagerService.applyOverridesToProductList(source)
     );
@@ -1478,56 +1512,62 @@ export const TradeWheelHomePage: React.FC<Props> = ({
           />
 
           {isAdminUser && inspectingProduct && (
-            <AdminQuickImageInspectorModal
-              product={inspectingProduct.product}
-              currentImageUrl={inspectingProduct.imageUrl}
-              onClose={() => setInspectingProduct(null)}
-              onImageUpdated={(_productId, newUrl) => {
-                setImageSyncVersion(v => v + 1);
-                setAdminImageNotice({
-                  type: 'success',
-                  text: `Updated image for "${inspectingProduct.product.title}" (${newUrl}).`
-                });
-              }}
-            />
+            <React.Suspense fallback={null}>
+              <AdminQuickImageInspectorModal
+                product={inspectingProduct.product}
+                currentImageUrl={inspectingProduct.imageUrl}
+                onClose={() => setInspectingProduct(null)}
+                onImageUpdated={(_productId, newUrl) => {
+                  setImageSyncVersion(v => v + 1);
+                  setAdminImageNotice({
+                    type: 'success',
+                    text: `Updated image for "${inspectingProduct.product.title}" (${newUrl}).`
+                  });
+                }}
+              />
+            </React.Suspense>
           )}
         </div>
       )}
 
       {/* 3.2 AUTO-SLIDING COMPANY ADVERTISEMENTS SHOWCASE */}
       {sectionVisibility.companyAds !== false && (
-        <div style={{ order: getSectionOrderIndex('companyAds') }}>
+        <div className="cv-auto" style={{ order: getSectionOrderIndex('companyAds') }}>
           {renderLiveEditSectionBar('companyAds', 'Auto-Sliding Company Advertisements')}
-          <SlidingCompanyAdsSection
-            onOpenStorefront={onOpenStorefront}
-            onOpenCreateRfq={onOpenCreateRfq}
-            onNavigate={onNavigate}
-          />
+          <React.Suspense fallback={null}>
+            <SlidingCompanyAdsSection
+              onOpenStorefront={onOpenStorefront}
+              onOpenCreateRfq={onOpenCreateRfq}
+              onNavigate={onNavigate}
+            />
+          </React.Suspense>
         </div>
       )}
 
       {/* 3.4 CONTINUOUSLY GLIDING GLOBAL TRADE EVENTS & EXPOS */}
       {sectionVisibility.tradeEvents !== false && (
-        <div style={{ order: getSectionOrderIndex('tradeEvents') }}>
+        <div className="cv-auto" style={{ order: getSectionOrderIndex('tradeEvents') }}>
           {renderLiveEditSectionBar('tradeEvents', 'Global Trade Events & Expos')}
-          <GlidingTradeEventsSection
-            onNavigate={onNavigate}
-            onOpenCreateRfq={onOpenCreateRfq}
-          />
+          <React.Suspense fallback={null}>
+            <GlidingTradeEventsSection
+              onNavigate={onNavigate}
+              onOpenCreateRfq={onOpenCreateRfq}
+            />
+          </React.Suspense>
         </div>
       )}
 
       {/* 3.5 TRADEWHEEL-STYLE INDUSTRY SECTOR SHOWCASES (FEATURED SUPPLIERS + FEATURED PRODUCTS WITH G / GA / VIP BADGES & ZERO DUPLICATE IMAGES) */}
       {sectionVisibility.sectorShowcases !== false && (
-      <div style={{ order: getSectionOrderIndex('sectorShowcases') }}>
+      <div className="cv-auto" style={{ order: getSectionOrderIndex('sectorShowcases') }}>
       {renderLiveEditSectionBar('sectorShowcases', 'Industry Sector Showcases (6 Sectors)', 'sectorShowcases')}
       <section className="space-y-6">
         {(() => {
           const allCatalog = productImageManagerService.applyOverridesToProductList(
-            products && products.length > 0 ? products : MOCK_PRODUCTS
+            products && products.length > 0 ? products : getCatalogProducts()
           );
           const allSuppliersPool =
-            liveCompanies && liveCompanies.length > 0 ? liveCompanies : MOCK_COMPANIES;
+            liveCompanies && liveCompanies.length > 0 ? liveCompanies : getCatalogCompanies();
 
           // Seed used product IDs and image URLs with top visible featuredProducts so Sector Showcases never repeat the same photo as Latest Products
           const usedSectorProductIds = new Set<string>();
@@ -2171,29 +2211,31 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
       {/* 4. VERIFIED B2B INDUSTRIES & CATEGORY SHOWCASE */}
       {sectionVisibility.categoryShowcase && (
-      <div style={{ order: getSectionOrderIndex('categoryShowcase') }}>
+      <div className="cv-auto" style={{ order: getSectionOrderIndex('categoryShowcase') }}>
       {renderLiveEditSectionBar('categoryShowcase', 'Verified B2B Industries & Category Showcase', 'categoryShowcase')}
-      <CategoryMegaMenu
-        selectedCategory={selectedCategory}
-        onSelectCategory={handleSelectCategoryFromMenu}
-        onNavigateToCategory={
-          onNavigateToCategory ||
-          (cat => {
-            setSelectedCategory(cat);
-            onNavigate('PRODUCT_DIRECTORY');
-          })
-        }
-        onNavigateToSuppliers={onNavigateToSuppliers || (() => onNavigate('SUPPLIERS_DIRECTORY'))}
-        onNavigateToRfqs={onNavigateToRfqs || (() => onNavigate('BUY_LEADS'))}
-        onNavigate={onNavigate}
-        onOpenCreateRfq={onOpenCreateRfq}
-      />
+      <React.Suspense fallback={null}>
+        <CategoryMegaMenu
+          selectedCategory={selectedCategory}
+          onSelectCategory={handleSelectCategoryFromMenu}
+          onNavigateToCategory={
+            onNavigateToCategory ||
+            (cat => {
+              setSelectedCategory(cat);
+              onNavigate('PRODUCT_DIRECTORY');
+            })
+          }
+          onNavigateToSuppliers={onNavigateToSuppliers || (() => onNavigate('SUPPLIERS_DIRECTORY'))}
+          onNavigateToRfqs={onNavigateToRfqs || (() => onNavigate('BUY_LEADS'))}
+          onNavigate={onNavigate}
+          onOpenCreateRfq={onOpenCreateRfq}
+        />
+      </React.Suspense>
       </div>
       )}
 
       {/* 5. AUDITED GLOBAL MANUFACTURERS & SUPPLIERS SHOWCASE */}
       {sectionVisibility.verifiedSuppliers && (
-      <div style={{ order: getSectionOrderIndex('verifiedSuppliers') }}>
+      <div className="cv-auto" style={{ order: getSectionOrderIndex('verifiedSuppliers') }}>
       {renderLiveEditSectionBar('verifiedSuppliers', 'Audited Global Manufacturers & Suppliers', 'verifiedSuppliers')}
       <section className="cv-auto bg-[#F8FAFC] text-slate-900 rounded-2xl p-5 sm:p-8 space-y-6 border border-slate-200 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
@@ -2226,7 +2268,7 @@ export const TradeWheelHomePage: React.FC<Props> = ({
             return displayedCompanies.map((company, index) => {
               const compMedia = resolveSupplierProductMedia(
                 company,
-                products && products.length > 0 ? products : MOCK_PRODUCTS,
+                products && products.length > 0 ? products : getCatalogProducts(),
                 usedAuditedSupplierImages
               );
               const isFreeCompany = String(company.tier || '').toUpperCase() === 'FREE';
@@ -2427,15 +2469,17 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
       {/* 7. DYNAMIC FAQS ACCORDION */}
       {sectionVisibility.faqSection && (
-        <div style={{ order: getSectionOrderIndex('faqSection') }}>
+        <div className="cv-auto" style={{ order: getSectionOrderIndex('faqSection') }}>
           {renderLiveEditSectionBar('faqSection', 'Dynamic FAQs Accordion')}
-          <DynamicFaqSection onOpenContactModal={onOpenCreateRfq} />
+          <React.Suspense fallback={null}>
+            <DynamicFaqSection onOpenContactModal={onOpenCreateRfq} />
+          </React.Suspense>
         </div>
       )}
 
       {/* 8. WHY CHOOSE TRADE HEAVEN & DIRECT DESK */}
       {sectionVisibility.whyChooseSection && (
-      <div style={{ order: getSectionOrderIndex('whyChooseSection') }}>
+      <div className="cv-auto" style={{ order: getSectionOrderIndex('whyChooseSection') }}>
       {renderLiveEditSectionBar('whyChooseSection', 'Why Choose Trade Heaven & Direct Desk')}
       <section className="cv-auto bg-white text-slate-900 rounded-2xl p-6 sm:p-9 space-y-7 border border-slate-200 shadow-2xs">
         <div className="max-w-3xl space-y-2">
@@ -2514,26 +2558,28 @@ export const TradeWheelHomePage: React.FC<Props> = ({
 
       {/* 9. GLOBAL BUYERS & SUPPLIERS BY REGION BAR */}
       {sectionVisibility.regionBar && (
-      <div style={{ order: getSectionOrderIndex('regionBar') }}>
+      <div className="cv-auto" style={{ order: getSectionOrderIndex('regionBar') }}>
       {renderLiveEditSectionBar('regionBar', 'Global Buyers & Suppliers by Region Bar')}
-      <SuppliersByRegionBar
-        onSelectCountry={(countryId) => {
-          if (onSelectCountry) {
-            onSelectCountry(countryId);
-          } else {
-            onNavigate('COUNTRY_HUB');
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onKeywordClick={(keyword) => {
-          if (onNavigateToCategory) {
-            onNavigateToCategory('ALL', keyword);
-          } else {
-            onNavigate('PRODUCT_DIRECTORY');
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      <React.Suspense fallback={null}>
+        <SuppliersByRegionBar
+          onSelectCountry={(countryId) => {
+            if (onSelectCountry) {
+              onSelectCountry(countryId);
+            } else {
+              onNavigate('COUNTRY_HUB');
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onKeywordClick={(keyword) => {
+            if (onNavigateToCategory) {
+              onNavigateToCategory('ALL', keyword);
+            } else {
+              onNavigate('PRODUCT_DIRECTORY');
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      </React.Suspense>
       </div>
       )}
 

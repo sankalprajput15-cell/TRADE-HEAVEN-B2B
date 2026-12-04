@@ -4,7 +4,6 @@
  */
 
 import { RfqRequirement, AuthUser, SupplierTier, MembershipStatus } from '../types';
-import { MOCK_RFQS } from '../data/mockData';
 
 export const BIGROCK_API_URL = '/api.php';
 

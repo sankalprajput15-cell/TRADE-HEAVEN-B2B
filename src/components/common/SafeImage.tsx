@@ -10,19 +10,17 @@ import {
   buildResponsiveImageSrcSet
 } from '../../services/productImageManagerService';
 import {
-  fetchVisualProductImages,
   isGenericOrPlaceholderImageUrl,
   isSyntheticSpecCardOrPlaceholder,
   isMismatchedProductImageUrl,
   markBrokenExternalImageUrl,
   isBrokenExternalImageUrl,
   normalizeVisualQueryKey,
-  autoUploadDisplayedProductImage,
   resolveLocalMirroredImageUrl
-} from '../../services/visualProductImageService';
-import bundledHeroLogistics from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
-import bundledFactoryMachinery from '../../assets/images/b2b_factory_machinery_hero_1795156798466.jpg';
-import bundledBulkAgri from '../../assets/images/b2b_bulk_trade_hero_1795156798871.jpg';
+} from '../../utils/imageUrlUtils';
+import bundledHeroLogistics from '../../assets/images/b2b_global_logistics_hero_1795156803921.webp';
+import bundledFactoryMachinery from '../../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
+import bundledBulkAgri from '../../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 import bundledCoalMineral from '../../assets/images/regenerated_image_1794231796775.jpg';
 
 interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
@@ -541,13 +539,15 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     visualFetchedKeyRef.current = fetchKey;
 
     let cancelled = false;
-    void fetchVisualProductImages({
-      productName: headingText,
-      productId,
-      category,
-      count: 15
-    })
-      .then(async res => {
+    void import('../../services/visualProductImageService')
+      .then(async ({ fetchVisualProductImages, autoUploadDisplayedProductImage }) => {
+        if (cancelled) return;
+        const res = await fetchVisualProductImages({
+          productName: headingText,
+          productId,
+          category,
+          count: 15
+        });
         if (cancelled) return;
         const pool = Array.isArray(res?.pool) && res.pool.length > 0 ? res.pool : res?.images || [];
         const realUrls = pool
@@ -723,25 +723,30 @@ export const SafeImage: React.FC<SafeImageProps> = ({
           !isMismatchedProductImageUrl(cleanCandidate, resolvedTitle, category)
         ) {
           const scheduleBackgroundPersist = () => {
-            void autoUploadDisplayedProductImage({
-              imageUrl: cleanCandidate,
-              productId,
-              productName: resolvedTitle,
-              category
-            }).then(localUrl => {
-              if (
-                localUrl &&
-                !isMismatchedProductImageUrl(localUrl, resolvedTitle, category) &&
-                (productId || resolvedTitle.length >= 3)
-              ) {
-                productImageManagerService.registerAutoSavedImage({
+            void import('../../services/visualProductImageService')
+              .then(({ autoUploadDisplayedProductImage }) =>
+                autoUploadDisplayedProductImage({
+                  imageUrl: cleanCandidate,
                   productId,
-                  productTitle: resolvedTitle || undefined,
-                  url: localUrl,
-                  originalUrl: /^https?:\/\//i.test(cleanCandidate) ? cleanCandidate : undefined
-                });
-              }
-            });
+                  productName: resolvedTitle,
+                  category
+                })
+              )
+              .then(localUrl => {
+                if (
+                  localUrl &&
+                  !isMismatchedProductImageUrl(localUrl, resolvedTitle, category) &&
+                  (productId || resolvedTitle.length >= 3)
+                ) {
+                  productImageManagerService.registerAutoSavedImage({
+                    productId,
+                    productTitle: resolvedTitle || undefined,
+                    url: localUrl,
+                    originalUrl: /^https?:\/\//i.test(cleanCandidate) ? cleanCandidate : undefined
+                  });
+                }
+              })
+              .catch(() => {});
           };
           // Defer background mirroring until browser idle so visible images & LCP never compete for network sockets
           if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {

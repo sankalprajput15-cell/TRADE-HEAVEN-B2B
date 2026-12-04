@@ -6,7 +6,7 @@ import {
   UnifiedSiteImageTargetType
 } from './siteImageControlService';
 import { productImageManagerService } from './productImageManagerService';
-import { isSyntheticSpecCardOrPlaceholder } from './visualProductImageService';
+import { isSyntheticSpecCardOrPlaceholder } from '../utils/imageUrlUtils';
 
 export type SiteImageTargetType = UnifiedSiteImageTargetType;
 

@@ -4,9 +4,9 @@ import {
   HeroBannerSlideCMS
 } from '../../data/defaultSiteContent';
 import { productImageManagerService } from '../../services/productImageManagerService';
-import heroLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
-import heroFactoryBanner from '../../assets/images/b2b_factory_machinery_hero_1795156798466.jpg';
-import heroAgriBanner from '../../assets/images/b2b_bulk_trade_hero_1795156798871.jpg';
+import heroLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.webp';
+import heroFactoryBanner from '../../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
+import heroAgriBanner from '../../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 import {
   Upload,
   Plus,

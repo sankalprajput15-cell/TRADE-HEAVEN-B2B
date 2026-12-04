@@ -1,4 +1,5 @@
 import { B2BTradeMetric, RfqRequirement, Incoterm } from '../types';
+export type { B2BTradeMetric };
 
 export const GLOBAL_B2B_TRADE_METRICS: B2BTradeMetric[] = [
   {

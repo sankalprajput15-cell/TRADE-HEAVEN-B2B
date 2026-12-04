@@ -1,10 +1,9 @@
-import { LanguageCode } from '../context/LanguageContext';
-import { EN_TRANSLATIONS, type Translations } from './translationsEn';
+import type { LanguageCode } from '../context/LanguageContext';
+import type { Translations } from './translationsEn';
 
 export type { Translations };
 
-export const BASE_TRANSLATIONS: Record<LanguageCode, Translations> = {
-  en: EN_TRANSLATIONS,
+export const BASE_TRANSLATIONS: Partial<Record<LanguageCode, Translations>> = {
 
   zh: {
     buyerSourcingHub: 'Buyer Sourcing Hub',

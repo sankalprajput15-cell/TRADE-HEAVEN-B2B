@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ActiveView } from '../../types';
-import { MOCK_COMPANIES } from '../../data/mockData';
+import { getCatalogCompanies } from '../../data/catalogLoader';
 import { CountryFlag } from '../common/CountryFlag';
 import {
   ArrowRight,
@@ -17,9 +17,9 @@ import {
   ShieldCheck,
   Users
 } from 'lucide-react';
-import bulkTradeBanner from '../../assets/images/b2b_bulk_trade_hero_1795156798871.jpg';
-import factoryMachineryBanner from '../../assets/images/b2b_factory_machinery_hero_1795156798466.jpg';
-import globalLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.jpg';
+import bulkTradeBanner from '../../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
+import factoryMachineryBanner from '../../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
+import globalLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.webp';
 import asiaTradeBanner from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.jpg';
 import europeTradeBanner from '../../assets/images/country_hero_europe_trade_1795254805670.jpg';
 import menaTradeBanner from '../../assets/images/country_hero_mena_trade_1795254794155.jpg';
@@ -97,7 +97,7 @@ export const SlidingCompanyAdsSection: React.FC<SlidingCompanyAdsProps> = ({
   const touchEndX = useRef<number | null>(null);
 
   const adSlides: CompanyAdSlide[] = React.useMemo(() => {
-    const topCompanies = MOCK_COMPANIES.slice(0, 6);
+    const topCompanies = getCatalogCompanies().slice(0, 6);
     return topCompanies.map((comp, idx) => {
       const tpl = AD_TAGLINES[idx % AD_TAGLINES.length];
       const tierStr = String(comp.tier || 'GOLD').toUpperCase();

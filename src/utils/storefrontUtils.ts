@@ -1,6 +1,9 @@
 import { AuthUser, DetailedVendorProfile, Product } from '../types';
-import { MOCK_COMPANIES } from '../data/mockData';
-import { DETAILED_VENDOR_PROFILES, getDetailedVendorProfile } from '../data/detailedVendorProfiles';
+import {
+  getCatalogCompanies,
+  getCatalogDetailedVendorProfiles,
+  getCatalogDetailedVendorProfile
+} from '../data/catalogLoader';
 import { loadCustomVendorProfile } from './mediaUploadUtils';
 
 const USER_TO_STOREFRONT_ID: Record<string, string> = {
@@ -33,18 +36,19 @@ export function resolveUserStorefrontId(user?: AuthUser | null): string {
   if (email.includes('joybambooforestfarm')) return 'comp-joy-bamboo-forest-farm';
   if (email.includes('fadetech') || email.includes('zac@')) return 'comp-zac-importation-fadetech';
 
-  if (uid && DETAILED_VENDOR_PROFILES[uid]) {
+  const detailedProfiles = getCatalogDetailedVendorProfiles();
+  if (uid && detailedProfiles[uid]) {
     return uid;
   }
 
-  const detailedMatch = Object.values(DETAILED_VENDOR_PROFILES).find(v => {
+  const detailedMatch = Object.values(detailedProfiles).find(v => {
     const vEmail = String(v.contactEmail || '').toLowerCase().trim();
     const vCompany = String(v.companyName || '').toLowerCase().trim();
     return (email && vEmail === email) || (companyName && vCompany === companyName);
   });
   if (detailedMatch) return detailedMatch.id;
 
-  const mockCompanyMatch = MOCK_COMPANIES.find(c => {
+  const mockCompanyMatch = getCatalogCompanies().find(c => {
     const cEmail = String(c.contactEmail || '').toLowerCase().trim();
     const cCompany = String(c.companyName || '').toLowerCase().trim();
     return (
@@ -76,14 +80,15 @@ export function buildVendorProfileForUser(
     return customSaved;
   }
 
-  const mockComp = MOCK_COMPANIES.find(
+  const mockComp = getCatalogCompanies().find(
     c =>
       c.id === storefrontId ||
       (user?.email && c.contactEmail?.toLowerCase() === user.email.toLowerCase()) ||
       (user?.companyName && c.companyName?.toLowerCase() === user.companyName.toLowerCase())
   );
 
-  const base = getDetailedVendorProfile(storefrontId, mockComp || {
+  const detailedProfiles = getCatalogDetailedVendorProfiles();
+  const base = getCatalogDetailedVendorProfile(storefrontId, mockComp || {
     id: storefrontId,
     companyName: user?.companyName || (user?.name ? `${user.name} Enterprise` : 'My Trade Heaven Storefront'),
     country: user?.country || 'Global',
@@ -99,11 +104,11 @@ export function buildVendorProfileForUser(
   return {
     ...base,
     id: base.id || storefrontId,
-    companyName: DETAILED_VENDOR_PROFILES[storefrontId] ? base.companyName : (user.companyName || base.companyName),
-    country: DETAILED_VENDOR_PROFILES[storefrontId] ? base.country : (user.country || base.country),
-    contactPerson: DETAILED_VENDOR_PROFILES[storefrontId] ? base.contactPerson : (user.name || base.contactPerson),
-    contactEmail: DETAILED_VENDOR_PROFILES[storefrontId] ? base.contactEmail : (user.email || base.contactEmail),
-    contactPhone: DETAILED_VENDOR_PROFILES[storefrontId] ? base.contactPhone : (user.phone || base.contactPhone)
+    companyName: detailedProfiles[storefrontId] ? base.companyName : (user.companyName || base.companyName),
+    country: detailedProfiles[storefrontId] ? base.country : (user.country || base.country),
+    contactPerson: detailedProfiles[storefrontId] ? base.contactPerson : (user.name || base.contactPerson),
+    contactEmail: detailedProfiles[storefrontId] ? base.contactEmail : (user.email || base.contactEmail),
+    contactPhone: detailedProfiles[storefrontId] ? base.contactPhone : (user.phone || base.contactPhone)
   };
 }
 

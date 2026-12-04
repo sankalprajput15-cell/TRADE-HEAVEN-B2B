@@ -1,7 +1,11 @@
 import { ActiveView, Product, RfqRequirement, CompanyProfile } from '../types';
-import { MOCK_PRODUCTS, MOCK_RFQS, MOCK_COMPANIES, MOCK_BUYER_PROFILES } from '../data/mockData';
-import { DETAILED_VENDOR_PROFILES } from '../data/detailedVendorProfiles';
-import QRCode from 'qrcode';
+import {
+  getCatalogProducts,
+  getCatalogRfqs,
+  getCatalogCompanies,
+  getCatalogBuyers,
+  getCatalogDetailedVendorProfiles
+} from '../data/catalogLoader';
 
 export type SupplierTab = 'OVERVIEW' | 'CATALOG' | 'COMPLIANCE' | 'FACTORY_QC';
 export type RfqModalTab = 'DETAILS' | 'QUOTES' | 'SUBMIT_QUOTE';
@@ -169,19 +173,22 @@ export function resolveSupplierId(input?: string | null): string | null {
     return 'comp-melissa-mpcommodity';
   }
 
-  if (DETAILED_VENDOR_PROFILES[clean]) return clean;
-  if (DETAILED_VENDOR_PROFILES[lower]) return lower;
+  const detailedProfiles = getCatalogDetailedVendorProfiles();
+  const catalogCompanies = getCatalogCompanies();
 
-  const foundById = MOCK_COMPANIES.find(c => c.id.toLowerCase() === lower || c.ownerUid?.toLowerCase() === lower);
+  if (detailedProfiles[clean]) return clean;
+  if (detailedProfiles[lower]) return lower;
+
+  const foundById = catalogCompanies.find(c => c.id.toLowerCase() === lower || c.ownerUid?.toLowerCase() === lower);
   if (foundById) return foundById.id;
 
-  for (const [id, profile] of Object.entries(DETAILED_VENDOR_PROFILES)) {
+  for (const [id, profile] of Object.entries(detailedProfiles)) {
     if (slugify(profile.companyName).includes(lower) || lower.includes(slugify(profile.companyName))) {
       return id;
     }
   }
 
-  const foundByName = MOCK_COMPANIES.find(c => slugify(c.companyName).includes(lower) || lower.includes(slugify(c.companyName)));
+  const foundByName = catalogCompanies.find(c => slugify(c.companyName).includes(lower) || lower.includes(slugify(c.companyName)));
   if (foundByName) return foundByName.id;
 
   return clean;
@@ -190,7 +197,7 @@ export function resolveSupplierId(input?: string | null): string | null {
 /**
  * Resolves a product from ID, slug, or keyword
  */
-export function resolveProduct(input?: string | null, pool: Product[] = MOCK_PRODUCTS): Product | null {
+export function resolveProduct(input?: string | null, pool: Product[] = getCatalogProducts()): Product | null {
   if (!input) return null;
   const clean = input.trim();
   const lower = clean.toLowerCase();
@@ -210,7 +217,7 @@ export function resolveProduct(input?: string | null, pool: Product[] = MOCK_PRO
 /**
  * Resolves an RFQ from ID, slug, or keyword
  */
-export function resolveRfq(input?: string | null, pool: RfqRequirement[] = MOCK_RFQS): RfqRequirement | null {
+export function resolveRfq(input?: string | null, pool: RfqRequirement[] = getCatalogRfqs()): RfqRequirement | null {
   if (!input) return null;
   const clean = input.trim();
   const lower = clean.toLowerCase();
@@ -239,10 +246,11 @@ export function resolveBuyerId(input?: string | null): string | null {
   const lower = clean.toLowerCase();
   const slug = slugify(clean);
 
-  const exact = MOCK_BUYER_PROFILES.find(b => b.id === clean || b.id.toLowerCase() === lower);
+  const buyers = getCatalogBuyers();
+  const exact = buyers.find(b => b.id === clean || b.id.toLowerCase() === lower);
   if (exact) return exact.id;
 
-  const byName = MOCK_BUYER_PROFILES.find(
+  const byName = buyers.find(
     b => slugify(b.companyName) === slug || b.companyName.toLowerCase().includes(lower)
   );
   if (byName) return byName.id;
@@ -287,8 +295,8 @@ export function buildCustomLink(target: CustomLinkTarget): GeneratedCustomLink {
   // 1. Supplier Storefront
   if (target.type === 'SUPPLIER' && target.supplierId) {
     const canonicalSupId = resolveSupplierId(target.supplierId) || target.supplierId;
-    const vendorProfile = DETAILED_VENDOR_PROFILES[canonicalSupId];
-    const company = MOCK_COMPANIES.find(c => c.id === canonicalSupId);
+    const vendorProfile = getCatalogDetailedVendorProfiles()[canonicalSupId];
+    const company = getCatalogCompanies().find(c => c.id === canonicalSupId);
 
     const companyName = target.title || vendorProfile?.companyName || company?.companyName || 'Verified Global Supplier';
     const country = vendorProfile?.country || company?.country || 'International';
@@ -345,7 +353,7 @@ export function buildCustomLink(target: CustomLinkTarget): GeneratedCustomLink {
   // 4. Buyer Profile
   else if (target.type === 'BUYER' && target.buyerId) {
     const canonicalBuyerId = resolveBuyerId(target.buyerId) || target.buyerId;
-    const buyerProfile = MOCK_BUYER_PROFILES.find(b => b.id === canonicalBuyerId);
+    const buyerProfile = getCatalogBuyers().find(b => b.id === canonicalBuyerId);
     const bName = target.title || buyerProfile?.companyName || 'Verified Global Importer';
     const bCountry = buyerProfile?.country || 'International';
 
@@ -531,6 +539,7 @@ export async function generateScannableQrDataUrl(
   options?: { width?: number; darkColor?: string; lightColor?: string }
 ): Promise<string> {
   try {
+    const { default: QRCode } = await import('qrcode');
     return await QRCode.toDataURL(url, {
       width: options?.width || 480,
       margin: 2,
@@ -551,6 +560,7 @@ export async function generateScannableQrDataUrl(
  */
 export async function generateScannableQrSvgString(url: string): Promise<string> {
   try {
+    const { default: QRCode } = await import('qrcode');
     return await QRCode.toString(url, {
       type: 'svg',
       width: 480,

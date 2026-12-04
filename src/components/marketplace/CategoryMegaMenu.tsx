@@ -1,5 +1,6 @@
 import React from 'react';
-import { CATEGORIES_TREE, GLOBAL_B2B_TRADE_METRICS } from '../../data/mockData';
+import { CATEGORIES_TREE } from '../../data/coreLightData';
+import { getCatalogTradeMetrics } from '../../data/catalogLoader';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { SafeImage } from '../common/SafeImage';
@@ -396,7 +397,7 @@ export const CategoryMegaMenu: React.FC<Props> = ({
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {subcategoriesList.map((sub, idx) => {
-                        const m = (GLOBAL_B2B_TRADE_METRICS || []).find(
+                        const m = (getCatalogTradeMetrics() || []).find(
                           item => item.subcategory.toLowerCase() === sub.toLowerCase() || item.main_category.toLowerCase() === cat.name.toLowerCase()
                         );
                         return (

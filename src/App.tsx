@@ -16,7 +16,16 @@ import {
 import { api, getDeletedProductIdsSet, getDeletedRfqIdsSet, markProductIdsDeleted, syncDeletedProductIdsFromServer } from './services/apiService';
 import { apiClient } from './services/apiClient';
 import { productImageManagerService } from './services/productImageManagerService';
-import { MOCK_PRODUCTS, MOCK_RFQS, CATEGORIES_TREE, MOCK_COMPANIES, MOCK_BUYER_PROFILES } from './data/mockData';
+import { CATEGORIES_TREE } from './data/coreLightData';
+import {
+  getCatalogProducts,
+  getCatalogRfqs,
+  getCatalogCompanies,
+  getCatalogBuyers,
+  getCatalogDetailedVendorProfiles,
+  loadFullCatalogData,
+  upsertCatalogCompany
+} from './data/catalogLoader';
 import { ALL_COUNTRY_ITEMS, findCountryByUrlSegment, resolveWorldCountryMeta, toCountryUrlSlug } from './data/countriesData';
 import { installGlobalAutoLayoutContainment, runAutoLayoutContainmentPass } from './utils/autoLayoutContainment';
 import { resolveUserStorefrontId } from './utils/storefrontUtils';
@@ -30,12 +39,8 @@ import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { ScrollToTop } from './components/common/ScrollToTop';
 import { SEOManager } from './components/common/SEOManager';
 import { BreadcrumbNavigation } from './components/common/BreadcrumbNavigation';
-import { NotFoundView } from './components/common/NotFoundView';
 import { TradeWheelHomePage } from './components/marketplace/TradeWheelHomePage';
 import { PlatformAnnouncementBanner } from './components/marketplace/PlatformAnnouncementBanner';
-import { CustomerReviews } from './components/marketplace/CustomerReviews';
-import { TradeHeavenLiveChatWidget } from './components/common/TradeHeavenLiveChatWidget';
-import { GlobalBackgroundAutoFixIndicator } from './components/common/GlobalBackgroundAutoFixIndicator';
 // Non-homepage high-traffic views are lazy-loaded via lazyWithRetry below to keep initial homepage load instant
 
 // Helper for retryable lazy loaded views with automatic cache-busting reload and resilient fallback recovery
@@ -169,6 +174,12 @@ const BackendDataManagementModal = lazyWithRetry(() => import('./components/moda
 const CustomShareModal = lazyWithRetry(() => import('./components/modals/CustomShareModal'), 'CustomShareModal');
 const MembershipUpgradeModal = lazyWithRetry(() => import('./components/modals/MembershipUpgradeModal'), 'MembershipUpgradeModal');
 const VipWithdrawalRequiredModal = lazyWithRetry(() => import('./components/modals/VipWithdrawalRequiredModal'), 'VipWithdrawalRequiredModal');
+const NotFoundView = lazyWithRetry(() => import('./components/common/NotFoundView'), 'NotFoundView');
+const CustomerReviews = lazyWithRetry(() => import('./components/marketplace/CustomerReviews'), 'CustomerReviews');
+const TradeHeavenLiveChatWidget = lazyWithRetry(() => import('./components/common/TradeHeavenLiveChatWidget'), 'TradeHeavenLiveChatWidget');
+const GlobalBackgroundAutoFixIndicator = lazyWithRetry(() => import('./components/common/GlobalBackgroundAutoFixIndicator'), 'GlobalBackgroundAutoFixIndicator');
+const TradeHeavenDataLoader = lazyWithRetry(() => import('./components/common/TradeHeavenDataLoader'), 'TradeHeavenDataLoader');
+
 import { sortRfqsRealFirst, mergeRfqLists, sanitizeSearchKeyword } from './services/rfqMarketDemandService';
 import { 
   CustomLinkTarget, 
@@ -181,13 +192,11 @@ import {
   RfqModalTab, 
   BuyerModalTab 
 } from './utils/customLinkService';
-import { DETAILED_VENDOR_PROFILES } from './data/detailedVendorProfiles';
 
 import { bigrockApi } from './services/bigrockApi';
 import { AdminRouteGuard } from './components/admin/AdminRouteGuard';
 import { GuardedRootView } from './components/admin/GuardedRootView';
 import { Loader2, Mail, CheckCircle2, AlertCircle, Send, Tag, X, Home, Package, FileText, Landmark, LayoutDashboard } from 'lucide-react';
-import { TradeHeavenDataLoader } from './components/common/TradeHeavenDataLoader';
 import { EditableText } from './components/EditableText';
 import { EditableImage } from './components/EditableImage';
 import { getDynamicHeroImageForView } from './utils/heroImageOptimization';
@@ -488,19 +497,14 @@ const MainApp: React.FC = () => {
         if (Array.isArray(bootCatalog.companies) && bootCatalog.companies.length > 0) {
           bootCatalog.companies.forEach((comp: any) => {
             if (comp && comp.id) {
-              const existingIdx = MOCK_COMPANIES.findIndex(c => c.id === comp.id);
-              if (existingIdx >= 0) {
-                MOCK_COMPANIES[existingIdx] = { ...MOCK_COMPANIES[existingIdx], ...comp };
-              } else {
-                MOCK_COMPANIES.unshift(comp);
-              }
+              upsertCatalogCompany(comp);
             }
           });
         }
       }
     } catch {}
 
-    let baseList: Product[] = [...MOCK_PRODUCTS];
+    let baseList: Product[] = [...getCatalogProducts()];
     const applyAdditionalProducts = (extraList: any[]) => {
       if (!Array.isArray(extraList) || extraList.length === 0) return;
       const baseMap = new Map<string, Product>();
@@ -557,12 +561,7 @@ const MainApp: React.FC = () => {
         if (Array.isArray(companies) && companies.length > 0) {
           companies.forEach(comp => {
             if (comp && comp.id) {
-              const existingIdx = MOCK_COMPANIES.findIndex(c => c.id === comp.id);
-              if (existingIdx >= 0) {
-                MOCK_COMPANIES[existingIdx] = { ...MOCK_COMPANIES[existingIdx], ...comp };
-              } else {
-                MOCK_COMPANIES.unshift(comp);
-              }
+              upsertCatalogCompany(comp);
             }
           });
         }
@@ -580,7 +579,7 @@ const MainApp: React.FC = () => {
               }
             });
             if (hadServerDeletedList) {
-              MOCK_PRODUCTS.forEach(mp => {
+              getCatalogProducts().forEach(mp => {
                 if (mp && mp.id && !byId.has(mp.id) && !deletedSet.has(String(mp.id))) {
                   byId.set(mp.id, mp);
                 }
@@ -639,8 +638,8 @@ const MainApp: React.FC = () => {
     window.addEventListener('tradeheaven_custom_catalog_updated', handleStudioUpdated);
     return () => window.removeEventListener('tradeheaven_custom_catalog_updated', handleStudioUpdated);
   }, []);
-  const [rfqs, setRfqs] = useState<RfqRequirement[]>(MOCK_RFQS);
-  const [selectedRfqId, setSelectedRfqId] = useState<string | null>(MOCK_RFQS[0]?.id || null);
+  const [rfqs, setRfqs] = useState<RfqRequirement[]>(() => getCatalogRfqs());
+  const [selectedRfqId, setSelectedRfqId] = useState<string | null>(() => getCatalogRfqs()[0]?.id || null);
   const [isLoadingInitialData, setIsLoadingInitialData] = useState<boolean>(false);
   const [showLoaderDemo, setShowLoaderDemo] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -660,7 +659,7 @@ const MainApp: React.FC = () => {
       const params = new URLSearchParams(window.location.search);
       const prodId = params.get('product') || params.get('productId');
       if (prodId) {
-        return resolveProduct(prodId, MOCK_PRODUCTS);
+        return resolveProduct(prodId, getCatalogProducts());
       }
     }
     return null;
@@ -671,7 +670,7 @@ const MainApp: React.FC = () => {
       const params = new URLSearchParams(window.location.search);
       const rfqId = params.get('rfq') || params.get('rfqId') || params.get('lead');
       if (rfqId) {
-        return resolveRfq(rfqId, MOCK_RFQS);
+        return resolveRfq(rfqId, getCatalogRfqs());
       }
     }
     return null;
@@ -1041,8 +1040,8 @@ const MainApp: React.FC = () => {
           return;
         }
         if (storefrontCompanyId || activeView === 'VENDOR_PROFILE') {
-          const supId = storefrontCompanyId || MOCK_COMPANIES[0]?.id || 'comp-bharat-steel';
-          const vendorProfile = DETAILED_VENDOR_PROFILES[supId];
+          const supId = storefrontCompanyId || getCatalogCompanies()[0]?.id || 'comp-bharat-steel';
+          const vendorProfile = getCatalogDetailedVendorProfiles()[supId];
           setShareModalConfig({
             isOpen: true,
             target: {
@@ -1056,7 +1055,8 @@ const MainApp: React.FC = () => {
           return;
         }
         if (activeView === 'BUYER_PROFILE' && selectedBuyerId) {
-          const buyerProfile = MOCK_BUYER_PROFILES.find(b => b.id === selectedBuyerId) || MOCK_BUYER_PROFILES[0];
+          const buyersList = getCatalogBuyers();
+          const buyerProfile = buyersList.find(b => b.id === selectedBuyerId) || buyersList[0];
           setShareModalConfig({
             isOpen: true,
             target: {
@@ -1130,8 +1130,8 @@ const MainApp: React.FC = () => {
 
       let formattedTarget: CustomLinkTarget;
       if (detail.type === 'STOREFRONT' || detail.type === 'SUPPLIER') {
-        const supId = resolveSupplierId(detail.id || detail.supplierId || storefrontCompanyId) || MOCK_COMPANIES[0]?.id || 'comp-bharat-steel';
-        const vendorProfile = DETAILED_VENDOR_PROFILES[supId];
+        const supId = resolveSupplierId(detail.id || detail.supplierId || storefrontCompanyId) || getCatalogCompanies()[0]?.id || 'comp-bharat-steel';
+        const vendorProfile = getCatalogDetailedVendorProfiles()[supId];
         formattedTarget = {
           type: 'SUPPLIER',
           supplierId: supId,
@@ -1163,7 +1163,8 @@ const MainApp: React.FC = () => {
         };
       } else if (detail.type === 'BUYER') {
         const bId = resolveBuyerId(detail.id || detail.buyerId || selectedBuyerId) || 'buyer-001';
-        const bProf = MOCK_BUYER_PROFILES.find(b => b.id === bId) || MOCK_BUYER_PROFILES[0];
+        const buyersList = getCatalogBuyers();
+        const bProf = buyersList.find(b => b.id === bId) || buyersList[0];
         formattedTarget = {
           type: 'BUYER',
           buyerId: bId,
@@ -1372,7 +1373,7 @@ const MainApp: React.FC = () => {
       };
       setRfqs(prev => {
         const merged = sortRfqsRealFirst(
-          mergeRfqLists(mergeRfqLists(MOCK_RFQS, prev), extraLoaded).filter(isRfqActive)
+          mergeRfqLists(mergeRfqLists(getCatalogRfqs(), prev), extraLoaded).filter(isRfqActive)
         );
         if (merged.length === prev.length && merged[0]?.id === prev[0]?.id && extraLoaded.length === 0) {
           return prev;
@@ -1415,6 +1416,7 @@ const MainApp: React.FC = () => {
 
   // 1. Fetch live data asynchronously in background without blocking UI
   const initializeData = async () => {
+    await loadFullCatalogData();
     await Promise.allSettled([
       fetchProducts(),
       fetchRFQs()
@@ -1492,21 +1494,50 @@ const MainApp: React.FC = () => {
       }
     });
 
-    const loadingFailsafeTimer = window.setTimeout(() => {
-      if (isMounted) {
-        setIsLoadingInitialData(false);
-        setIsAppInitialized(true);
-      }
-    }, 3500);
+    const isCleanHomepageBoot =
+      typeof window !== 'undefined' &&
+      (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
+      !window.location.search &&
+      Boolean((window as any).__TH_BOOT__?.customCatalog);
 
-    // Run background fetch immediately without delay and mark initialization complete once settled
-    Promise.allSettled([initializeData(), hydrationPromise]).finally(() => {
-      window.clearTimeout(loadingFailsafeTimer);
-      if (isMounted) {
-        setIsLoadingInitialData(false);
-        setIsAppInitialized(true);
-      }
-    });
+    let deferredBgTimer: number | null = null;
+    let deferredTriggered = false;
+    const runBgInit = () => {
+      if (deferredTriggered || !isMounted) return;
+      deferredTriggered = true;
+      void initializeData();
+    };
+
+    if (isCleanHomepageBoot) {
+      // Homepage boot payload + 59KB seed already provide above-the-fold products & overrides;
+      // defer heavy full catalog & live API hydration until idle/first interaction for 99+ PageSpeed score.
+      window.addEventListener('pointerdown', runBgInit, { once: true, passive: true });
+      window.addEventListener('keydown', runBgInit, { once: true, passive: true });
+      deferredBgTimer = window.setTimeout(() => {
+        if ('requestIdleCallback' in window) {
+          (window as any).requestIdleCallback(() => runBgInit(), { timeout: 2000 });
+        } else {
+          runBgInit();
+        }
+      }, 3600);
+      setIsLoadingInitialData(false);
+      setIsAppInitialized(true);
+    } else {
+      const loadingFailsafeTimer = window.setTimeout(() => {
+        if (isMounted) {
+          setIsLoadingInitialData(false);
+          setIsAppInitialized(true);
+        }
+      }, 3500);
+
+      Promise.allSettled([initializeData(), hydrationPromise]).finally(() => {
+        window.clearTimeout(loadingFailsafeTimer);
+        if (isMounted) {
+          setIsLoadingInitialData(false);
+          setIsAppInitialized(true);
+        }
+      });
+    }
 
     const handleRfqRefresh = () => {
       fetchRFQs();
@@ -1557,6 +1588,9 @@ const MainApp: React.FC = () => {
 
     return () => {
       isMounted = false;
+      if (deferredBgTimer !== null) window.clearTimeout(deferredBgTimer);
+      window.removeEventListener('pointerdown', runBgInit);
+      window.removeEventListener('keydown', runBgInit);
       window.removeEventListener('tradeheaven_rfq_created', handleRfqRefresh);
       window.removeEventListener('tradeheaven_rfqs_updated', handleRfqRefresh);
       window.removeEventListener('tradeheaven_product_image_saved', handleProductImagesUpdated);
@@ -1877,8 +1911,8 @@ const MainApp: React.FC = () => {
         ogImageHeight = '800';
       }
     } else if (storefrontCompanyId) {
-      const supProfile = DETAILED_VENDOR_PROFILES[storefrontCompanyId];
-      const supCompany = MOCK_COMPANIES.find(c => c.id === storefrontCompanyId);
+      const supProfile = getCatalogDetailedVendorProfiles()[storefrontCompanyId];
+      const supCompany = getCatalogCompanies().find(c => c.id === storefrontCompanyId);
       const cName = supProfile?.companyName || supCompany?.companyName || 'Verified Global Supplier';
       const cCountry = supProfile?.country || supCompany?.country || 'International';
       const cType = supProfile?.businessType || supCompany?.businessType || 'Wholesale Manufacturer';
@@ -2208,10 +2242,12 @@ const MainApp: React.FC = () => {
 
   // Handlers
   const handleSelectProduct = (product: Product) => {
+    void loadFullCatalogData();
     setSelectedProduct(product);
   };
 
   const handleOpenStorefront = (companyId: string) => {
+    void loadFullCatalogData();
     setStorefrontCompanyId(companyId);
   };
 
@@ -2566,6 +2602,9 @@ const MainApp: React.FC = () => {
     // Release initial email-link forced view lock once the user manually navigates
     emailLinkForcedViewRef.current = null;
     const target = String(view || '').trim().toUpperCase();
+    if (target && target !== 'HOMEPAGE') {
+      void loadFullCatalogData();
+    }
 
     if (options?.category) {
       setCatalogCategory(options.category);
@@ -3007,11 +3046,9 @@ const MainApp: React.FC = () => {
 
         <GlobalErrorBoundary fallbackTitle="TradeHeaven Section View Recovery" onReset={() => setActiveView('HOMEPAGE')}>
           <React.Suspense fallback={
-            <TradeHeavenDataLoader 
-              size="fullscreen" 
-              message="Fetching Trade Heaven Data..." 
-              subMessage="Loading international trade views and verified factory directories..." 
-            />
+            <div className="min-h-[360px] flex items-center justify-center">
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+            </div>
           }>
             {(() => {
               switch (activeView) {
@@ -3647,7 +3684,13 @@ const MainApp: React.FC = () => {
         <TradeHeavenSocialBar onContactClick={() => handleOpenContactModal({ targetType: 'GENERAL' })} />
       </div>
 
-      {activeView === 'HOMEPAGE' && <CustomerReviews />}
+      {activeView === 'HOMEPAGE' && (
+        <div className="cv-auto">
+          <React.Suspense fallback={null}>
+            <CustomerReviews />
+          </React.Suspense>
+        </div>
+      )}
 
       {/* 5. GLOBAL FOOTER */}
       <TradeHeavenFooter
@@ -3657,24 +3700,30 @@ const MainApp: React.FC = () => {
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
       />
 
-      {/* 6. REAL-TIME AI LIVE CHAT & WHATSAPP DESK WIDGET (Hidden inside Admin workspaces so floating buttons never overlap admin controls) */}
+      {/* 6. REAL-TIME AI LIVE CHAT & WHATSAPP DESK WIDGET (Deferred & Lazy Loaded so homepage LCP/TBT stay near-zero) */}
       {activeView !== 'CLIENT_ADMIN' && activeView !== 'PRODUCT_IMAGE_ADMIN' && (
-        <TradeHeavenLiveChatWidget
-          currentUser={currentUser}
-          onOpenContactModal={() => handleOpenContactModal({ targetType: 'GENERAL' })}
-          onOpenRfqModal={handleOpenCreateRfq}
-          onOpenStorefront={handleOpenStorefront}
-        />
+        <React.Suspense fallback={null}>
+          <TradeHeavenLiveChatWidget
+            currentUser={currentUser}
+            onOpenContactModal={() => handleOpenContactModal({ targetType: 'GENERAL' })}
+            onOpenRfqModal={handleOpenCreateRfq}
+            onOpenStorefront={handleOpenStorefront}
+          />
+        </React.Suspense>
       )}
 
-      {/* 6.5 GLOBAL BACKGROUND AUTO-FIX STATUS INDICATOR */}
-      <GlobalBackgroundAutoFixIndicator
-        currentView={activeView}
-        onNavigateToStudio={() => {
-          handleNavigate('PRODUCT_IMAGE_ADMIN');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      {/* 6.5 GLOBAL BACKGROUND AUTO-FIX STATUS INDICATOR (Admin-only lazy chunk) */}
+      {isAdmin && (
+        <React.Suspense fallback={null}>
+          <GlobalBackgroundAutoFixIndicator
+            currentView={activeView}
+            onNavigateToStudio={() => {
+              handleNavigate('PRODUCT_IMAGE_ADMIN');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* 7. GLOBAL PERSISTENT MOBILE BOTTOM NAVIGATION BAR (< md) */}
       <nav
@@ -4055,7 +4104,9 @@ const MainApp: React.FC = () => {
           id="central-glowing-logo-demo-overlay"
           className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col items-center justify-center"
         >
-          <TradeHeavenDataLoader size="fullscreen" />
+          <React.Suspense fallback={<Loader2 className="w-8 h-8 animate-spin text-blue-600" />}>
+            <TradeHeavenDataLoader size="fullscreen" />
+          </React.Suspense>
           <button
             type="button"
             onClick={() => {

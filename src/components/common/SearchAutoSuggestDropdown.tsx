@@ -53,7 +53,8 @@ import {
   Crown,
   Phone
 } from 'lucide-react';
-import { CATEGORIES_TREE, MOCK_RFQS, MOCK_PRODUCTS } from '../../data/mockData';
+import { CATEGORIES_TREE } from '../../data/coreLightData';
+import { getCatalogRfqs, getCatalogProducts } from '../../data/catalogLoader';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
 import { MarketDemandInsight, Product, RfqRequirement } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -529,7 +530,7 @@ export function useSearchAutoSuggest(
   maxCategories = 6,
   maxSuppliers = 6,
   maxProducts = 4,
-  rfqs: RfqRequirement[] = MOCK_RFQS,
+  rfqs: RfqRequirement[] = getCatalogRfqs(),
   maxRfqs = 5
 ): AutoSuggestResults {
   return React.useMemo(() => {
@@ -684,7 +685,7 @@ export function useSearchAutoSuggest(
 
     // 5. Top matching RFQ Leads (real user-submitted RFQs always ranked first before auto_generated)
     const matchedRfqs = sortRfqsRealFirst(
-      (rfqs || MOCK_RFQS).filter(r => r && matchesRfqKeywordClient(r, q))
+      (rfqs || getCatalogRfqs()).filter(r => r && matchesRfqKeywordClient(r, q))
     ).slice(0, maxRfqs);
 
     return {
@@ -1234,7 +1235,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
 
-                  const suppMedia = resolveSupplierProductMedia(supp, MOCK_PRODUCTS);
+                  const suppMedia = resolveSupplierProductMedia(supp, getCatalogProducts());
 
                   return (
                     <button

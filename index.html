@@ -4,13 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trade Heaven - Global B2B Wholesale Marketplace & Exporter Hub | TradeHeaven</title>
-    <!-- Preconnect resource hints for fast image & live API loading (LCP) -->
-    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
-    <link rel="dns-prefetch" href="https://images.unsplash.com" />
-    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <!-- Lightweight DNS prefetch hints (avoid unused preconnect penalties) -->
     <link rel="dns-prefetch" href="https://flagcdn.com" />
-    <link rel="preconnect" href="https://open.er-api.com" crossorigin />
-    <link rel="dns-prefetch" href="https://open.er-api.com" />
+    <link rel="dns-prefetch" href="https://images.unsplash.com" />
     <link rel="canonical" href="https://tradeheaven.net" />
 
     <!-- Official Social Media Verification (Rel=me for Google Search & Knowledge Graph verification) -->
@@ -123,10 +119,14 @@
           }
 
           // Proactive Google Translate cookie cleanup for English:
-          // If preferred language is English or unset, purge any residual foreign googtrans cookies
-          // across all domain levels so the page never gets stuck in Chinese or another language.
+          // Only run when a foreign googtrans cookie actually exists to avoid blocking head execution.
           var userLang = localStorage.getItem('tradeheaven_language');
-          if (!userLang || userLang.toLowerCase() === 'en') {
+          var rawCookies = document.cookie || '';
+          var hasForeignGt =
+            rawCookies.indexOf('googtrans=') !== -1 &&
+            rawCookies.indexOf('googtrans=/en/en') === -1 &&
+            rawCookies.indexOf('googtrans=/auto/en') === -1;
+          if ((!userLang || userLang.toLowerCase() === 'en') && hasForeignGt) {
             var host = window.location.hostname;
             var parts = host.split('.');
             var domains = ['', host, '.' + host];
@@ -146,9 +146,7 @@
                 }
               }
             }
-            // Set /en/en and /auto/en explicitly so Google Translate knows not to translate
             document.cookie = 'googtrans=/en/en; path=/';
-            document.cookie = 'googtrans=/auto/en; path=/';
           }
         } catch(e) {}
       })();
@@ -465,14 +463,14 @@
         background-color: #f8fafc;
         box-sizing: border-box;
       }
-      @keyframes initialThLogoGlow {
+      @keyframes initialThLogoPulse {
         0%, 100% {
           transform: scale(0.98);
-          box-shadow: 0 0 22px 4px rgba(37, 99, 235, 0.28), 0 0 48px 12px rgba(56, 189, 248, 0.18);
+          opacity: 0.92;
         }
         50% {
-          transform: scale(1.04);
-          box-shadow: 0 0 36px 10px rgba(37, 99, 235, 0.52), 0 0 72px 24px rgba(56, 189, 248, 0.32);
+          transform: scale(1.03);
+          opacity: 1;
         }
       }
       #initial-loading-logo-wrap {
@@ -496,11 +494,13 @@
         background-color: #ffffff;
         border: 2px solid #0f172a;
         border-radius: 16px;
+        box-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.16);
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        animation: initialThLogoGlow 2s ease-in-out infinite;
+        animation: initialThLogoPulse 1.8s ease-in-out infinite;
+        will-change: transform, opacity;
       }
       #initial-loading-svg {
         width: 100%;

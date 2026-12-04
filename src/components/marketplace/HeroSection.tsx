@@ -40,7 +40,8 @@ import {
 import { DEFAULT_HERO_BANNER_SLIDES } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
-import { CATEGORIES_TREE, MOCK_COMPANIES, MOCK_RFQS, MOCK_PRODUCTS, CURRENCY_RATES, GLOBAL_B2B_TRADE_METRICS } from '../../data/mockData';
+import { CATEGORIES_TREE, CURRENCY_RATES } from '../../data/coreLightData';
+import { getCatalogCompanies, getCatalogRfqs, getCatalogProducts, getCatalogTradeMetrics, loadFullCatalogData } from '../../data/catalogLoader';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
 import { Product, Currency, ActiveView, CompanyProfile, RfqRequirement } from '../../types';
 import { useSiteContent } from '../../context/SiteContentContext';
@@ -272,7 +273,7 @@ export const HeroSection: React.FC<Props> = ({
   const activeScanTokenRef = useRef(0);
 
   const activeRfqPool = useMemo(() => {
-    const base = rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS;
+    const base = rfqs && rfqs.length > 0 ? rfqs : getCatalogRfqs();
     if (!deferredSearchQuery.trim() && !isSearchPopoverOpen && discoveredRfqs.length === 0) {
       return base;
     }
@@ -378,9 +379,9 @@ export const HeroSection: React.FC<Props> = ({
     if (!q) {
       const defaultRfqs = activeRfqPool.slice(0, 40);
       const defaultProducts = products.slice(0, 16);
-      const defaultSuppliers = MOCK_COMPANIES.slice(0, 16);
+      const defaultSuppliers = getCatalogCompanies().slice(0, 16);
       const defaultTools = SITE_TOOLS.slice(0, 6);
-      const defaultTradeMetrics = (GLOBAL_B2B_TRADE_METRICS || []).slice(0, 8);
+      const defaultTradeMetrics = (getCatalogTradeMetrics() || []).slice(0, 8);
       return {
         products: defaultProducts,
         suppliers: defaultSuppliers,
@@ -486,7 +487,7 @@ export const HeroSection: React.FC<Props> = ({
     }).slice(0, 30);
 
     // 4. Match Categories & Subcategories Trade Metrics
-    const matchedTradeMetrics = (GLOBAL_B2B_TRADE_METRICS || []).filter(m => {
+    const matchedTradeMetrics = (getCatalogTradeMetrics() || []).filter(m => {
       if (!m) return false;
       const mainCat = (m.main_category || '').toLowerCase();
       const subCat = (m.subcategory || '').toLowerCase();
@@ -933,10 +934,12 @@ export const HeroSection: React.FC<Props> = ({
                   type="text"
                   value={searchQuery}
                   onFocus={() => {
+                    void loadFullCatalogData();
                     setIsCategoryMenuOpen(false);
                     setIsSearchPopoverOpen(true);
                   }}
                   onChange={e => {
+                    void loadFullCatalogData();
                     const val = e.target.value;
                     setSearchQuery(val);
                     setIsSearchPopoverOpen(true);
@@ -1557,7 +1560,7 @@ export const HeroSection: React.FC<Props> = ({
                               (supp as any).membershipStatus === 'paid'
                             );
                             const hidePaidData = isPaidMember && !isRegistered;
-                            const suppMedia = resolveSupplierProductMedia(supp, products && products.length > 0 ? products : MOCK_PRODUCTS);
+                            const suppMedia = resolveSupplierProductMedia(supp, products && products.length > 0 ? products : getCatalogProducts());
                             return (
                               <div
                                 key={supp.id}
@@ -1988,16 +1991,12 @@ export const HeroSection: React.FC<Props> = ({
                 const bundledFallback = BUNDLED_FALLBACK_SLIDES[idx % BUNDLED_FALLBACK_SLIDES.length];
                 const isFailed = Boolean(rawSrc && failedHeroSlideSrcs[rawSrc]);
                 const effectiveRawSrc = isFailed || !rawSrc ? bundledFallback : rawSrc;
-                const optSrc =
-                  effectiveRawSrc === bundledFallback
-                    ? bundledFallback
-                    : optimizeImageUrl(effectiveRawSrc, { width: 960 });
+                const optSrc = optimizeImageUrl(effectiveRawSrc, { width: 960 });
                 const slideSrcSet =
                   effectiveRawSrc &&
-                  effectiveRawSrc !== bundledFallback &&
                   !effectiveRawSrc.startsWith('data:') &&
                   !effectiveRawSrc.startsWith('blob:')
-                    ? `${optimizeImageUrl(effectiveRawSrc, { width: 640 })} 640w, ${optimizeImageUrl(effectiveRawSrc, { width: 960 })} 960w, ${optimizeImageUrl(effectiveRawSrc, { width: 1280 })} 1280w`
+                    ? `${optimizeImageUrl(effectiveRawSrc, { width: 480, quality: 72 })} 480w, ${optimizeImageUrl(effectiveRawSrc, { width: 640, quality: 74 })} 640w, ${optimizeImageUrl(effectiveRawSrc, { width: 960, quality: 76 })} 960w, ${optimizeImageUrl(effectiveRawSrc, { width: 1280, quality: 78 })} 1280w`
                     : undefined;
                 return (
                   <div
@@ -2008,10 +2007,12 @@ export const HeroSection: React.FC<Props> = ({
                       src={optSrc}
                       srcSet={slideSrcSet}
                       sizes="(max-width: 1024px) 100vw, 50vw"
+                      width={960}
+                      height={380}
                       alt={slide.imageAlt || slide.title}
-                      loading="eager"
+                      loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding={idx === 0 ? 'sync' : 'async'}
-                      {...(idx === 0 ? { fetchPriority: 'high' as const } : {})}
+                      fetchPriority={idx === 0 ? 'high' : 'low'}
                       onError={() => {
                         if (rawSrc && rawSrc !== bundledFallback && !failedHeroSlideSrcs[rawSrc]) {
                           setFailedHeroSlideSrcs(prev => ({ ...prev, [rawSrc]: true }));

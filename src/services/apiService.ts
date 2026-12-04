@@ -18,7 +18,18 @@ import {
   NormalizedServiceProvider,
   UserDeletionLogEntry
 } from '../types';
-import { MOCK_PRODUCTS, MOCK_RFQS, MOCK_QUOTES, MOCK_COMPANIES, MOCK_BUYER_PROFILES, CATEGORIES_TREE, MOCK_BANK_ACCOUNTS, DEFAULT_USERS, NORMALIZED_B2B_DATABASE } from '../data/mockData';
+import { CATEGORIES_TREE, DEFAULT_USERS } from '../data/coreLightData';
+import {
+  getCatalogProducts,
+  getCatalogRfqs,
+  getCatalogQuotes,
+  getCatalogCompanies,
+  getCatalogBuyers,
+  getCatalogBankAccounts,
+  getCatalogNormalizedDb,
+  loadFullCatalogData,
+  subscribeFullCatalogLoaded
+} from '../data/catalogLoader';
 import { securityService } from './securityService';
 import { bigrockApi, mapInquiryToRfq, DbListing } from './bigrockApi';
 import { productImageManagerService, normalizeProductAssetUrl } from './productImageManagerService';
@@ -588,20 +599,21 @@ function loadStoredSuppliers(): CompanyProfile[] {
     }
   } catch {}
   
+  const baseCompanies = getCatalogCompanies();
   const mockMap = new Map<string, CompanyProfile>();
-  MOCK_COMPANIES.forEach(s => mockMap.set(s.id, s));
+  baseCompanies.forEach(s => mockMap.set(s.id, s));
   const userCreated = stored.filter(
     s =>
       !mockMap.has(s.id) &&
       !(s.contactEmail || '').toLowerCase().includes('mpcommoditybroker') &&
       !(s.contactEmail || '').toLowerCase().includes('joybambooforestfarm')
   );
-  return [...MOCK_COMPANIES, ...userCreated];
+  return [...baseCompanies, ...userCreated];
 }
 
 function persistStoredSuppliers(suppliers: CompanyProfile[]) {
   try {
-    const mockIds = new Set(MOCK_COMPANIES.map(s => s.id));
+    const mockIds = new Set(getCatalogCompanies().map(s => s.id));
     const customOnly = (suppliers || []).filter(s => s && !mockIds.has(s.id));
     localStorage.setItem(SUPPLIERS_STORAGE_KEY, JSON.stringify(customOnly));
   } catch {}
@@ -616,10 +628,11 @@ function loadStoredBuyers(): DetailedBuyerProfile[] {
     }
   } catch {}
   
+  const baseBuyers = getCatalogBuyers();
   const mockMap = new Map<string, DetailedBuyerProfile>();
-  MOCK_BUYER_PROFILES.forEach(b => mockMap.set(b.id, b));
+  baseBuyers.forEach(b => mockMap.set(b.id, b));
   const userCreated = stored.filter(b => !mockMap.has(b.id));
-  return [...MOCK_BUYER_PROFILES, ...userCreated];
+  return [...baseBuyers, ...userCreated];
 }
 
 function persistStoredBuyers(buyers: DetailedBuyerProfile[]) {
@@ -637,15 +650,13 @@ function loadStoredRfqs(): RfqRequirement[] {
     }
   } catch {}
   
-  // Create map of mock RFQs
+  const baseRfqs = getCatalogRfqs();
   const mockMap = new Map<string, RfqRequirement>();
-  MOCK_RFQS.forEach(r => mockMap.set(r.id, r));
+  baseRfqs.forEach(r => mockMap.set(r.id, r));
   
-  // Custom user-created RFQs (starting with 'rfq-2026' or user created)
   const userCreated = stored.filter(s => !mockMap.has(s.id));
   
-  // Fresh combined list ensuring latest updated mock data fields are always loaded
-  const combined = [...MOCK_RFQS, ...userCreated];
+  const combined = [...baseRfqs, ...userCreated];
   return combined;
 }
 
@@ -662,7 +673,7 @@ function loadStoredQuotes(): SupplierQuote[] {
     const saved = localStorage.getItem(QUOTES_STORAGE_KEY);
     if (saved) return JSON.parse(saved);
   } catch {}
-  return [...MOCK_QUOTES];
+  return [...getCatalogQuotes()];
 }
 
 function persistStoredQuotes(quotes: SupplierQuote[]) {
@@ -676,6 +687,13 @@ let activeSuppliersStore = loadStoredSuppliers();
 let activeBuyersStore = loadStoredBuyers();
 let activeRfqsStore = loadStoredRfqs();
 let activeQuotesStore = loadStoredQuotes();
+
+subscribeFullCatalogLoaded(() => {
+  activeSuppliersStore = loadStoredSuppliers();
+  activeBuyersStore = loadStoredBuyers();
+  activeRfqsStore = loadStoredRfqs();
+  activeQuotesStore = loadStoredQuotes();
+});
 
 export function getAllSuppliersWithUsers(): CompanyProfile[] {
   const storedUsersMap = loadStoredUsers() || {};
@@ -705,7 +723,7 @@ export function getAllSuppliersWithUsers(): CompanyProfile[] {
     return fallbackTier;
   };
 
-  const baseSuppliers = (activeSuppliersStore || MOCK_COMPANIES).map(s => {
+  const baseSuppliers = (activeSuppliersStore || getCatalogCompanies()).map(s => {
     const emailLower = (s.contactEmail || '').toLowerCase().trim();
     const companyLower = (s.companyName || '').toLowerCase().trim();
     const matchedUser = users.find(u => {
@@ -1711,9 +1729,9 @@ export const api = {
       const res = await fetch('/api/v1/treasury/bank-accounts');
       if (!res.ok) throw new Error('Failed to fetch bank accounts');
       const data = await res.json();
-      return data.data || MOCK_BANK_ACCOUNTS;
+      return data.data || getCatalogBankAccounts();
     } catch {
-      return MOCK_BANK_ACCOUNTS;
+      return getCatalogBankAccounts();
     }
   },
 
@@ -1866,7 +1884,9 @@ export const api = {
       await productImageManagerService.ensureHydrated();
     } catch {}
 
-    let baseProducts: Product[] = [...MOCK_PRODUCTS];
+    await loadFullCatalogData();
+    const catalogProducts = getCatalogProducts();
+    let baseProducts: Product[] = [...catalogProducts];
 
     // 1. Fetch dynamic listings from BigRock PHP MySQL database
     try {
@@ -1931,12 +1951,12 @@ export const api = {
           description: l.description || l.title
         }));
 
-        const mockProdIds = new Set(MOCK_PRODUCTS.map(p => p.id));
-        const mockProdTitles = new Set(MOCK_PRODUCTS.map(p => (p.title || '').trim().toLowerCase()));
+        const mockProdIds = new Set(catalogProducts.map(p => p.id));
+        const mockProdTitles = new Set(catalogProducts.map(p => (p.title || '').trim().toLowerCase()));
         const newDb = convertedListings.filter(
           p => !mockProdIds.has(p.id) && !mockProdTitles.has((p.title || '').trim().toLowerCase())
         );
-        baseProducts = [...MOCK_PRODUCTS, ...newDb];
+        baseProducts = [...catalogProducts, ...newDb];
       }
     } catch (e) {
       console.warn('[BigRock listings fetch]:', e);
@@ -2414,8 +2434,10 @@ export const api = {
         return deletedRfqIds.has(rid) || deletedRfqIds.has(stripped) || deletedRfqIds.has(`rfq-${stripped}`);
       };
 
+      await loadFullCatalogData();
+      const baseCatalogRfqs = getCatalogRfqs();
       const map = new Map<string, RfqRequirement>();
-      [...MOCK_RFQS, ...stored, ...rawList].forEach(rfq => {
+      [...baseCatalogRfqs, ...stored, ...rawList].forEach(rfq => {
         if (rfq && rfq.id && !isDeletedRfq(rfq)) {
           map.set(rfq.id, rfq);
         }
@@ -2445,7 +2467,7 @@ export const api = {
     } catch (err) {
       console.warn('[api.getRfqs fetch]:', err);
       const deletedRfqIds = getDeletedRfqIdsSet();
-      return MOCK_RFQS
+      return getCatalogRfqs()
         .filter(r => r?.id && !deletedRfqIds.has(String(r.id)) && !deletedRfqIds.has(String(r.id).replace(/^rfq-/i, '')))
         .map(rfq => securityService.gateRfqRequirement(rfq, actualUser || null));
     }
@@ -3262,7 +3284,7 @@ export const api = {
       activeQuotesStore = loadStoredQuotes();
       return activeQuotesStore.filter(q => q.rfqId === rfqId);
     } catch (err) {
-      return MOCK_QUOTES.filter(q => q.rfqId === rfqId);
+      return getCatalogQuotes().filter(q => q.rfqId === rfqId);
     }
   },
 
@@ -3271,7 +3293,7 @@ export const api = {
       activeQuotesStore = loadStoredQuotes();
       return [...activeQuotesStore];
     } catch {
-      return [...MOCK_QUOTES];
+      return [...getCatalogQuotes()];
     }
   },
 
@@ -3340,19 +3362,23 @@ export const api = {
   // NORMALIZED B2B DATABASE SERVICES
   // --------------------------------------------------------------------------
   getNormalizedB2BDatabase: async (): Promise<NormalizedB2BDatabase> => {
-    return NORMALIZED_B2B_DATABASE;
+    await loadFullCatalogData();
+    return getCatalogNormalizedDb() as NormalizedB2BDatabase;
   },
 
   getNormalizedSuppliers: async (): Promise<NormalizedSupplier[]> => {
-    return NORMALIZED_B2B_DATABASE.suppliers;
+    await loadFullCatalogData();
+    return getCatalogNormalizedDb().suppliers;
   },
 
   getNormalizedBuyersRfqs: async (): Promise<NormalizedBuyerRfq[]> => {
-    return NORMALIZED_B2B_DATABASE.buyers_rfqs;
+    await loadFullCatalogData();
+    return getCatalogNormalizedDb().buyers_rfqs;
   },
 
   getNormalizedServiceProviders: async (): Promise<NormalizedServiceProvider[]> => {
-    return NORMALIZED_B2B_DATABASE.service_providers;
+    await loadFullCatalogData();
+    return getCatalogNormalizedDb().service_providers;
   }
 };
 

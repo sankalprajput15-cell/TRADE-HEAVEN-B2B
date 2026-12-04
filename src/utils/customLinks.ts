@@ -4,8 +4,12 @@
  */
 
 import { Product, CompanyProfile, RfqRequirement, ActiveView } from '../types';
-import { MOCK_COMPANIES, MOCK_PRODUCTS, MOCK_RFQS } from '../data/mockData';
-import { DETAILED_VENDOR_PROFILES } from '../data/detailedVendorProfiles';
+import {
+  getCatalogCompanies,
+  getCatalogProducts,
+  getCatalogRfqs,
+  getCatalogDetailedVendorProfiles
+} from '../data/catalogLoader';
 
 export type CustomLinkType = 'STOREFRONT' | 'PRODUCT' | 'RFQ' | 'BUYER' | 'CATEGORY' | 'PAGE';
 
@@ -40,10 +44,11 @@ export function resolveCompanyId(idOrSlug: string, customCompanies?: CompanyProf
   const slug = slugify(clean);
 
   // 1. Direct ID match in DETAILED_VENDOR_PROFILES
-  if (DETAILED_VENDOR_PROFILES[clean]) return clean;
+  const vendorProfiles = getCatalogDetailedVendorProfiles();
+  if (vendorProfiles[clean]) return clean;
 
   // 2. Direct ID or slug match in passed or mock companies
-  const companyPool = customCompanies && customCompanies.length > 0 ? customCompanies : MOCK_COMPANIES;
+  const companyPool = customCompanies && customCompanies.length > 0 ? customCompanies : getCatalogCompanies();
   const found = companyPool.find(c => {
     if (!c) return false;
     if (c.id === clean || c.id.toLowerCase() === lower) return true;
@@ -54,7 +59,7 @@ export function resolveCompanyId(idOrSlug: string, customCompanies?: CompanyProf
   if (found) return found.id;
 
   // 3. Check DETAILED_VENDOR_PROFILES by name or slug
-  for (const [id, prof] of Object.entries(DETAILED_VENDOR_PROFILES)) {
+  for (const [id, prof] of Object.entries(vendorProfiles)) {
     if (id.toLowerCase() === lower) return id;
     if (slugify(prof.companyName) === slug) return id;
     if (prof.companyName.toLowerCase().includes(lower)) return id;
@@ -74,7 +79,7 @@ export function resolveCompanyId(idOrSlug: string, customCompanies?: CompanyProf
 /**
  * Resolves a product ID from either direct ID, slug, or title keyword
  */
-export function resolveProductId(idOrSlug: string, productPool: Product[] = MOCK_PRODUCTS): string | undefined {
+export function resolveProductId(idOrSlug: string, productPool: Product[] = getCatalogProducts()): string | undefined {
   if (!idOrSlug) return undefined;
   const clean = idOrSlug.trim();
   const lower = clean.toLowerCase();
@@ -99,7 +104,7 @@ export function resolveProductId(idOrSlug: string, productPool: Product[] = MOCK
 /**
  * Resolves an RFQ ID from either direct ID, slug, or title keyword
  */
-export function resolveRfqId(idOrSlug: string, rfqPool: RfqRequirement[] = MOCK_RFQS): string | undefined {
+export function resolveRfqId(idOrSlug: string, rfqPool: RfqRequirement[] = getCatalogRfqs()): string | undefined {
   if (!idOrSlug) return undefined;
   const clean = idOrSlug.trim();
   const lower = clean.toLowerCase();

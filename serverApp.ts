@@ -17877,7 +17877,7 @@ function buildCriticalHomepageOverrides(slimState: ReturnType<typeof buildSlimPu
   }
 
   recentCandidates.sort((a, b) => b.ts - a.ts);
-  for (const item of recentCandidates.slice(0, 180)) {
+  for (const item of recentCandidates.slice(0, 48)) {
     criticalOverrides[item.k] = item.entry;
   }
   return criticalOverrides;
@@ -17943,8 +17943,79 @@ function getOrBuildPublicBootPayload(): { sig: string; scriptTag: string; bootPa
     deletedUrls: slimImgState.deletedUrls || []
   };
 
+  let heroPreloadTag = '';
+  try {
+    const cleanHeroCandidate = (u?: string): string => {
+      const t = String(u || '').trim();
+      if (!t) return '';
+      const lower = t.toLowerCase();
+      if (
+        lower.includes('unsplash.com') ||
+        lower.includes('vecteezy_') ||
+        lower.includes('trade-heaven-global-cargo-shipping-port-logistics-f05e0ba6460a.webp') ||
+        lower.includes('/assets/uploads/b2b_')
+      ) {
+        return '';
+      }
+      return t.replace(/^\/assets\/aistudio\//, '/assets/uploads/');
+    };
+    const slide0 = Array.isArray((serverSiteContent as any)?.homepage?.heroSlides)
+      ? (serverSiteContent as any).homepage.heroSlides[0]
+      : undefined;
+    const slide0Id = String(slide0?.id || 'global-logistics').trim();
+    const slide0Ov = slide0Id ? (criticalOverrides[slide0Id] || slimImgState.overrides?.[slide0Id]) : undefined;
+    const resolvedHeroRaw =
+      cleanHeroCandidate(slide0?.image) ||
+      cleanHeroCandidate(slide0Ov?.primary) ||
+      cleanHeroCandidate((serverSiteContent as any)?.homepage?.heroBgImage);
+
+    let finalHeroRaw = resolvedHeroRaw;
+    if (!finalHeroRaw) {
+      const distAssetsDir = path.join(process.cwd(), 'dist', 'assets');
+      if (fs.existsSync(distAssetsDir)) {
+        const match = fs.readdirSync(distAssetsDir).find(f => /^b2b_global_logistics_hero_.*\.(webp|jpg|jpeg|png)$/i.test(f));
+        if (match) finalHeroRaw = `/assets/${match}`;
+      }
+    }
+
+    if (finalHeroRaw && !finalHeroRaw.startsWith('data:') && !finalHeroRaw.startsWith('blob:')) {
+      const qIdx = finalHeroRaw.indexOf('?');
+      const baseHero = qIdx === -1 ? finalHeroRaw : finalHeroRaw.slice(0, qIdx);
+      const isUploadHero =
+        baseHero.startsWith('/assets/uploads/') ||
+        baseHero.startsWith('/assets/tradeheaven/') ||
+        baseHero.startsWith('/assets/client-uploads/') ||
+        baseHero.startsWith('/src/assets/images/');
+      let vTag = '';
+      if (isUploadHero) {
+        if (slide0Ov?.imageUpdatedAt) {
+          vTag = String(slide0Ov.imageUpdatedAt);
+        } else {
+          const matchedOv = Object.values(slimImgState.overrides || {}).find(
+            (ov: any) => String(ov?.primary || '').split('?')[0] === baseHero && ov?.imageUpdatedAt
+          );
+          vTag = matchedOv ? String((matchedOv as any).imageUpdatedAt) : 'v7';
+        }
+      }
+      const makeSizedHeroUrl = (w: number) => {
+        if (baseHero.startsWith('/assets/') || baseHero.startsWith('/src/assets/images/')) {
+          return isUploadHero ? `${baseHero}?v=${encodeURIComponent(vTag)}&w=${w}` : `${baseHero}?w=${w}`;
+        }
+        return finalHeroRaw;
+      };
+      const href960 = makeSizedHeroUrl(960);
+      const srcsetVal =
+        baseHero.startsWith('/assets/') || baseHero.startsWith('/src/assets/images/')
+          ? `${makeSizedHeroUrl(480)} 480w, ${makeSizedHeroUrl(640)} 640w, ${href960} 960w, ${makeSizedHeroUrl(1280)} 1280w`
+          : '';
+      heroPreloadTag = srcsetVal
+        ? `<link rel="preload" as="image" href="${escapeXmlText(href960)}" imagesrcset="${escapeXmlText(srcsetVal)}" imagesizes="(max-width: 1024px) 100vw, 50vw" fetchpriority="high" />`
+        : `<link rel="preload" as="image" href="${escapeXmlText(href960)}" fetchpriority="high" />`;
+    }
+  } catch {}
+
   const safeJson = JSON.stringify(bootPayload).replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
-  const scriptTag = `<script id="__th-boot-data">window.__TH_BOOT__=${safeJson};</script>`;
+  const scriptTag = `${heroPreloadTag}<script id="__th-boot-data">window.__TH_BOOT__=${safeJson};</script>`;
   publicBootHtmlScriptCache = { sig, scriptTag, bootPayload };
   return publicBootHtmlScriptCache;
 }
@@ -34616,8 +34687,17 @@ async function startServer() {
       }
     });
   } else {
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, {
+      maxAge: '1y',
+      immutable: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    }));
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
@@ -34630,6 +34710,7 @@ async function startServer() {
         getCachedUploadsDirFileSet(true);
         getOrBuildPublicProductImagesCache();
         getOrBuildSiteContentResponseCache();
+        getOrBuildPublicBootPayload();
       } catch {}
 
       // Pre-compress dist/index.html and primary entry chunks into RAM for instant first visit
@@ -34657,19 +34738,27 @@ async function startServer() {
       setTimeout(async () => {
         try {
           const heroCandidates: string[] = [];
+          const customHeroBg = String((serverSiteContent as any)?.homepage?.heroBgImage || '').split('?')[0];
+          if (customHeroBg.startsWith('/assets/uploads/')) {
+            const customFn = path.basename(customHeroBg);
+            const resolvedCustom = resolveSafeFileInDir(uploadsStaticDir, customFn);
+            if (resolvedCustom && fs.existsSync(resolvedCustom)) {
+              heroCandidates.push(resolvedCustom);
+            }
+          }
           if (fs.existsSync(distAssetsStaticDir)) {
             for (const f of fs.readdirSync(distAssetsStaticDir)) {
-              if (/^b2b_.*hero.*\.(jpg|jpeg|png)$/i.test(f)) {
+              if (/^b2b_.*hero.*\.(jpg|jpeg|png|webp)$/i.test(f)) {
                 heroCandidates.push(path.join(distAssetsStaticDir, f));
               }
             }
           }
-          for (const hp of heroCandidates.slice(0, 3)) {
+          for (const hp of heroCandidates.slice(0, 4)) {
             const bn = path.basename(hp);
-            await getOrBuildOptimizedImage(hp, bn, 960, true, false).catch(() => null);
-            await new Promise<void>(r => setTimeout(r, 25));
-            await getOrBuildOptimizedImage(hp, bn, 1280, true, false).catch(() => null);
-            await new Promise<void>(r => setTimeout(r, 25));
+            for (const w of [480, 640, 960, 1280]) {
+              await getOrBuildOptimizedImage(hp, bn, w, true, false).catch(() => null);
+              await new Promise<void>(r => setTimeout(r, 15));
+            }
           }
           // Prewarm top 24 local product override images at crisp thumbnail widths (240w, 320w, 480w)
           const overrides = serverProductImageState?.overrides || {};

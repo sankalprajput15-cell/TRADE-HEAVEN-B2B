@@ -1,3 +1,8 @@
+import {
+  registerAttachedCatalogUrlsProvider as registerSharedAttachedProvider,
+  getAttachedCatalogUrlsProvider as getSharedAttachedProvider
+} from '../utils/imageUrlUtils';
+
 export interface VisualProductImageCandidate {
   url: string;
   thumbnailUrl?: string;
@@ -1650,13 +1655,14 @@ export async function fetchVisualProductImages(params: {
 }
 
 const ASSIGNED_UPLOAD_IMAGE_URLS = new Set<string>();
-let attachedCatalogUrlsProvider: ((excludeProductId?: string) => string[]) | null = null;
 
 export function registerAttachedCatalogUrlsProvider(
   provider: (excludeProductId?: string) => string[]
 ): void {
-  attachedCatalogUrlsProvider = provider;
+  registerSharedAttachedProvider(provider);
 }
+
+const getActiveAttachedCatalogUrlsProvider = () => getSharedAttachedProvider();
 
 function extractClientUploadUrlHashToken(rawUrl: string | undefined | null): string {
   const clean = String(rawUrl || '').trim().split('?')[0].split('#')[0];
@@ -1687,9 +1693,10 @@ function buildClientAttachedRegistry(excludeProductId?: string, extraUsed?: Iter
   };
 
   for (const u of ASSIGNED_UPLOAD_IMAGE_URLS) addOne(u);
-  if (attachedCatalogUrlsProvider) {
+  const provider = getActiveAttachedCatalogUrlsProvider();
+  if (provider) {
     try {
-      for (const u of attachedCatalogUrlsProvider(excludeProductId)) addOne(u);
+      for (const u of provider(excludeProductId)) addOne(u);
     } catch {}
   }
   if (extraUsed) {

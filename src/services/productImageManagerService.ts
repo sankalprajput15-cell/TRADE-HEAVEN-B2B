@@ -5,7 +5,7 @@ import {
   isMismatchedProductImageUrl,
   isGenericOrPlaceholderImageUrl,
   registerAttachedCatalogUrlsProvider
-} from './visualProductImageService';
+} from '../utils/imageUrlUtils';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 
 
@@ -247,7 +247,7 @@ export function optimizeImageUrl(
   // Request exact server-resized & cached WebP variant for local uploaded/catalog assets
   // (Skips SVG/GIF and explicit orig=1 links; cuts typical card downloads from ~180KB to ~14KB)
   const isLocalResizableAsset =
-    (base.startsWith('/assets/uploads/') || base.startsWith('/assets/tradeheaven/')) &&
+    (base.startsWith('/assets/') || base.startsWith('/src/assets/images/')) &&
     !/\.(svg|gif|ico)$/i.test(base) &&
     queryParams.get('orig') !== '1';
 
@@ -355,8 +355,42 @@ class ProductImageManagerService {
     this.rebuildUrlVersionMap();
     activeProductImageManagerInstance = this;
     if (typeof window !== 'undefined') {
-      this.hydrateFromIndexedDb();
-      this.hydrationPromise = this.syncFromServer(true);
+      const bootData = (window as any).__TH_BOOT__;
+      const hasBootCriticalOverrides = Boolean(
+        bootData &&
+          bootData.criticalOverrides &&
+          typeof bootData.criticalOverrides === 'object' &&
+          Object.keys(bootData.criticalOverrides).length > 0
+      );
+      const isInitialHomepageRoute =
+        (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
+        !window.location.search;
+
+      if (hasBootCriticalOverrides && isInitialHomepageRoute) {
+        // Homepage critical overrides are already synchronously hydrated from __TH_BOOT__.
+        // Defer IndexedDB & 1.2MB full 6,000-override background sync until idle/first interaction so LCP & TBT stay near-zero.
+        this.hydrationPromise = Promise.resolve(this.state);
+        let deferredSyncTriggered = false;
+        const triggerDeferredFullSync = () => {
+          if (deferredSyncTriggered) return;
+          deferredSyncTriggered = true;
+          this.hydrateFromIndexedDb();
+          this.hydrationPromise = this.syncFromServer(true);
+        };
+        const onInteract = () => triggerDeferredFullSync();
+        window.addEventListener('pointerdown', onInteract, { once: true, passive: true });
+        window.addEventListener('keydown', onInteract, { once: true, passive: true });
+        window.setTimeout(() => {
+          if ('requestIdleCallback' in window) {
+            (window as any).requestIdleCallback(() => triggerDeferredFullSync(), { timeout: 2500 });
+          } else {
+            triggerDeferredFullSync();
+          }
+        }, 4800);
+      } else {
+        this.hydrateFromIndexedDb();
+        this.hydrationPromise = this.syncFromServer(true);
+      }
 
       if (typeof BroadcastChannel !== 'undefined') {
         try {

@@ -1,10 +1,10 @@
 import { CompanyProfile, DetailedVendorProfile, Product } from '../types';
-import { MOCK_PRODUCTS } from '../data/mockData';
+import { getCatalogProducts } from '../data/catalogLoader';
 import {
   productImageManagerService,
   isBlockedAdminUploadedAssetUrl
 } from '../services/productImageManagerService';
-import { isGenericOrPlaceholderImageUrl } from '../services/visualProductImageService';
+import { isGenericOrPlaceholderImageUrl } from './imageUrlUtils';
 
 const VERIFIED_SECTOR_PRODUCT_IMAGES: Record<string, string[]> = {
   fuel: [
@@ -314,9 +314,9 @@ export type SupplierLike = Omit<Partial<CompanyProfile & DetailedVendorProfile>,
  */
 export function getSupplierSupplyProducts(
   supplier: SupplierLike,
-  catalogProducts: Product[] = MOCK_PRODUCTS
+  catalogProducts: Product[] = getCatalogProducts()
 ): { directProducts: Product[]; matchedProducts: Product[] } {
-  const pool = catalogProducts && catalogProducts.length > 0 ? catalogProducts : MOCK_PRODUCTS;
+  const pool = catalogProducts && catalogProducts.length > 0 ? catalogProducts : getCatalogProducts();
   const sid = String(supplier.id || '').trim().toLowerCase();
   const sname = String(supplier.companyName || '').trim().toLowerCase();
   const shortName = sname.replace(/\b(ltd|limited|llc|inc|corp|co|pty|pvt|gmbh|b\.?v\.?|s\.?a\.?|plc|llp|too)\b\.?/gi, '').trim();
@@ -407,7 +407,7 @@ export interface ResolvedSupplierMedia {
 
 export function resolveSupplierProductMedia(
   supplier: SupplierLike,
-  catalogProducts: Product[] = MOCK_PRODUCTS,
+  catalogProducts: Product[] = getCatalogProducts(),
   usedImageUrls?: Set<string>
 ): ResolvedSupplierMedia {
   const { directProducts, matchedProducts } = getSupplierSupplyProducts(supplier, catalogProducts);

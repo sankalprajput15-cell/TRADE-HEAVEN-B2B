@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MOCK_RFQS } from '../../data/mockData';
+import { getCatalogRfqs } from '../../data/catalogLoader';
 import { RfqRequirement } from '../../types';
 import { Radio, ArrowRight, ShieldCheck, Clock } from 'lucide-react';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
@@ -9,10 +9,10 @@ interface Props {
   onSelectRfq: (rfq: RfqRequirement) => void;
 }
 
-export const LiveRfqTicker: React.FC<Props> = ({ rfqs = MOCK_RFQS, onSelectRfq }) => {
+export const LiveRfqTicker: React.FC<Props> = ({ rfqs, onSelectRfq }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const displayList = rfqs && rfqs.length > 0 ? rfqs : MOCK_RFQS;
+  const displayList = rfqs && rfqs.length > 0 ? rfqs : getCatalogRfqs();
 
   useEffect(() => {
     const timer = setInterval(() => {

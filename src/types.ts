@@ -233,6 +233,8 @@ export interface Product {
   category: string;
   subCategory: string;
   images: string[];
+  image?: string;
+  image_url?: string;
   description: string;
   priceTiers?: VolumePriceTier[];
   fobPriceUsd?: number;
@@ -310,6 +312,7 @@ export interface RfqRequirement {
   marketInsight?: string;
   marketDemandVerified?: boolean;
   estimatedOrderValueUsd?: number;
+  pageSequenceOrder?: number;
 }
 
 export interface MarketDemandInsight {

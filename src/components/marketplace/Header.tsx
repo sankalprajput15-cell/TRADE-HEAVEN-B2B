@@ -10,7 +10,7 @@ import {
   sanitizeSearchKeyword,
   sortRfqsRealFirst
 } from '../../services/rfqMarketDemandService';
-import { MOCK_PRODUCTS } from '../../data/mockData';
+import { getCatalogProducts, loadFullCatalogData } from '../../data/catalogLoader';
 import { TradeHeavenLogo } from '../common/TradeHeavenLogo';
 import { NotificationBell } from './NotificationBell';
 import { LanguageRegionSelector } from './LanguageRegionSelector';
@@ -199,7 +199,7 @@ export const Header: React.FC<Props> = ({
 
   const availableProductsList = useMemo(() => {
     if (!showAdminQuickUploadModal) return [];
-    const base = products && products.length > 0 ? products : MOCK_PRODUCTS;
+    const base = products && products.length > 0 ? products : getCatalogProducts();
     return productImageManagerService.sortProductsLatestUploadedFirst(
       productImageManagerService.applyOverridesToProductList(base)
     );
@@ -843,8 +843,12 @@ export const Header: React.FC<Props> = ({
               id="header-global-search-input"
               type="text"
               value={searchTerm}
-              onFocus={() => setSearchFocused(true)}
+              onFocus={() => {
+                void loadFullCatalogData();
+                setSearchFocused(true);
+              }}
               onChange={(e) => {
+                void loadFullCatalogData();
                 setSearchTerm(e.target.value);
                 setSearchFocused(true);
                 setActiveSuggestIndex(-1);
