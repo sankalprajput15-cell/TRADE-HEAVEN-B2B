@@ -22,13 +22,12 @@ const AUDIT_LOG_STORAGE_KEY = 'th_security_audit_logs';
 
 class SecurityService {
   private auditLogs: SecurityAuditLog[] = [];
+  private logsLoaded = false;
   private listeners: ((logs: SecurityAuditLog[]) => void)[] = [];
 
-  constructor() {
-    this.loadAuditLogs();
-  }
-
-  private loadAuditLogs() {
+  private ensureLogsLoaded() {
+    if (this.logsLoaded) return;
+    this.logsLoaded = true;
     try {
       const saved = localStorage.getItem(AUDIT_LOG_STORAGE_KEY);
       if (saved) {
@@ -40,7 +39,9 @@ class SecurityService {
 
     if (this.auditLogs.length === 0) {
       // Seed initial security audit logs for demo transparency
-      this.logSecurityEvent({
+      this.auditLogs.unshift({
+        id: `audit-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+        timestamp: new Date().toISOString(),
         actorUid: 'system',
         actorEmail: 'security-daemon@tradeheaven.net',
         actorRole: 'ADMIN',
@@ -49,6 +50,7 @@ class SecurityService {
         details: 'Role-Based Access Control, Account Ownership Guard & Contact Gating Subsystem initialized with 0-Trust Policy.',
         status: 'SUCCESS'
       });
+      this.persistLogs();
     }
   }
 
@@ -62,6 +64,7 @@ class SecurityService {
   }
 
   public subscribeAuditLogs(callback: (logs: SecurityAuditLog[]) => void): () => void {
+    this.ensureLogsLoaded();
     this.listeners.push(callback);
     callback(this.getAuditLogs());
     return () => {
@@ -75,6 +78,7 @@ class SecurityService {
   }
 
   public getAuditLogs(): SecurityAuditLog[] {
+    this.ensureLogsLoaded();
     return [...this.auditLogs];
   }
 

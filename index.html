@@ -427,108 +427,80 @@
       });
     </script>
 
-    <!-- Initial Load CSS: Zero margin/padding/overflow reset & zero-CLS SVG scaling -->
+    <!-- Critical Above-the-Fold Static Shell CSS: Instant FCP & LCP with zero layout shift -->
     <style id="trade-heaven-initial-loader-css">
-      html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow-x: hidden;
-        -webkit-text-size-adjust: 100%;
-      }
-      body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        min-height: 100%;
-        overflow-x: hidden;
-      }
-      #root {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        min-height: 100vh;
-        overflow-x: hidden;
-      }
-      #initial-loading-container {
-        margin: 0;
-        padding: 24px;
-        width: 100%;
-        min-height: 100vh;
-        overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background-color: #f8fafc;
-        box-sizing: border-box;
-      }
-      @keyframes initialThLogoPulse {
-        0%, 100% {
-          transform: scale(0.98);
-          opacity: 0.92;
-        }
-        50% {
-          transform: scale(1.03);
-          opacity: 1;
-        }
-      }
-      #initial-loading-logo-wrap {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #initial-loading-logo-box {
-        width: 80px;
-        height: 80px;
-        min-width: 80px;
-        min-height: 80px;
-        max-width: 80px;
-        max-height: 80px;
-        aspect-ratio: 1 / 1;
-        flex-shrink: 0;
-        box-sizing: border-box;
-        margin: 0;
-        padding: 8px;
-        background-color: #ffffff;
-        border: 2px solid #0f172a;
-        border-radius: 16px;
-        box-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.16);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        animation: initialThLogoPulse 1.8s ease-in-out infinite;
-        will-change: transform, opacity;
-      }
-      #initial-loading-svg {
-        width: 100%;
-        height: 100%;
-        max-width: 100%;
-        max-height: 100%;
-        aspect-ratio: 1 / 1;
-        display: block;
-        flex-shrink: 0;
-        pointer-events: none;
-      }
+      html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;background:#f1f5f9;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+      #root{margin:0;padding:0;width:100%;min-height:100vh;overflow-x:hidden}
+      #th-ssr-shell{min-height:100vh;background:#f1f5f9;display:flex;flex-direction:column}
+      #th-ssr-header{height:56px;background:#ffffff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;box-sizing:border-box}
+      #th-ssr-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#0f172a}
+      #th-ssr-logo{width:34px;height:34px;border-radius:8px;border:1.5px solid #0f172a;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+      #th-ssr-main{width:100%;max-width:1440px;margin:0 auto;padding:12px 12px 24px;box-sizing:border-box}
+      #th-ssr-hero{position:relative;min-height:315px;border-radius:12px;overflow:hidden;background:#0F294D;border:1px solid #e2e8f0;display:flex;align-items:stretch}
+      @media(min-width:640px){#th-ssr-main{padding:12px 24px 24px}#th-ssr-hero{min-height:315px}}
+      #th-ssr-hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+      #th-ssr-hero-grad{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,31,58,0.92) 0%,rgba(11,31,58,0.72) 55%,rgba(11,31,58,0.2) 100%)}
+      #th-ssr-hero-copy{position:relative;z-index:2;padding:20px 24px;max-width:576px;display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+      #th-ssr-eyebrow{display:inline-flex;align-items:center;width:fit-content;padding:3px 10px;border-radius:6px;background:rgba(251,191,36,0.16);border:1px solid rgba(252,211,77,0.32);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase}
+      #th-ssr-h1{margin:0;color:#ffffff;font-size:24px;line-height:1.15;font-weight:900;letter-spacing:-0.02em}
+      @media(min-width:640px){#th-ssr-h1{font-size:30px}}
+      #th-ssr-sub{margin:0;color:#e2e8f0;font-size:13px;line-height:1.5;max-width:480px}
+      #th-ssr-ctas{display:flex;flex-wrap:wrap;gap:10px;padding-top:6px}
+      #th-ssr-btn1{padding:10px 16px;border-radius:8px;background:#EA580C;color:#ffffff;font-size:12px;font-weight:700;border:0}
+      #th-ssr-btn2{padding:10px 16px;border-radius:8px;background:#ffffff;color:#0F294D;font-size:12px;font-weight:700;border:0}
     </style>
   </head>
   <body class="overflow-x-hidden max-w-full bg-slate-50 text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
     <div id="google_translate_element"></div>
     <div id="root">
-      <div id="initial-loading-container" role="status" aria-label="Loading">
-        <div id="initial-loading-logo-wrap">
-          <div id="initial-loading-logo-box">
-            <svg id="initial-loading-svg" viewBox="0 0 512 512" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <rect width="512" height="512" fill="#FFFFFF" />
-              <g fill="#000000">
-                <path d="M 66 136 H 246 V 186 H 181 V 376 H 131 V 186 H 66 Z" />
-                <path d="M 266 136 H 316 V 231 H 396 V 136 H 446 V 376 H 396 V 281 H 316 V 376 H 266 Z" />
-              </g>
-            </svg>
+      <div id="th-ssr-shell">
+        <header id="th-ssr-header">
+          <div id="th-ssr-brand">
+            <div id="th-ssr-logo">
+              <svg viewBox="0 0 512 512" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect width="512" height="512" fill="#FFFFFF" />
+                <g fill="#000000">
+                  <path d="M 66 136 H 246 V 186 H 181 V 376 H 131 V 186 H 66 Z" />
+                  <path d="M 266 136 H 316 V 231 H 396 V 136 H 446 V 376 H 396 V 281 H 316 V 376 H 266 Z" />
+                </g>
+              </svg>
+            </div>
+            <div>
+              <div style="font-weight:900;font-size:15px;letter-spacing:-0.02em;line-height:1.1">TRADE HEAVEN</div>
+              <div style="font-size:10px;color:#64748b;font-weight:600">Global B2B Wholesale Marketplace</div>
+            </div>
           </div>
-        </div>
+          <div style="font-size:11px;font-weight:700;color:#0F294D;background:#f8fafc;border:1px solid #cbd5e1;padding:6px 12px;border-radius:8px">Verified B2B Hub</div>
+        </header>
+        <main id="th-ssr-main">
+          <section id="th-ssr-hero" aria-label="Trade Heaven Global B2B Sourcing">
+            <img
+              id="th-ssr-hero-img"
+              src="__TH_HERO_DESKTOP_WEBP__"
+              srcset="__TH_HERO_SRCSET__"
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              width="960"
+              height="540"
+              alt="Trade Heaven Global B2B Wholesale Marketplace & Container Logistics"
+              loading="eager"
+              decoding="sync"
+              fetchpriority="high"
+              onerror="this.style.display='none'"
+            />
+            <div id="th-ssr-hero-grad"></div>
+            <div id="th-ssr-hero-copy">
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <span id="th-ssr-eyebrow">Global B2B Wholesale Portal</span>
+                <h1 id="th-ssr-h1">Source Wholesale Products from <span style="color:#fbbf24">Verified Global</span> Suppliers</h1>
+                <p id="th-ssr-sub">Connect directly with audited manufacturers, exporters, and international buyers across 190+ countries with Trade Assurance.</p>
+              </div>
+              <div id="th-ssr-ctas">
+                <span id="th-ssr-btn1">Explore Products</span>
+                <span id="th-ssr-btn2">Post Buy Requirement</span>
+              </div>
+            </div>
+          </section>
+        </main>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

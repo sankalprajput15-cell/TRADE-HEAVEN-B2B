@@ -1,5 +1,4 @@
 import { Product } from '../types';
-import { autoSeoEngine } from './autoSeoEngine';
 import { imageCdnService } from './imageCdnService';
 import {
   isMismatchedProductImageUrl,
@@ -244,10 +243,10 @@ export function optimizeImageUrl(
     return `${base}?${queryParams.toString()}`;
   }
 
-  // Request exact server-resized & cached WebP variant for local uploaded/catalog assets
-  // (Skips SVG/GIF and explicit orig=1 links; cuts typical card downloads from ~180KB to ~14KB)
+  // Request exact server-resized & cached WebP variant for uploaded/source assets only
+  // (Skip Vite-hashed /assets/*-[hash].webp files so browser preload & nginx immutable cache match cleanly)
   const isLocalResizableAsset =
-    (base.startsWith('/assets/') || base.startsWith('/src/assets/images/')) &&
+    (base.startsWith('/assets/uploads/') || base.startsWith('/src/assets/images/')) &&
     !/\.(svg|gif|ico)$/i.test(base) &&
     queryParams.get('orig') !== '1';
 
@@ -366,9 +365,9 @@ class ProductImageManagerService {
         (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
         !window.location.search;
 
-      if (hasBootCriticalOverrides && isInitialHomepageRoute) {
-        // Homepage critical overrides are already synchronously hydrated from __TH_BOOT__.
-        // Defer IndexedDB & 1.2MB full 6,000-override background sync until idle/first interaction so LCP & TBT stay near-zero.
+      if (isInitialHomepageRoute) {
+        // Homepage initial render uses seed/local overrides; defer heavy IndexedDB & full server sync
+        // until first user interaction or idle so initial paint, LCP & TBT stay optimal even on static nginx hosting.
         this.hydrationPromise = Promise.resolve(this.state);
         let deferredSyncTriggered = false;
         const triggerDeferredFullSync = () => {
@@ -378,7 +377,9 @@ class ProductImageManagerService {
           this.hydrationPromise = this.syncFromServer(true);
         };
         const onInteract = () => triggerDeferredFullSync();
+        window.addEventListener('scroll', onInteract, { once: true, passive: true });
         window.addEventListener('pointerdown', onInteract, { once: true, passive: true });
+        window.addEventListener('touchstart', onInteract, { once: true, passive: true });
         window.addEventListener('keydown', onInteract, { once: true, passive: true });
         window.setTimeout(() => {
           if ('requestIdleCallback' in window) {
@@ -386,7 +387,7 @@ class ProductImageManagerService {
           } else {
             triggerDeferredFullSync();
           }
-        }, 4800);
+        }, hasBootCriticalOverrides ? 4800 : 4200);
       } else {
         this.hydrateFromIndexedDb();
         this.hydrationPromise = this.syncFromServer(true);
@@ -3158,28 +3159,32 @@ class ProductImageManagerService {
       }
 
       // Automatically run B2B & Export SEO optimization on the uploaded image and its assigned product(s)
-      try {
-        autoSeoEngine.autoOptimizeImageUpload({
-          imageId: mediaItem.id,
-          imageUrl: finalUrl,
-          fileName: finalName,
-          productId: options?.productId || (options?.productIds && options.productIds[0]) || undefined,
-          category: options?.category || 'Global B2B Export'
-        });
-        if (Array.isArray(options?.productIds)) {
-          for (const pid of options!.productIds) {
-            if (pid) {
-              autoSeoEngine.autoOptimizeImageUpload({
-                imageId: `${mediaItem.id}-${pid}`,
-                imageUrl: finalUrl,
-                fileName: finalName,
-                productId: pid,
-                category: options?.category || 'Global B2B Export'
-              });
+      void import('./autoSeoEngine')
+        .then(({ autoSeoEngine }) => {
+          try {
+            autoSeoEngine.autoOptimizeImageUpload({
+              imageId: mediaItem.id,
+              imageUrl: finalUrl,
+              fileName: finalName,
+              productId: options?.productId || (options?.productIds && options.productIds[0]) || undefined,
+              category: options?.category || 'Global B2B Export'
+            });
+            if (Array.isArray(options?.productIds)) {
+              for (const pid of options!.productIds) {
+                if (pid) {
+                  autoSeoEngine.autoOptimizeImageUpload({
+                    imageId: `${mediaItem.id}-${pid}`,
+                    imageUrl: finalUrl,
+                    fileName: finalName,
+                    productId: pid,
+                    category: options?.category || 'Global B2B Export'
+                  });
+                }
+              }
             }
-          }
-        }
-      } catch {}
+          } catch {}
+        })
+        .catch(() => {});
 
       this.saveToLocalStorage({ productId: options?.productId, url: finalUrl, action: 'upload_and_assign' });
       this.notifyListeners();
@@ -3456,13 +3461,17 @@ class ProductImageManagerService {
       };
       this.recordProductActivityTimestamp(cleanId, versionTs, false);
 
-      try {
-        autoSeoEngine.autoOptimizeImageUpload({
-          imageUrl: cleanPrimary,
-          productId: cleanId,
-          fileName: `product-${cleanId}.${format.toLowerCase()}`
-        });
-      } catch {}
+      void import('./autoSeoEngine')
+        .then(({ autoSeoEngine }) => {
+          try {
+            autoSeoEngine.autoOptimizeImageUpload({
+              imageUrl: cleanPrimary,
+              productId: cleanId,
+              fileName: `product-${cleanId}.${format.toLowerCase()}`
+            });
+          } catch {}
+        })
+        .catch(() => {});
 
       this.saveToLocalStorage({ productId: cleanId, url: cleanPrimary, gallery: resolvedGallery, action: 'set_product_image' });
       this.notifyListeners();
@@ -3656,17 +3665,21 @@ class ProductImageManagerService {
         this.recordProductActivityTimestamp(pid, nowMs, false);
       }
 
-      try {
-        for (const pid of productIds.slice(0, 50)) {
-          if (pid) {
-            autoSeoEngine.autoOptimizeImageUpload({
-              imageUrl: cleanPrimary,
-              productId: pid,
-              fileName: `bulk-product-${pid}.${format.toLowerCase()}`
-            });
-          }
-        }
-      } catch {}
+      void import('./autoSeoEngine')
+        .then(({ autoSeoEngine }) => {
+          try {
+            for (const pid of productIds.slice(0, 50)) {
+              if (pid) {
+                autoSeoEngine.autoOptimizeImageUpload({
+                  imageUrl: cleanPrimary,
+                  productId: pid,
+                  fileName: `bulk-product-${pid}.${format.toLowerCase()}`
+                });
+              }
+            }
+          } catch {}
+        })
+        .catch(() => {});
 
       this.saveToLocalStorage({ url: cleanPrimary, action: 'set_bulk_product_images', details: { productIds } });
       this.notifyListeners();

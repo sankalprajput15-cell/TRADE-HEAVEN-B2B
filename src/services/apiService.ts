@@ -33,7 +33,6 @@ import {
 import { securityService } from './securityService';
 import { bigrockApi, mapInquiryToRfq, DbListing } from './bigrockApi';
 import { productImageManagerService, normalizeProductAssetUrl } from './productImageManagerService';
-import { autoSeoEngine } from './autoSeoEngine';
 import { pickVerifiedSectorImage } from '../utils/supplierProductImage';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 
@@ -2042,6 +2041,7 @@ export const api = {
       baseProducts = baseProducts.filter(p => p.supplierCountry.toLowerCase().includes(params.country!.toLowerCase()));
     }
     if (params?.keyword) {
+      const { autoSeoEngine } = await import('./autoSeoEngine');
       baseProducts = autoSeoEngine.rankProductsForSearch(params.keyword, baseProducts, baseProducts.length);
     }
     if (params?.tier && params.tier !== 'ALL') {
@@ -2143,14 +2143,18 @@ export const api = {
       }
 
       // Automatically run B2B & Export SEO Engine on newly uploaded/created product
-      try {
-        autoSeoEngine.autoOptimizeProduct({
-          ...createdProd,
-          imageUrl: createdProd.images[0],
-          price: `$${createdProd.priceTiers[0]?.priceUsd || 100}`,
-          moq: `${createdProd.moq} ${createdProd.moqUnit}`
-        }, true);
-      } catch {}
+      void import('./autoSeoEngine')
+        .then(({ autoSeoEngine }) => {
+          try {
+            autoSeoEngine.autoOptimizeProduct({
+              ...createdProd,
+              imageUrl: createdProd.images[0],
+              price: `$${createdProd.priceTiers[0]?.priceUsd || 100}`,
+              moq: `${createdProd.moq} ${createdProd.moqUnit}`
+            }, true);
+          } catch {}
+        })
+        .catch(() => {});
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_products_updated', {
@@ -2245,12 +2249,16 @@ export const api = {
         }
       } catch {}
 
-      try {
-        autoSeoEngine.autoOptimizeProduct({
-          ...mergedProd,
-          imageUrl: mergedProd.images?.[0] || (mergedProd as any).imageUrl
-        }, true);
-      } catch {}
+      void import('./autoSeoEngine')
+        .then(({ autoSeoEngine }) => {
+          try {
+            autoSeoEngine.autoOptimizeProduct({
+              ...mergedProd,
+              imageUrl: mergedProd.images?.[0] || (mergedProd as any).imageUrl
+            }, true);
+          } catch {}
+        })
+        .catch(() => {});
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_products_updated', {

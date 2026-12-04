@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getCountryFlagInfo } from '../../data/worldCountriesAndBuyOrders';
+import { getCountryFlagInfoLite } from '../../utils/countryFlagLite';
 
 interface CountryFlagProps {
   country?: string | null;
@@ -35,7 +35,7 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
   flagClassName = ''
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
-  const info = getCountryFlagInfo(country);
+  const info = getCountryFlagInfoLite(country);
   const dims = SIZE_DIMENSIONS[size];
 
   return (
@@ -47,7 +47,7 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
           title={`${info.name} (${info.code})`}
           width={dims.w}
           height={dims.h}
-          loading="eager"
+          loading="lazy"
           decoding="async"
           onError={() => setImgFailed(true)}
           className={`${SIZE_CLASSES[size]} object-cover border border-slate-300/80 shrink-0 bg-slate-100 ${flagClassName}`}

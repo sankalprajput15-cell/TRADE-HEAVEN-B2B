@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import './adminHighContrast.css';
 import { AuthUser, Currency } from '../../types';
 import { ClientAdminView } from '../services/ClientAdminView';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';

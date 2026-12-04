@@ -6,7 +6,6 @@ import { api } from '../services/apiService';
 import { securityService } from '../services/securityService';
 import { apiClient } from '../services/apiClient';
 import { productImageManagerService, normalizeProductAssetUrl } from '../services/productImageManagerService';
-import { backgroundAutoFixService } from '../services/backgroundAutoFixService';
 import { mergeHomepageDisplayConfig } from '../utils/gridLayoutUtils';
 
 export interface RbacRolePermissions {
@@ -419,7 +418,34 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     }
-    loadServerContent();
+    const isInitialHomepageRoute =
+      typeof window !== 'undefined' &&
+      (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
+      !window.location.search;
+
+    let contentSyncTimer: number | null = null;
+    let contentSyncStarted = false;
+    const startContentSync = () => {
+      if (contentSyncStarted || !isMounted) return;
+      contentSyncStarted = true;
+      void loadServerContent();
+    };
+
+    if (isInitialHomepageRoute) {
+      window.addEventListener('scroll', startContentSync, { once: true, passive: true });
+      window.addEventListener('pointerdown', startContentSync, { once: true, passive: true });
+      window.addEventListener('touchstart', startContentSync, { once: true, passive: true });
+      window.addEventListener('keydown', startContentSync, { once: true, passive: true });
+      contentSyncTimer = window.setTimeout(() => {
+        if ('requestIdleCallback' in window) {
+          (window as any).requestIdleCallback(() => startContentSync(), { timeout: 2000 });
+        } else {
+          startContentSync();
+        }
+      }, 4200);
+    } else {
+      void loadServerContent();
+    }
 
     const shouldAcceptIncomingSiteContent = (incoming: any, current: any): boolean => {
       if (!incoming || typeof incoming !== 'object') return false;
@@ -538,6 +564,11 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     window.addEventListener('tradeheaven_product_image_saved', handleImagesUpdatedRefresh);
     return () => {
       isMounted = false;
+      if (contentSyncTimer !== null) window.clearTimeout(contentSyncTimer);
+      window.removeEventListener('scroll', startContentSync);
+      window.removeEventListener('pointerdown', startContentSync);
+      window.removeEventListener('touchstart', startContentSync);
+      window.removeEventListener('keydown', startContentSync);
       window.removeEventListener('storage', handleStorageSync);
       window.removeEventListener('tradeheaven_auth_changed', handleAuthChanged);
       window.removeEventListener('focus', handleWindowFocusRefresh);
@@ -601,16 +632,26 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const isVerifiedAdminUser = isStrictVerifiedRootAdmin(currentUser);
   useEffect(() => {
     if (!isVerifiedAdminUser) {
-      backgroundAutoFixService.registerSiteContentRefresher(null);
       return;
     }
-    backgroundAutoFixService.registerSiteContentRefresher(async () => {
-      await refreshFromServer();
-    });
-    void backgroundAutoFixService.hydrateFromServerOnBoot();
+    let cancelled = false;
+    let loadedService: { registerSiteContentRefresher: (fn: (() => Promise<void>) | null) => void; hydrateFromServerOnBoot: () => Promise<void> } | null = null;
+    void import('../services/backgroundAutoFixService')
+      .then(({ backgroundAutoFixService }) => {
+        if (cancelled) return;
+        loadedService = backgroundAutoFixService;
+        backgroundAutoFixService.registerSiteContentRefresher(async () => {
+          await refreshFromServer();
+        });
+        void backgroundAutoFixService.hydrateFromServerOnBoot();
+      })
+      .catch(() => {});
     void refreshPermissions();
     return () => {
-      backgroundAutoFixService.registerSiteContentRefresher(null);
+      cancelled = true;
+      if (loadedService) {
+        loadedService.registerSiteContentRefresher(null);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVerifiedAdminUser]);

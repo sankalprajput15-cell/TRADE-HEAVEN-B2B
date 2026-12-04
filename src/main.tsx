@@ -1,4 +1,4 @@
-import {StrictMode} from 'react';
+import { StrictMode, startTransition } from 'react';
 import {createRoot} from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import App from './App.tsx';
@@ -64,9 +64,32 @@ if (typeof window !== 'undefined') {
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
-  createRoot(rootEl).render(
-    <HelmetProvider>
-      <App />
-    </HelmetProvider>,
-  );
+  const root = createRoot(rootEl);
+  const mountApp = () => {
+    startTransition(() => {
+      root.render(
+        <HelmetProvider>
+          <App />
+        </HelmetProvider>,
+      );
+    });
+  };
+
+  const mainCss = document.getElementById('th-main-css') as HTMLLinkElement | null;
+  if (mainCss && mainCss.rel === 'preload') {
+    let mounted = false;
+    const finishMount = () => {
+      if (mounted) return;
+      mounted = true;
+      if (mainCss.rel !== 'stylesheet') {
+        mainCss.rel = 'stylesheet';
+      }
+      mountApp();
+    };
+    mainCss.addEventListener('load', finishMount, { once: true });
+    mainCss.addEventListener('error', finishMount, { once: true });
+    window.setTimeout(finishMount, 1200);
+  } else {
+    mountApp();
+  }
 }
