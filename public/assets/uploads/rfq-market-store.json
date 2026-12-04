@@ -1,114 +1,6 @@
 {
   "rfqs": [
     {
-      "id": 100,
-      "name": "Robert MacLeod (VP Infrastructure Procurement)",
-      "email": "rmacleod@canadianpowergrid.ca",
-      "phone": "+1 416 555 0198",
-      "subject": "🌟 GOLDEN LEAD [VIP Member Exclusive • 100% Advance Payment]: 10 Units Industrial Diesel Generators to Canada + Special Diwali Offer",
-      "product_name": "10 Units CAT / Cummins Heavy-Duty Industrial Diesel Generators (500kW - 2000kW)",
-      "message": "Urgent Canadian infrastructure & northern mining procurement for 10 Units Industrial Diesel Generators (CAT Power / Cummins Power Generation) for delivery to Canada (Toronto, Ontario / Calgary, Alberta). Payment Terms: 100% Advance Payment via Direct Wire / TT upon Proforma Invoice.",
-      "status": "pending",
-      "target_quantity": 10,
-      "quantity_unit": "Units (Generators)",
-      "target_price": 95000,
-      "incoterm": "DDP / CIF Canada",
-      "destination_port": "Toronto / Vancouver / Calgary, Canada",
-      "category": "Industrial Machinery",
-      "company_name": "Canadian Northern Grid & Energy Corp.",
-      "country": "Canada",
-      "created_at": "2026-11-23T07:13:32.075Z",
-      "image": "/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-7d4bfa944050.webp",
-      "image_url": "/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-7d4bfa944050.webp",
-      "images": [
-        "/assets/uploads/trade-heaven-heavy-duty-industrial-diesel-generat-7d4bfa944050.webp"
-      ],
-      "persisted": true,
-      "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
-    },
-    {
-      "id": 101,
-      "name": "Sarah Jenkins",
-      "email": "procurement@nordicsteel.se",
-      "phone": "+46 8 123 4567",
-      "subject": "Buy Lead RFQ: 5,000 MT Grade 316 Stainless Steel Coils",
-      "product_name": "Grade 316 Stainless Steel Coils",
-      "message": "Requesting binding CIF Port of Gothenburg quotation with SGS mill test certification.",
-      "status": "pending",
-      "target_quantity": 5000,
-      "quantity_unit": "Metric Tons",
-      "target_price": 1850,
-      "incoterm": "CIF",
-      "destination_port": "Port of Gothenburg",
-      "category": "Raw Materials & Industrial Metals",
-      "company_name": "Nordic Steel Works AB",
-      "country": "Sweden",
-      "created_at": "2026-11-23T05:13:32.075Z",
-      "image": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-5727a0f1889f.webp",
-      "image_url": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-5727a0f1889f.webp",
-      "images": [
-        "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-5727a0f1889f.webp"
-      ],
-      "persisted": true,
-      "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
-    },
-    {
-      "id": 102,
-      "name": "Carlos Mendez",
-      "email": "cmendez@iberiaparts.es",
-      "phone": "+34 91 555 0192",
-      "subject": "Buy Lead RFQ: 2,500 Units Solar Lithium ESS Battery Packs",
-      "product_name": "Solar Lithium ESS Battery Packs",
-      "message": "Looking for Tier-1 UN38.3 certified 48V 100Ah server rack battery modules.",
-      "status": "pending",
-      "target_quantity": 2500,
-      "quantity_unit": "Units",
-      "target_price": 680,
-      "incoterm": "FOB",
-      "destination_port": "Port of Valencia",
-      "category": "Renewable Energy & Solar Power",
-      "company_name": "Iberia Clean Energy Solutions",
-      "country": "Spain",
-      "created_at": "2026-11-23T02:13:32.075Z",
-      "image": "/assets/uploads/trade-heaven-solar-lithium-ess-battery-packs-967e08753e75.webp",
-      "image_url": "/assets/uploads/trade-heaven-solar-lithium-ess-battery-packs-967e08753e75.webp",
-      "images": [
-        "/assets/uploads/trade-heaven-solar-lithium-ess-battery-packs-967e08753e75.webp"
-      ],
-      "persisted": true,
-      "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
-    },
-    {
-      "id": 103,
-      "name": "Vikram Mehta",
-      "email": "vmehta@apexmachinery.in",
-      "phone": "+91 22 2847 9000",
-      "subject": "Buy Lead RFQ: 10 Sets 5-Axis CNC Milling Centers",
-      "product_name": "5-Axis CNC Milling Centers",
-      "message": "Direct factory procurement for heavy aerospace tooling with CE/ISO9001 compliance.",
-      "status": "pending",
-      "target_quantity": 10,
-      "quantity_unit": "Sets",
-      "target_price": 45000,
-      "incoterm": "CIF",
-      "destination_port": "Nhava Sheva Port (JNPT), Mumbai",
-      "category": "Industrial Machinery & CNC",
-      "company_name": "Apex Precision Engineering Ltd.",
-      "country": "India",
-      "created_at": "2026-11-22T19:13:32.075Z",
-      "image": "/assets/uploads/trade-heaven-high-precision-5-axis-cnc-milling-ce-a3d2ce3c6288.webp",
-      "image_url": "/assets/uploads/trade-heaven-high-precision-5-axis-cnc-milling-ce-a3d2ce3c6288.webp",
-      "images": [
-        "/assets/uploads/trade-heaven-high-precision-5-axis-cnc-milling-ce-a3d2ce3c6288.webp"
-      ],
-      "persisted": true,
-      "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
-    },
-    {
       "id": "rfq-mkt-1794641915954",
       "raw_id": 1794641915954,
       "title": "Fresh Royal Gala & Honeycrisp Apple - Export Grade Extra Fancy",
@@ -164,7 +56,8 @@
       "image_url": "/assets/uploads/trade-heaven-fresh-royal-gala-honeycrisp-apple-212d152d1d6c.webp",
       "images": [
         "/assets/uploads/trade-heaven-fresh-royal-gala-honeycrisp-apple-212d152d1d6c.webp"
-      ]
+      ],
+      "viewsCount": 327
     },
     {
       "id": "rfq-mkt-1794641915955",
@@ -222,7 +115,8 @@
       "image_url": "/assets/uploads/trade-heaven-fresh-fuji-granny-smith-apple-cont-e492bddc307a.webp",
       "images": [
         "/assets/uploads/trade-heaven-fresh-fuji-granny-smith-apple-cont-e492bddc307a.webp"
-      ]
+      ],
+      "viewsCount": 316
     },
     {
       "id": "rfq-mkt-1794641915956",
@@ -280,7 +174,8 @@
       "image_url": "/assets/uploads/trade-heaven-industrial-apple-juice-concentrate-74c8c5894cfe.webp",
       "images": [
         "/assets/uploads/trade-heaven-industrial-apple-juice-concentrate-74c8c5894cfe.webp"
-      ]
+      ],
+      "viewsCount": 383
     },
     {
       "id": "rfq-mkt-1794641915957",
@@ -338,7 +233,8 @@
       "image_url": "/assets/uploads/trade-heaven-fresh-red-delicious-apple-wholesal-6d4157d416f8.webp",
       "images": [
         "/assets/uploads/trade-heaven-fresh-red-delicious-apple-wholesal-6d4157d416f8.webp"
-      ]
+      ],
+      "viewsCount": 214
     },
     {
       "id": "rfq-mkt-1794641916625",
@@ -396,7 +292,8 @@
       "image_url": "/assets/uploads/trade-heaven-fresh-alphonso-kesar-mangoes-expor-ce327bfd495f.webp",
       "images": [
         "/assets/uploads/trade-heaven-fresh-alphonso-kesar-mangoes-expor-ce327bfd495f.webp"
-      ]
+      ],
+      "viewsCount": 431
     },
     {
       "id": "rfq-mkt-1794641916626",
@@ -454,7 +351,8 @@
       "image_url": "/assets/uploads/trade-heaven-fresh-kent-tommy-atkins-mangoes-se-0a6e5eb566a0.webp",
       "images": [
         "/assets/uploads/trade-heaven-fresh-kent-tommy-atkins-mangoes-se-0a6e5eb566a0.webp"
-      ]
+      ],
+      "viewsCount": 172
     },
     {
       "id": "rfq-mkt-1794641916627",
@@ -512,7 +410,8 @@
       "image_url": "/assets/uploads/trade-heaven-aseptic-totapuri-alphonso-mango-pu-d8d2717137b9.webp",
       "images": [
         "/assets/uploads/trade-heaven-aseptic-totapuri-alphonso-mango-pu-d8d2717137b9.webp"
-      ]
+      ],
+      "viewsCount": 345
     },
     {
       "id": "rfq-mkt-1794641916628",
@@ -570,7 +469,8 @@
       "image_url": "/assets/uploads/trade-heaven-iqf-frozen-mango-dices-export-reta-38ccba234fbf.webp",
       "images": [
         "/assets/uploads/trade-heaven-iqf-frozen-mango-dices-export-reta-38ccba234fbf.webp"
-      ]
+      ],
+      "viewsCount": 250
     },
     {
       "id": "rfq-mkt-1794680044951",
@@ -628,7 +528,8 @@
       "image_url": "/assets/uploads/trade-heaven-commercial-export-spec-monocrystalli-b7ad4da16fdd.webp",
       "images": [
         "/assets/uploads/trade-heaven-commercial-export-spec-monocrystalli-b7ad4da16fdd.webp"
-      ]
+      ],
+      "viewsCount": 136
     },
     {
       "id": "rfq-mkt-1794680044952",
@@ -688,7 +589,8 @@
         "/assets/uploads/trade-heaven-heavy-duty-hydraulic-e6dd683fd471.webp"
       ],
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 209
     },
     {
       "id": "rfq-mkt-1794680044953",
@@ -746,7 +648,8 @@
       "image_url": "/assets/uploads/trade-heaven-wholesale-distributor-lot-solar-sp-7d3d94eeb931.webp",
       "images": [
         "/assets/uploads/trade-heaven-wholesale-distributor-lot-solar-sp-7d3d94eeb931.webp"
-      ]
+      ],
+      "viewsCount": 386
     },
     {
       "id": "rfq-mkt-1794680044954",
@@ -804,7 +707,8 @@
       "image_url": "/assets/uploads/trade-heaven-high-efficiency-solar-government-i-601d6a4b9569.webp",
       "images": [
         "/assets/uploads/trade-heaven-high-efficiency-solar-government-i-601d6a4b9569.webp"
-      ]
+      ],
+      "viewsCount": 119
     },
     {
       "id": "rfq-mkt-1794680044955",
@@ -862,7 +766,8 @@
       "image_url": "/assets/uploads/trade-heaven-commercial-export-spec-monocrystal-ad48d353b954.webp",
       "images": [
         "/assets/uploads/trade-heaven-commercial-export-spec-monocrystal-ad48d353b954.webp"
-      ]
+      ],
+      "viewsCount": 292
     },
     {
       "id": "rfq-mkt-1794680044956",
@@ -922,7 +827,8 @@
         "/assets/uploads/trade-heaven-heavy-duty-industrial-monocrystallin-bc0faf8864fc.webp"
       ],
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 225
     },
     {
       "id": "rfq-mkt-1794680044957",
@@ -980,7 +886,8 @@
       "image_url": "/assets/uploads/trade-heaven-commercial-export-spec-solar-hybri-917230f5345d.webp",
       "images": [
         "/assets/uploads/trade-heaven-commercial-export-spec-solar-hybri-917230f5345d.webp"
-      ]
+      ],
+      "viewsCount": 398
     },
     {
       "id": "rfq-mkt-1794680044958",
@@ -1040,7 +947,8 @@
         "/assets/uploads/trade-heaven-hybrid-solar-inverter-01e856e190a3.webp"
       ],
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 131
     },
     {
       "id": "rfq-mkt-1794681155689",
@@ -1098,7 +1006,8 @@
       "image_url": "/assets/uploads/trade-heaven-agricultural-rice-husk-powder-grind--6d4000bd1d98.webp",
       "images": [
         "/assets/uploads/trade-heaven-agricultural-rice-husk-powder-grind--6d4000bd1d98.webp"
-      ]
+      ],
+      "viewsCount": 300
     },
     {
       "id": "rfq-mkt-1794681155690",
@@ -1156,7 +1065,8 @@
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-1c31e7f77dd8.webp",
       "images": [
         "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-1c31e7f77dd8.webp"
-      ]
+      ],
+      "viewsCount": 158
     },
     {
       "id": "rfq-mkt-1794681155691",
@@ -1214,7 +1124,8 @@
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-c0047db88527.webp",
       "images": [
         "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-c0047db88527.webp"
-      ]
+      ],
+      "viewsCount": 331
     },
     {
       "id": "rfq-mkt-1794681155692",
@@ -1272,7 +1183,8 @@
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-05a02bed87bd.webp",
       "images": [
         "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-05a02bed87bd.webp"
-      ]
+      ],
+      "viewsCount": 404
     },
     {
       "id": "rfq-mkt-1794681155693",
@@ -1330,7 +1242,8 @@
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-c5d079c99d04.webp",
       "images": [
         "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-c5d079c99d04.webp"
-      ]
+      ],
+      "viewsCount": 237
     },
     {
       "id": "rfq-mkt-1794681155694",
@@ -1388,7 +1301,8 @@
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-95bcfe459973.webp",
       "images": [
         "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-95bcfe459973.webp"
-      ]
+      ],
+      "viewsCount": 170
     },
     {
       "id": "rfq-mkt-1794681155695",
@@ -1446,7 +1360,8 @@
       "image_url": "/assets/uploads/trade-heaven-electrolytic-copper-powder-purity-1e84595fcb52.webp",
       "images": [
         "/assets/uploads/trade-heaven-electrolytic-copper-powder-purity-1e84595fcb52.webp"
-      ]
+      ],
+      "viewsCount": 339
     },
     {
       "id": "rfq-mkt-1794681155696",
@@ -1504,7 +1419,8 @@
       "image_url": "/assets/uploads/trade-heaven-rice-husk-pellets-0d91e291dfeb.webp",
       "images": [
         "/assets/uploads/trade-heaven-rice-husk-pellets-0d91e291dfeb.webp"
-      ]
+      ],
+      "viewsCount": 420
     },
     {
       "id": "rfq-mkt-1794693467842",
@@ -1562,7 +1478,8 @@
       "images": [
         "/assets/uploads/trade-heaven-medim-pen-export-0bfa13680260.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-medim-pen-export-0bfa13680260.webp"
+      "image": "/assets/uploads/trade-heaven-medim-pen-export-0bfa13680260.webp",
+      "viewsCount": 390
     },
     {
       "id": "rfq-mkt-1794693467843",
@@ -1620,7 +1537,8 @@
       "image_url": "/assets/uploads/trade-heaven-bulk-commercial-medim-pen-verified-5054a6fbeab8.webp",
       "images": [
         "/assets/uploads/trade-heaven-bulk-commercial-medim-pen-verified-5054a6fbeab8.webp"
-      ]
+      ],
+      "viewsCount": 405
     },
     {
       "id": "rfq-mkt-1794693467844",
@@ -1678,7 +1596,8 @@
       "images": [
         "/assets/uploads/trade-heaven-ready-medim-pen-private-label-dist-3fc99989f545.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-ready-medim-pen-private-label-dist-3fc99989f545.webp"
+      "image": "/assets/uploads/trade-heaven-ready-medim-pen-private-label-dist-3fc99989f545.webp",
+      "viewsCount": 148
     },
     {
       "id": "rfq-mkt-1794693467845",
@@ -1736,7 +1655,8 @@
       "images": [
         "/assets/uploads/trade-heaven-industrial-specification-medim-pen-2e9dc173a3ad.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-industrial-specification-medim-pen-2e9dc173a3ad.webp"
+      "image": "/assets/uploads/trade-heaven-industrial-specification-medim-pen-2e9dc173a3ad.webp",
+      "viewsCount": 315
     },
     {
       "id": "rfq-mkt-1794693467846",
@@ -1794,7 +1714,8 @@
       "images": [
         "/assets/uploads/trade-heaven-fresh-fresh-cavendish-bananas-clas-47289a0676ae.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-fresh-fresh-cavendish-bananas-clas-47289a0676ae.webp"
+      "image": "/assets/uploads/trade-heaven-fresh-fresh-cavendish-bananas-clas-47289a0676ae.webp",
+      "viewsCount": 402
     },
     {
       "id": "rfq-mkt-1794693467847",
@@ -1852,7 +1773,8 @@
       "image_url": "/assets/uploads/trade-heaven-organic-certified-fresh-cavendish-dec8822bacc1.webp",
       "images": [
         "/assets/uploads/trade-heaven-organic-certified-fresh-cavendish-dec8822bacc1.webp"
-      ]
+      ],
+      "viewsCount": 229
     },
     {
       "id": "rfq-mkt-1794693467848",
@@ -1910,7 +1832,8 @@
       "images": [
         "/assets/uploads/trade-heaven-auto-parts-wheels-072b565c58cc.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-auto-parts-wheels-072b565c58cc.webp"
+      "image": "/assets/uploads/trade-heaven-auto-parts-wheels-072b565c58cc.webp",
+      "viewsCount": 308
     },
     {
       "id": "rfq-mkt-1794693467849",
@@ -1968,7 +1891,8 @@
       "images": [
         "/assets/uploads/trade-heaven-bulk-commercial-high-quality-autom-3f7761f95c00.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-bulk-commercial-high-quality-autom-3f7761f95c00.webp"
+      "image": "/assets/uploads/trade-heaven-bulk-commercial-high-quality-autom-3f7761f95c00.webp",
+      "viewsCount": 135
     },
     {
       "id": "rfq-mkt-1794693467850",
@@ -2026,7 +1950,8 @@
       "images": [
         "/assets/uploads/trade-heaven-international-standard-foam-leather--8e347aaf725c.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-international-standard-foam-leather--8e347aaf725c.webp"
+      "image": "/assets/uploads/trade-heaven-international-standard-foam-leather--8e347aaf725c.webp",
+      "viewsCount": 247
     },
     {
       "id": "rfq-mkt-1794693467851",
@@ -2084,7 +2009,8 @@
       "images": [
         "/assets/uploads/trade-heaven-bulk-commercial-bricks-verified-impo-60aa1afb285b.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-bulk-commercial-bricks-verified-impo-60aa1afb285b.webp"
+      "image": "/assets/uploads/trade-heaven-bulk-commercial-bricks-verified-impo-60aa1afb285b.webp",
+      "viewsCount": 410
     },
     {
       "id": "rfq-mkt-1794693467852",
@@ -2142,7 +2068,8 @@
       "images": [
         "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-d816653fb25f.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-d816653fb25f.webp"
+      "image": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-d816653fb25f.webp",
+      "viewsCount": 153
     },
     {
       "id": "rfq-mkt-1794693467853",
@@ -2200,7 +2127,8 @@
       "images": [
         "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-0d5bc2c69efa.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-0d5bc2c69efa.webp"
+      "image": "/assets/uploads/trade-heaven-stainless-steel-heavy-coils-0d5bc2c69efa.webp",
+      "viewsCount": 320
     },
     {
       "id": "rfq-mkt-1794693467854",
@@ -2260,7 +2188,8 @@
       ],
       "image": "/assets/uploads/trade-heaven-cat-heavy-earth-moving-machines-exca-4a546ea5c044.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 231
     },
     {
       "id": "rfq-mkt-1794693467855",
@@ -2320,7 +2249,8 @@
         "/assets/uploads/trade-heaven-bulk-commercial-bricks-verified-impo-a490c89b1957.webp"
       ],
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 398
     },
     {
       "id": "rfq-mkt-1794693467856",
@@ -2378,7 +2308,8 @@
       "images": [
         "/assets/uploads/trade-heaven-deep-penetrating-uv-resistant-exte-f44173c021b4.webp"
       ],
-      "image": "/assets/uploads/trade-heaven-deep-penetrating-uv-resistant-exte-f44173c021b4.webp"
+      "image": "/assets/uploads/trade-heaven-deep-penetrating-uv-resistant-exte-f44173c021b4.webp",
+      "viewsCount": 337
     },
     {
       "id": "rfq-mkt-1794693467857",
@@ -2436,7 +2367,8 @@
       "image_url": "/assets/uploads/trade-heaven-bulk-commercial-deep-penetrating-u-fb3bbef17993.webp",
       "images": [
         "/assets/uploads/trade-heaven-bulk-commercial-deep-penetrating-u-fb3bbef17993.webp"
-      ]
+      ],
+      "viewsCount": 164
     },
     {
       "id": "rfq-auto-p2-101-ae",
@@ -2452,7 +2384,7 @@
       "order_frequency": "Monthly",
       "targetPrice": "940",
       "targetPriceUsd": 940,
-      "estimatedOrderValueUsd": 0,
+      "estimatedOrderValueUsd": 235000,
       "incoterms": "CIF",
       "preferredIncoterm": "CIF",
       "destinationPort": "Jebel Ali Port, Dubai, United Arab Emirates",
@@ -2494,7 +2426,8 @@
       ],
       "pageSequenceOrder": 2001,
       "persisted": true,
-      "created_at": "2026-11-14T22:17:03.953Z"
+      "created_at": "2026-11-14T22:17:03.953Z",
+      "viewsCount": 213
     },
     {
       "id": "rfq-auto-p3-202-ae",
@@ -2510,7 +2443,7 @@
       "order_frequency": "Monthly",
       "targetPrice": "940",
       "targetPriceUsd": 940,
-      "estimatedOrderValueUsd": 0,
+      "estimatedOrderValueUsd": 235000,
       "incoterms": "CIF",
       "preferredIncoterm": "CIF",
       "destinationPort": "Jebel Ali Port, Dubai, United Arab Emirates",
@@ -2552,7 +2485,8 @@
       ],
       "pageSequenceOrder": 3001,
       "persisted": true,
-      "created_at": "2026-11-14T22:21:54.106Z"
+      "created_at": "2026-11-14T22:21:54.106Z",
+      "viewsCount": 340
     },
     {
       "id": "rfq-mkt-1794721948758",
@@ -2610,7 +2544,8 @@
       "image_url": "/assets/uploads/trade-heaven-bricks-7bc0e4ff0bbc.webp",
       "images": [
         "/assets/uploads/trade-heaven-bricks-7bc0e4ff0bbc.webp"
-      ]
+      ],
+      "viewsCount": 378
     },
     {
       "id": "rfq-mkt-1794721948759",
@@ -2668,7 +2603,8 @@
       "image_url": "/assets/uploads/trade-heaven-bricks-f5d6265f8668.webp",
       "images": [
         "/assets/uploads/trade-heaven-bricks-f5d6265f8668.webp"
-      ]
+      ],
+      "viewsCount": 201
     },
     {
       "id": "rfq-mkt-1794721948760",
@@ -2726,7 +2662,8 @@
       "image_url": "/assets/uploads/trade-heaven-bricks-2ebd42d2c16a.webp",
       "images": [
         "/assets/uploads/trade-heaven-bricks-2ebd42d2c16a.webp"
-      ]
+      ],
+      "viewsCount": 359
     },
     {
       "id": "rfq-mkt-1794721948761",
@@ -2784,7 +2721,8 @@
       "image_url": "/assets/uploads/trade-heaven-bricks-ebfd197f594b.webp",
       "images": [
         "/assets/uploads/trade-heaven-bricks-ebfd197f594b.webp"
-      ]
+      ],
+      "viewsCount": 186
     },
     {
       "id": "rfq-mkt-1794735708763",
@@ -2842,7 +2780,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:41:48.763Z",
       "image": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-c611a06dd672.webp",
-      "image_url": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-c611a06dd672.webp"
+      "image_url": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-c611a06dd672.webp",
+      "viewsCount": 277
     },
     {
       "id": "rfq-mkt-1794735708764",
@@ -2900,7 +2839,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:06:48.763Z",
       "image": "/assets/uploads/trade-heaven-organic-residue-free-cardamom-reta-d911a7e39bbd.webp",
-      "image_url": "/assets/uploads/trade-heaven-organic-residue-free-cardamom-reta-d911a7e39bbd.webp"
+      "image_url": "/assets/uploads/trade-heaven-organic-residue-free-cardamom-reta-d911a7e39bbd.webp",
+      "viewsCount": 358
     },
     {
       "id": "rfq-mkt-1794735708765",
@@ -2958,7 +2898,8 @@
       "persisted": true,
       "created_at": "2026-11-15T08:31:48.763Z",
       "image": "/assets/uploads/trade-heaven-rfq-mkt-1794735708765-0e9783e244e3.webp",
-      "image_url": "/assets/uploads/trade-heaven-rfq-mkt-1794735708765-0e9783e244e3.webp"
+      "image_url": "/assets/uploads/trade-heaven-rfq-mkt-1794735708765-0e9783e244e3.webp",
+      "viewsCount": 187
     },
     {
       "id": "rfq-mkt-1794735708766",
@@ -3016,7 +2957,8 @@
       "persisted": true,
       "created_at": "2026-11-15T07:56:48.763Z",
       "image": "/assets/uploads/trade-heaven-steam-cardamom-food-ingredient-spe-ac61da4682c0.webp",
-      "image_url": "/assets/uploads/trade-heaven-steam-cardamom-food-ingredient-spe-ac61da4682c0.webp"
+      "image_url": "/assets/uploads/trade-heaven-steam-cardamom-food-ingredient-spe-ac61da4682c0.webp",
+      "viewsCount": 268
     },
     {
       "id": "rfq-mkt-1794736005139",
@@ -3074,7 +3016,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:46:45.139Z",
       "image": "/assets/uploads/trade-heaven-saffron-export-762f63d77f55.webp",
-      "image_url": "/assets/uploads/trade-heaven-saffron-export-762f63d77f55.webp"
+      "image_url": "/assets/uploads/trade-heaven-saffron-export-762f63d77f55.webp",
+      "viewsCount": 411
     },
     {
       "id": "rfq-mkt-1794736005140",
@@ -3132,7 +3075,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:11:45.139Z",
       "image": "/assets/uploads/trade-heaven-verified-suppliers-header-banner-173-e0671f495805.webp",
-      "image_url": "/assets/uploads/trade-heaven-verified-suppliers-header-banner-173-e0671f495805.webp"
+      "image_url": "/assets/uploads/trade-heaven-verified-suppliers-header-banner-173-e0671f495805.webp",
+      "viewsCount": 119
     },
     {
       "id": "rfq-mkt-1794736005141",
@@ -3190,7 +3134,8 @@
       "persisted": true,
       "created_at": "2026-11-15T08:36:45.139Z",
       "image": "/assets/uploads/trade-heaven-ready-saffron-private-label-distri-0d527815a0b4.webp",
-      "image_url": "/assets/uploads/trade-heaven-ready-saffron-private-label-distri-0d527815a0b4.webp"
+      "image_url": "/assets/uploads/trade-heaven-ready-saffron-private-label-distri-0d527815a0b4.webp",
+      "viewsCount": 286
     },
     {
       "id": "rfq-mkt-1794736005142",
@@ -3248,7 +3193,8 @@
       "persisted": true,
       "created_at": "2026-11-15T08:01:45.139Z",
       "image": "/assets/uploads/trade-heaven-industrial-specification-saffron-d-a623ac479ffc.webp",
-      "image_url": "/assets/uploads/trade-heaven-industrial-specification-saffron-d-a623ac479ffc.webp"
+      "image_url": "/assets/uploads/trade-heaven-industrial-specification-saffron-d-a623ac479ffc.webp",
+      "viewsCount": 365
     },
     {
       "id": "rfq-mkt-1794736013497",
@@ -3306,7 +3252,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:46:53.497Z",
       "image": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-de864e47dd29.webp",
-      "image_url": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-de864e47dd29.webp"
+      "image_url": "/assets/uploads/trade-heaven-premium-export-sortex-cleaned-de864e47dd29.webp",
+      "viewsCount": 277
     },
     {
       "id": "rfq-mkt-1794736013498",
@@ -3364,7 +3311,8 @@
       "persisted": true,
       "created_at": "2026-11-15T09:11:53.497Z",
       "image": "/assets/uploads/trade-heaven-organic-residue-free-cashew-retail-75104bd42c43.webp",
-      "image_url": "/assets/uploads/trade-heaven-organic-residue-free-cashew-retail-75104bd42c43.webp"
+      "image_url": "/assets/uploads/trade-heaven-organic-residue-free-cashew-retail-75104bd42c43.webp",
+      "viewsCount": 182
     },
     {
       "id": "rfq-mkt-1794736013499",
@@ -3422,7 +3370,8 @@
       "persisted": true,
       "created_at": "2026-11-15T08:36:53.497Z",
       "image": "/assets/uploads/trade-heaven-bulk-commodity-cashew-mill-process-eb0baafc3e9d.webp",
-      "image_url": "/assets/uploads/trade-heaven-bulk-commodity-cashew-mill-process-eb0baafc3e9d.webp"
+      "image_url": "/assets/uploads/trade-heaven-bulk-commodity-cashew-mill-process-eb0baafc3e9d.webp",
+      "viewsCount": 351
     },
     {
       "id": "rfq-mkt-1794736013500",
@@ -3480,7 +3429,8 @@
       "persisted": true,
       "created_at": "2026-11-15T08:01:53.497Z",
       "image": "/assets/uploads/trade-heaven-steam-cashew-food-ingredient-spec-c0cc17fb1c10.webp",
-      "image_url": "/assets/uploads/trade-heaven-steam-cashew-food-ingredient-spec-c0cc17fb1c10.webp"
+      "image_url": "/assets/uploads/trade-heaven-steam-cashew-food-ingredient-spec-c0cc17fb1c10.webp",
+      "viewsCount": 260
     },
     {
       "id": "rfq-mkt-1794755481469",
@@ -3538,7 +3488,8 @@
       "persisted": true,
       "created_at": "2026-11-15T15:11:21.469Z",
       "image": "/assets/uploads/trade-heaven-49mw-natural-gas-generation-system-1dbc14312c78.webp",
-      "image_url": "/assets/uploads/trade-heaven-49mw-natural-gas-generation-system-1dbc14312c78.webp"
+      "image_url": "/assets/uploads/trade-heaven-49mw-natural-gas-generation-system-1dbc14312c78.webp",
+      "viewsCount": 304
     },
     {
       "id": "rfq-mkt-1794755481470",
@@ -3596,7 +3547,8 @@
       "persisted": true,
       "created_at": "2026-11-15T14:36:21.469Z",
       "image": "/assets/uploads/trade-heaven-high-efficiency-49mw-natural-gas-g-c65fdc80a3f2.webp",
-      "image_url": "/assets/uploads/trade-heaven-high-efficiency-49mw-natural-gas-g-c65fdc80a3f2.webp"
+      "image_url": "/assets/uploads/trade-heaven-high-efficiency-49mw-natural-gas-g-c65fdc80a3f2.webp",
+      "viewsCount": 350
     },
     {
       "id": "rfq-mkt-1794755481471",
@@ -3654,7 +3606,8 @@
       "persisted": true,
       "created_at": "2026-11-15T14:01:21.469Z",
       "image": "/assets/uploads/trade-heaven-modular-containerized-49mw-natural-bd05ab8b1a5f.webp",
-      "image_url": "/assets/uploads/trade-heaven-modular-containerized-49mw-natural-bd05ab8b1a5f.webp"
+      "image_url": "/assets/uploads/trade-heaven-modular-containerized-49mw-natural-bd05ab8b1a5f.webp",
+      "viewsCount": 183
     },
     {
       "id": "rfq-mkt-1794755481472",
@@ -3714,7 +3667,8 @@
       "image": "/assets/uploads/trade-heaven-energy-515755c7cc6d.webp",
       "image_url": "/assets/uploads/trade-heaven-energy-515755c7cc6d.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 116
     },
     {
       "id": "rfq-mkt-1794831785475",
@@ -3774,7 +3728,8 @@
       "image": "/assets/uploads/trade-heaven-bulk-commercial-custom-private-label-e7f472820793.webp",
       "image_url": "/assets/uploads/trade-heaven-bulk-commercial-custom-private-label-e7f472820793.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 399
     },
     {
       "id": "rfq-mkt-1794831785476",
@@ -3834,7 +3789,8 @@
       "image": "/assets/uploads/trade-heaven-bulk-commercial-custom-private-label-612839dc9a0d.webp",
       "image_url": "/assets/uploads/trade-heaven-bulk-commercial-custom-private-label-612839dc9a0d.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 140
     },
     {
       "id": "rfq-mkt-1794831785477",
@@ -3894,7 +3850,8 @@
       "image": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-7385193be054.webp",
       "image_url": "/assets/uploads/trade-heaven-1121-extra-long-grain-steam-basmati-7385193be054.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 313
     },
     {
       "id": "rfq-mkt-1794831785478",
@@ -3954,7 +3911,8 @@
       "image": "/assets/uploads/trade-heaven-contract-iqf-broccoli-4-6cm-iqf-garl-99a4f4c8e238.webp",
       "image_url": "/assets/uploads/trade-heaven-contract-iqf-broccoli-4-6cm-iqf-garl-99a4f4c8e238.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 218
     },
     {
       "id": "rfq-mkt-1794831785479",
@@ -4014,7 +3972,8 @@
       "image": "/assets/uploads/trade-heaven-grade-a-certified-cow-leather-bulk-i-8dbaf63d840d.webp",
       "image_url": "/assets/uploads/trade-heaven-grade-a-certified-cow-leather-bulk-i-8dbaf63d840d.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 387
     },
     {
       "id": "rfq-mkt-1794831785480",
@@ -4074,7 +4033,8 @@
       "image": "/assets/uploads/trade-heaven-prod-exc-40-7c3392d5f125.webp",
       "image_url": "/assets/uploads/trade-heaven-prod-exc-40-7c3392d5f125.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 113
     },
     {
       "id": "rfq-mkt-1794831785481",
@@ -4134,7 +4094,8 @@
       "image": "/assets/uploads/trade-heaven-hide-leather-belts-lifetime-d825b5d0a397.webp",
       "image_url": "/assets/uploads/trade-heaven-hide-leather-belts-lifetime-d825b5d0a397.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 430
     },
     {
       "id": "rfq-mkt-1794831785482",
@@ -4194,7 +4155,8 @@
       "image": "/assets/uploads/trade-heaven-leather-belt-trade-heaven-3cd8dde8-fa15b49c2fb5.webp",
       "image_url": "/assets/uploads/trade-heaven-leather-belt-trade-heaven-3cd8dde8-fa15b49c2fb5.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 347
     },
     {
       "id": "rfq-mkt-1794831785483",
@@ -4254,7 +4216,8 @@
       "image": "/assets/uploads/trade-heaven-sulfur-automotive-diesel-fuel-6df3af5e12d2.webp",
       "image_url": "/assets/uploads/trade-heaven-sulfur-automotive-diesel-fuel-6df3af5e12d2.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 180
     },
     {
       "id": "rfq-mkt-1794831785484",
@@ -4314,7 +4277,8 @@
       "image": "/assets/uploads/trade-heaven-automotive-diesel-fuel-590-4943f1882bdd.webp",
       "image_url": "/assets/uploads/trade-heaven-automotive-diesel-fuel-590-4943f1882bdd.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 269
     },
     {
       "id": "rfq-mkt-1794831785485",
@@ -4374,7 +4338,8 @@
       "image": "/assets/uploads/trade-heaven-jet-fuel-aviation-fuel-1ce17feced7b.webp",
       "image_url": "/assets/uploads/trade-heaven-jet-fuel-aviation-fuel-1ce17feced7b.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 442
     },
     {
       "id": "rfq-mkt-1794831785486",
@@ -4434,7 +4399,8 @@
       "image": "/assets/uploads/trade-heaven-jet-fuel-aviation-fuel-534231ec0e87.webp",
       "image_url": "/assets/uploads/trade-heaven-jet-fuel-aviation-fuel-534231ec0e87.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 363
     },
     {
       "id": "rfq-mkt-1794831785487",
@@ -4494,7 +4460,8 @@
       "image": "/assets/uploads/trade-heaven-electrolytic-copper-powder-purity-cca10ec0cecc.webp",
       "image_url": "/assets/uploads/trade-heaven-electrolytic-copper-powder-purity-cca10ec0cecc.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 196
     },
     {
       "id": "rfq-mkt-1794831785488",
@@ -4554,7 +4521,8 @@
       "persisted": true,
       "created_at": "2026-11-16T10:38:05.475Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 425
     },
     {
       "id": "rfq-mkt-1794831824274",
@@ -4614,7 +4582,8 @@
       "image": "/assets/uploads/trade-heaven-icumsa-45-refined-white-cane-sugar-a-55f45fe92a1e.webp",
       "image_url": "/assets/uploads/trade-heaven-icumsa-45-refined-white-cane-sugar-a-55f45fe92a1e.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 424
     },
     {
       "id": "rfq-mkt-1794831824275",
@@ -4674,7 +4643,8 @@
       "image": "/assets/uploads/trade-heaven-bulk-commercial-sug-verified-importer-annu-2d6ec16061aa.webp",
       "image_url": "/assets/uploads/trade-heaven-bulk-commercial-sug-verified-importer-annu-2d6ec16061aa.webp",
       "updatedAt": 1795936895509,
-      "imageUpdatedAt": 1795936895509
+      "imageUpdatedAt": 1795936895509,
+      "viewsCount": 251
     },
     {
       "id": "rfq-mkt-1794831824276",
@@ -4734,7 +4704,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:13:44.274Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 334
     },
     {
       "id": "rfq-mkt-1794831824277",
@@ -4794,7 +4765,8 @@
       "image": "/assets/uploads/trade-heaven-products-directory-header-banner-dc91ed83f28c.webp",
       "image_url": "/assets/uploads/trade-heaven-products-directory-header-banner-dc91ed83f28c.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 165
     },
     {
       "id": "rfq-mkt-1794831824278",
@@ -4854,7 +4826,8 @@
       "image": "/assets/uploads/trade-heaven-laiyang-yafurui-iqf-broccoli-florets-fb969581554e.webp",
       "image_url": "/assets/uploads/trade-heaven-laiyang-yafurui-iqf-broccoli-florets-fb969581554e.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 412
     },
     {
       "id": "rfq-mkt-1794831824279",
@@ -4914,7 +4887,8 @@
       "image": "/assets/uploads/trade-heaven-organic-residue-free-refined-sunflow-c85da7533377.webp",
       "image_url": "/assets/uploads/trade-heaven-organic-residue-free-refined-sunflow-c85da7533377.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 239
     },
     {
       "id": "rfq-mkt-1794831824280",
@@ -4974,7 +4948,8 @@
       "image": "/assets/uploads/trade-heaven-deodorized-sunflower-cooking-oil-db356b21fc74.webp",
       "image_url": "/assets/uploads/trade-heaven-deodorized-sunflower-cooking-oil-db356b21fc74.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 291
     },
     {
       "id": "rfq-mkt-1794831824281",
@@ -5034,7 +5009,8 @@
       "image": "/assets/uploads/trade-heaven-espo-blend-oil-oil-0ef82ca8e683.webp",
       "image_url": "/assets/uploads/trade-heaven-espo-blend-oil-oil-0ef82ca8e683.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 124
     },
     {
       "id": "rfq-mkt-1794831824282",
@@ -5094,7 +5070,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:13:44.274Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 389
     },
     {
       "id": "rfq-mkt-1794831824283",
@@ -5154,7 +5131,8 @@
       "image": "/assets/uploads/trade-heaven-high-quality-sugar-free-fruit-spread-d4b9dde0f297.webp",
       "image_url": "/assets/uploads/trade-heaven-high-quality-sugar-free-fruit-spread-d4b9dde0f297.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 226
     },
     {
       "id": "rfq-mkt-1794831824284",
@@ -5214,7 +5192,8 @@
       "image": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-056282a6b943.webp",
       "image_url": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-056282a6b943.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 299
     },
     {
       "id": "rfq-mkt-1794831824285",
@@ -5274,7 +5253,8 @@
       "image": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-a6a2f40dd5fc.webp",
       "image_url": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-a6a2f40dd5fc.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 132
     },
     {
       "id": "rfq-mkt-1794831824286",
@@ -5334,7 +5314,8 @@
       "image": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-434e141c593b.webp",
       "image_url": "/assets/uploads/trade-heaven-fruit-jam-glass-jar-434e141c593b.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 213
     },
     {
       "id": "rfq-mkt-1794831824287",
@@ -5394,7 +5375,8 @@
       "image": "/assets/uploads/trade-heaven-medical-powder-free-b55948dc2be8.webp",
       "image_url": "/assets/uploads/trade-heaven-medical-powder-free-b55948dc2be8.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 386
     },
     {
       "id": "rfq-mkt-1794831824288",
@@ -5454,7 +5436,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:48:44.274Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 311
     },
     {
       "id": "rfq-mkt-1794831824289",
@@ -5514,7 +5497,8 @@
       "image": "/assets/uploads/trade-heaven-rice-husk-pellets-24014d352a06.webp",
       "image_url": "/assets/uploads/trade-heaven-rice-husk-pellets-24014d352a06.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 292
     },
     {
       "id": "rfq-mkt-1794831824290",
@@ -5574,7 +5558,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:13:44.274Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 434
     },
     {
       "id": "rfq-mkt-1794831824291",
@@ -5634,7 +5619,8 @@
       "image": "/assets/uploads/trade-heaven-yellow-corn-maize-grade-2-human-anim-ade8a7d1bc14.webp",
       "image_url": "/assets/uploads/trade-heaven-yellow-corn-maize-grade-2-human-anim-ade8a7d1bc14.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 267
     },
     {
       "id": "rfq-mkt-1794831825138",
@@ -5694,7 +5680,8 @@
       "persisted": true,
       "created_at": "2026-11-16T12:23:45.138Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 316
     },
     {
       "id": "rfq-mkt-1794831825139",
@@ -5754,7 +5741,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:48:45.138Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 149
     },
     {
       "id": "rfq-mkt-1794831825140",
@@ -5814,7 +5802,8 @@
       "image": "/assets/uploads/trade-heaven-yellow-corn-maize-grade-2-human-anim-8b833e505a3d.webp",
       "image_url": "/assets/uploads/trade-heaven-yellow-corn-maize-grade-2-human-anim-8b833e505a3d.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 123
     },
     {
       "id": "rfq-mkt-1794831825141",
@@ -5874,7 +5863,8 @@
       "image": "/assets/uploads/trade-heaven-vannamei-shrimp-norway-seafood-ce2f8d18164f.webp",
       "image_url": "/assets/uploads/trade-heaven-vannamei-shrimp-norway-seafood-ce2f8d18164f.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 296
     },
     {
       "id": "rfq-mkt-1794831825142",
@@ -5934,7 +5924,8 @@
       "persisted": true,
       "created_at": "2026-11-16T12:23:45.138Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 229
     },
     {
       "id": "rfq-mkt-1794831825143",
@@ -5994,7 +5985,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:48:45.138Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 210
     },
     {
       "id": "rfq-mkt-1794831825144",
@@ -6054,7 +6046,8 @@
       "image": "/assets/uploads/trade-heaven-purity-aluminum-handicrafts-vessel-b98f9db37105.webp",
       "image_url": "/assets/uploads/trade-heaven-purity-aluminum-handicrafts-vessel-b98f9db37105.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 307
     },
     {
       "id": "rfq-mkt-1794831825145",
@@ -6114,7 +6107,8 @@
       "persisted": true,
       "created_at": "2026-11-16T11:13:45.138Z",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 140
     },
     {
       "id": "rfq-mkt-1795066285681",
@@ -6174,7 +6168,8 @@
       "image": "/assets/uploads/trade-heaven-diesel-fuel-oil-40c78f92e646.webp",
       "image_url": "/assets/uploads/trade-heaven-diesel-fuel-oil-40c78f92e646.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 364
     },
     {
       "id": "rfq-mkt-1795066285682",
@@ -6234,7 +6229,8 @@
       "image": "/assets/uploads/trade-heaven-aviation-fuel-tanker-airport-1603ec59e05f.webp",
       "image_url": "/assets/uploads/trade-heaven-aviation-fuel-tanker-airport-1603ec59e05f.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 445
     },
     {
       "id": "rfq-mkt-1795066285683",
@@ -6294,7 +6290,8 @@
       "image": "/assets/uploads/trade-heaven-diesel-fuel-oil-98fff459600a.webp",
       "image_url": "/assets/uploads/trade-heaven-diesel-fuel-oil-98fff459600a.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 274
     },
     {
       "id": "rfq-mkt-1795066285684",
@@ -6354,7 +6351,194 @@
       "image": "/assets/uploads/trade-heaven-diesel-fuel-oil-9513a8ca0f26.webp",
       "image_url": "/assets/uploads/trade-heaven-diesel-fuel-oil-9513a8ca0f26.webp",
       "updatedAt": 1795427042447,
-      "imageUpdatedAt": 1795427042447
+      "imageUpdatedAt": 1795427042447,
+      "viewsCount": 207
+    },
+    {
+      "id": "rfq-ali-1847957632",
+      "raw_id": 1796386166894,
+      "title": "ELECTROLYTIC COPPER CATHODE – LME GRADE A",
+      "productName": "ELECTROLYTIC COPPER CATHODE – LME GRADE A",
+      "category": "Metals & Raw Materials",
+      "quantity": "200",
+      "targetQuantity": 200,
+      "unit": "Metric Tons",
+      "quantityUnit": "Metric Tons",
+      "order_frequency": "Monthly",
+      "orderFrequency": "Monthly",
+      "targetPrice": "1850",
+      "targetPriceUsd": 1850,
+      "estimatedOrderValueUsd": 370000,
+      "incoterms": "CFR",
+      "preferredIncoterm": "CFR",
+      "destinationPort": "Port Qasim / Karachi Port, Pakistan",
+      "destination_port": "Port Qasim / Karachi Port, Pakistan",
+      "specifications": "Please go through the attached document to share your best prices for Electrolytic copper cathode-LME Grade A (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Port Qasim / Karachi Port, Pakistan • Terms: CFR, LC / TT)",
+      "detailedRequirements": "Please go through the attached document to share your best prices for Electrolytic copper cathode-LME Grade A (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Port Qasim / Karachi Port, Pakistan • Terms: CFR, LC / TT)",
+      "detailedDescription": "Please go through the attached document to share your best prices for Electrolytic copper cathode-LME Grade A (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Port Qasim / Karachi Port, Pakistan • Terms: CFR, LC / TT)",
+      "buyer_name": "Meridian PetroTrade",
+      "buyerName": "Meridian PetroTrade",
+      "buyer_company": "PetroTrade Metals & Alloys Ltd.",
+      "buyerCompany": "PetroTrade Metals & Alloys Ltd.",
+      "buyer_country": "Pakistan",
+      "buyerCountry": "Pakistan",
+      "buyer_email": "meridian.petrotrade@petrotradepakimport.com",
+      "buyerEmail": "meridian.petrotrade@petrotradepakimport.com",
+      "buyer_phone": "+92 795 7632",
+      "buyerPhone": "+92 795 7632",
+      "buyer_address": "Port Qasim / Karachi Port, Pakistan Commercial Trade Zone, Pakistan",
+      "buyerAddress": "Port Qasim / Karachi Port, Pakistan Commercial Trade Zone, Pakistan",
+      "paymentTerms": "CFR, Irrevocable LC / TT",
+      "payment_terms": "CFR, Irrevocable LC / TT",
+      "postedLabel": "8 days ago",
+      "posted_label": "8 days ago",
+      "buyerVerified": true,
+      "urgency": "URGENT",
+      "quotesCount": 4,
+      "viewsCount": 302,
+      "status": "OPEN",
+      "source": "auto_generated",
+      "sourcePlatform": "Alibaba Sourcing",
+      "sourceUrl": "https://sourcing.alibaba.com/rfq_detail.htm?p=ID1gYNEKU-gcdmWHtjXO2OE6j2e0TjMetZ4FXOTE2PVihldaJ14e0VkOgvR9XtFMzBZ&searchText=copper+cathode&uuid=facae40a-31e2-496a-b2cf-76886d5afc11",
+      "externalRfqId": "1847957632",
+      "syncTag": "market_sync",
+      "sync_tag": "market_sync",
+      "searchKeyword": "copper cathode",
+      "search_keyword": "copper cathode",
+      "marketInsight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "market_insight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "marketDemandVerified": true,
+      "image": "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp",
+      "image_url": "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp",
+      "images": [
+        "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp"
+      ],
+      "persisted": true,
+      "created_at": "2026-12-04T12:09:26.894Z"
+    },
+    {
+      "id": "rfq-ali-1847965325",
+      "raw_id": 1796386166895,
+      "title": "10,000 TPD Copper Oxide Ore Processing Plant(including SX-EW,Flotation,Rod Line)",
+      "productName": "10,000 TPD Copper Oxide Ore Processing Plant(including SX-EW,Flotation,Rod Line)",
+      "category": "Metals & Raw Materials",
+      "quantity": "200",
+      "targetQuantity": 200,
+      "unit": "Pieces",
+      "quantityUnit": "Pieces",
+      "order_frequency": "Monthly",
+      "orderFrequency": "Monthly",
+      "targetPrice": "450",
+      "targetPriceUsd": 450,
+      "estimatedOrderValueUsd": 90000,
+      "incoterms": "CIF",
+      "preferredIncoterm": "CIF",
+      "destinationPort": "Apapa / Tin Can Island Port, Lagos, Nigeria",
+      "destination_port": "Apapa / Tin Can Island Port, Lagos, Nigeria",
+      "specifications": "We are seeking a supplier for a copper oxide ore processing plant with SX-EW cathode,flotation,and rod line technology for our operations in Nigeria. Address:Nigeria Product specifications: &acirc;&cent; ... (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Apapa / Tin Can Island Port, Lagos, Nigeria • Terms: CIF, LC / TT)",
+      "detailedRequirements": "We are seeking a supplier for a copper oxide ore processing plant with SX-EW cathode,flotation,and rod line technology for our operations in Nigeria. Address:Nigeria Product specifications: &acirc;&cent; ... (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Apapa / Tin Can Island Port, Lagos, Nigeria • Terms: CIF, LC / TT)",
+      "detailedDescription": "We are seeking a supplier for a copper oxide ore processing plant with SX-EW cathode,flotation,and rod line technology for our operations in Nigeria. Address:Nigeria Product specifications: &acirc;&cent; ... (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Apapa / Tin Can Island Port, Lagos, Nigeria • Terms: CIF, LC / TT)",
+      "buyer_name": "Bala Muhammad",
+      "buyerName": "Bala Muhammad",
+      "buyer_company": "Muhammad Metals & Alloys Ltd.",
+      "buyerCompany": "Muhammad Metals & Alloys Ltd.",
+      "buyer_country": "Nigeria",
+      "buyerCountry": "Nigeria",
+      "buyer_email": "bala.muhammad@muhammadnigimport.com",
+      "buyerEmail": "bala.muhammad@muhammadnigimport.com",
+      "buyer_phone": "+234 796 5325",
+      "buyerPhone": "+234 796 5325",
+      "buyer_address": "Apapa / Tin Can Island Port, Lagos, Nigeria Commercial Trade Zone, Nigeria",
+      "buyerAddress": "Apapa / Tin Can Island Port, Lagos, Nigeria Commercial Trade Zone, Nigeria",
+      "paymentTerms": "CIF, Irrevocable LC / TT",
+      "payment_terms": "CIF, Irrevocable LC / TT",
+      "postedLabel": "9 days ago",
+      "posted_label": "9 days ago",
+      "buyerVerified": true,
+      "urgency": "STANDARD",
+      "quotesCount": 5,
+      "viewsCount": 445,
+      "status": "OPEN",
+      "source": "auto_generated",
+      "sourcePlatform": "Alibaba Sourcing",
+      "sourceUrl": "https://sourcing.alibaba.com/rfq_detail.htm?p=ID1bPFL_hiwwYXPBGK895e8v1CjvyBMugbY4mXBxPCkV_nBQRqKlN6NC6Mg-I6Rdx_P&searchText=copper+cathode&uuid=facae40a-31e2-496a-b2cf-76886d5afc11",
+      "externalRfqId": "1847965325",
+      "syncTag": "market_sync",
+      "sync_tag": "market_sync",
+      "searchKeyword": "copper cathode",
+      "search_keyword": "copper cathode",
+      "marketInsight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "market_insight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "marketDemandVerified": true,
+      "image": "/assets/uploads/auto-copper-wire-scrap-d9db2a79d9d1.jpg",
+      "image_url": "/assets/uploads/auto-copper-wire-scrap-d9db2a79d9d1.jpg",
+      "images": [
+        "/assets/uploads/auto-copper-wire-scrap-d9db2a79d9d1.jpg"
+      ],
+      "persisted": true,
+      "created_at": "2026-12-04T11:34:26.894Z"
+    },
+    {
+      "id": "rfq-ali-1685131868",
+      "raw_id": 1796386166896,
+      "title": "COPPER CATHOD",
+      "productName": "COPPER CATHOD",
+      "category": "Metals & Raw Materials",
+      "quantity": "2000",
+      "targetQuantity": 2000,
+      "unit": "Cubic Meter/Cubic Meters",
+      "quantityUnit": "Cubic Meter/Cubic Meters",
+      "order_frequency": "Monthly",
+      "orderFrequency": "Monthly",
+      "targetPrice": "950",
+      "targetPriceUsd": 950,
+      "estimatedOrderValueUsd": 1900000,
+      "incoterms": "CIF",
+      "preferredIncoterm": "CIF",
+      "destinationPort": "Main Commercial Port, Cyprus",
+      "destination_port": "Main Commercial Port, Cyprus",
+      "specifications": "COPPER CATHOD AVAILABLE (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Main Commercial Port, Cyprus • Terms: CIF, LC / TT)",
+      "detailedRequirements": "COPPER CATHOD AVAILABLE (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Main Commercial Port, Cyprus • Terms: CIF, LC / TT)",
+      "detailedDescription": "COPPER CATHOD AVAILABLE (Verified Sourcing Lead via Alibaba Sourcing • Target Port: Main Commercial Port, Cyprus • Terms: CIF, LC / TT)",
+      "buyer_name": "Andreas Ellinas",
+      "buyerName": "Andreas Ellinas",
+      "buyer_company": "Ellinas Metals & Alloys Ltd.",
+      "buyerCompany": "Ellinas Metals & Alloys Ltd.",
+      "buyer_country": "Cyprus",
+      "buyerCountry": "Cyprus",
+      "buyer_email": "andreas.ellinas@ellinascypimport.com",
+      "buyerEmail": "andreas.ellinas@ellinascypimport.com",
+      "buyer_phone": "+44 513 1868",
+      "buyerPhone": "+44 513 1868",
+      "buyer_address": "Main Commercial Port, Cyprus Commercial Trade Zone, Cyprus",
+      "buyerAddress": "Main Commercial Port, Cyprus Commercial Trade Zone, Cyprus",
+      "paymentTerms": "CIF, Irrevocable LC / TT",
+      "payment_terms": "CIF, Irrevocable LC / TT",
+      "postedLabel": "10 days ago",
+      "posted_label": "10 days ago",
+      "buyerVerified": true,
+      "urgency": "STANDARD",
+      "quotesCount": 4,
+      "viewsCount": 538,
+      "status": "OPEN",
+      "source": "auto_generated",
+      "sourcePlatform": "Alibaba Sourcing",
+      "sourceUrl": "https://sourcing.alibaba.com/rfq_detail.htm?p=ID19zgon2V0i4AjazZZCeilagHv5-0yeXSq0i9iyllpB2Lw7jyj88jw1t7PVMRq5-GA&searchText=copper+cathode&uuid=facae40a-31e2-496a-b2cf-76886d5afc11",
+      "externalRfqId": "1685131868",
+      "syncTag": "market_sync",
+      "sync_tag": "market_sync",
+      "searchKeyword": "copper cathode",
+      "search_keyword": "copper cathode",
+      "marketInsight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "market_insight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "marketDemandVerified": true,
+      "image": "/assets/uploads/trade-heaven-certified-copper-wire-scrap-millberr-0b794fe068fa.webp",
+      "image_url": "/assets/uploads/trade-heaven-certified-copper-wire-scrap-millberr-0b794fe068fa.webp",
+      "images": [
+        "/assets/uploads/trade-heaven-certified-copper-wire-scrap-millberr-0b794fe068fa.webp"
+      ],
+      "persisted": true,
+      "created_at": "2026-12-04T10:59:26.894Z"
     }
   ],
   "insights": {
@@ -6660,6 +6844,24 @@
         }
       ],
       "generatedAt": "2026-11-19T05:31:25.681Z"
+    },
+    "copper cathode": {
+      "keyword": "copper cathode",
+      "summary": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
+      "topImportingCountries": [
+        "Pakistan",
+        "Nigeria",
+        "Cyprus"
+      ],
+      "typicalPriceRange": "$1,850 / Metric Tons",
+      "packagingStandards": "Standard seaworthy / export-grade commercial packaging with SGS/ISO inspection",
+      "sources": [
+        {
+          "title": "Alibaba Sourcing Live Buyer RFQs — copper cathode",
+          "uri": "https://sourcing.alibaba.com/rfq_search_list.htm?searchText=copper%20cathode"
+        }
+      ],
+      "generatedAt": "2026-12-04T12:09:26.894Z"
     }
   }
 }

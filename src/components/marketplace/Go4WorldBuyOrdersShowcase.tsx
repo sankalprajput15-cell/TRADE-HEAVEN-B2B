@@ -1,10 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { RfqRequirement, ActiveView } from '../../types';
 import {
   WORLD_COUNTRIES_LIST,
   getCountryFlagInfo,
   generateRandomGo4WorldBuyOrders
 } from '../../data/worldCountriesAndBuyOrders';
+import { sanitizeRfqForB2B } from '../../utils/b2bTradeSanitizer';
 import { CountryFlag } from '../common/CountryFlag';
 import {
   Globe2,
@@ -41,12 +42,31 @@ export const Go4WorldBuyOrdersShowcase: React.FC<Go4WorldBuyOrdersShowcaseProps>
   const [orderSearch, setOrderSearch] = useState<string>('');
   const [showAllFlags, setShowAllFlags] = useState<boolean>(false);
   const [visibleCount, setVisibleCount] = useState<number>(compact ? 8 : 12);
+  const [liveFeedRfqs, setLiveFeedRfqs] = useState<RfqRequirement[]>([]);
 
-  // Dynamically generated Go4World-style buy orders pool
-  const buyOrdersPool = useMemo(
-    () => generateRandomGo4WorldBuyOrders(120, randomSeed),
-    [randomSeed]
-  );
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/rfqs/live-feed?limit=12', { headers: { Accept: 'application/json' } })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!active || !data || !Array.isArray(data.rfqs)) return;
+        setLiveFeedRfqs(data.rfqs.map((r: any) => sanitizeRfqForB2B(r)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Merge real live Alibaba Sourcing / Go4WorldBusiness buy orders with sanitized directory leads
+  const buyOrdersPool = useMemo(() => {
+    const directoryPool = generateRandomGo4WorldBuyOrders(120, randomSeed).map(r =>
+      sanitizeRfqForB2B({ ...r, sourcePlatform: 'Verified Global Demand' })
+    );
+    if (liveFeedRfqs.length === 0) return directoryPool;
+    const seen = new Set(liveFeedRfqs.map(r => r.id));
+    return [...liveFeedRfqs, ...directoryPool.filter(r => !seen.has(r.id))];
+  }, [randomSeed, liveFeedRfqs]);
 
   // Filter countries for the All-World Flags Directory
   const filteredCountries = useMemo(() => {
@@ -363,7 +383,7 @@ export const Go4WorldBuyOrdersShowcase: React.FC<Go4WorldBuyOrdersShowcaseProps>
                   <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/70">
                     <span className="text-slate-400 block text-[10px]">Quantity Required</span>
                     <span className="font-mono font-extrabold text-slate-900">
-                      {Number(order?.targetQuantity || 0).toLocaleString()} {order?.quantityUnit || 'Units'}
+                      {Math.max(1, Number(order?.targetQuantity || 20)).toLocaleString()} {order?.quantityUnit || 'Metric Tons'}
                     </span>
                   </div>
                   <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/70">

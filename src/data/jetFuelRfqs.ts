@@ -124,7 +124,7 @@ export const GLOBAL_JET_FUEL_RFQS: any[] = [
     destinationPort: 'Port of Vancouver, Canada',
     paymentTerms: 'DLC MT700',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-jet-5',
@@ -224,7 +224,7 @@ export const GLOBAL_JET_FUEL_RFQS: any[] = [
     destinationPort: 'Port of Durban, South Africa',
     paymentTerms: 'O/A 30 Days',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-jet-9',
@@ -849,7 +849,7 @@ export const GLOBAL_JET_FUEL_RFQS: any[] = [
     destinationPort: 'Port of Los Angeles, USA',
     paymentTerms: 'SBLC',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-jet-34',

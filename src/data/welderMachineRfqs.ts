@@ -23,7 +23,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Hai Phong Port, Vietnam',
     paymentTerms: 'L/C at sight',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-weld-1',
@@ -198,7 +198,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Port of Genoa, Italy',
     paymentTerms: 'O/A 30 Days',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-weld-8',
@@ -373,7 +373,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Port of Gdansk, Poland',
     paymentTerms: '100% T/T Advance',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-weld-15',
@@ -548,7 +548,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Port of Genoa, Italy',
     paymentTerms: '30% T/T Deposit + 70% B/L',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-weld-22',
@@ -723,7 +723,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Port of Melbourne, Australia',
     paymentTerms: 'L/C at sight',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-weld-29',
@@ -898,7 +898,7 @@ export const GLOBAL_WELDER_MACHINE_RFQS: RFQ[] = [
     destinationPort: 'Port of Valparaiso, Chile',
     paymentTerms: 'O/A 30 Days',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 5
   },
   {
     id: 'rfq-weld-36',

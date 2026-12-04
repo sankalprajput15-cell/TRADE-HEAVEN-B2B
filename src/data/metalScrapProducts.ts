@@ -13,7 +13,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$353 - $450',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$351 - $495',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$305 - $466',
     unit: 'MT',
-    minOrderQuantity: '7',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8001 - $9535',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$350 - $456',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8002 - $9539',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$303 - $420',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1510 - $2236',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1509 - $2204',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$359 - $450',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1506 - $2236',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$307 - $438',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$304 - $452',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$303 - $428',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1509 - $2225',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$307 - $456',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$303 - $435',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$359 - $499',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1500 - $2237',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8006 - $9549',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1501 - $2200',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$357 - $480',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1503 - $2234',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$300 - $466',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8008 - $9506',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$353 - $493',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$305 - $462',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$307 - $467',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$309 - $431',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8008 - $9542',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$8003 - $9525',
     unit: 'MT',
-    minOrderQuantity: '1',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'Barley/Millberry' }, { name: 'Purity', value: '99.9%' }, { name: 'Form', value: 'Wire' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$358 - $494',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$356 - $477',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1506 - $2209',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$1501 - $2238',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: 'TATA' }, { name: 'Alloy', value: '6063' }, { name: 'Cleanliness', value: '99%' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$354 - $496',
     unit: 'MT',
-    minOrderQuantity: '1',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$350 - $453',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$301 - $422',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '27-29' }, { name: 'Length', value: '1m - 1.5m' }, { name: 'Type', value: 'R50/R65' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$356 - $471',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_METAL_SCRAP_PRODUCTS: any[] = [
     subCategory: 'Metal Scrap',
     priceRangeUsd: '$354 - $454',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'ISRI', value: '200-206' }, { name: 'Ratio', value: '80% HMS1, 20% HMS2' }, { name: 'Impurities', value: '<1%' } ]
   }

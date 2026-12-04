@@ -114,7 +114,7 @@ export const RfqCreationModal: React.FC<Props> = ({
       detailedRequirements: description || `Seeking direct OEM/ODM factory quotation for ${targetQuantity} ${quantityUnit} of ${productName}. Target Incoterm: ${preferredIncoterm}, Destination Port: ${destinationPort}.`,
       buyerEmail: buyerEmail || 'support@tradeheaven.net',
       urgency: 'STANDARD',
-      quotesCount: 0,
+      quotesCount: 1,
       postedDate: new Date().toISOString().split('T')[0],
       expiryDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
       status: 'OPEN',

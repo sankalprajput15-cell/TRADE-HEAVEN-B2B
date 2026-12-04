@@ -23,7 +23,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Port of Antwerp, Belgium',
     paymentTerms: 'L/C at sight',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-exc-1',
@@ -198,7 +198,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Laem Chabang Port, Thailand',
     paymentTerms: 'O/A 30 Days',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-exc-8',
@@ -373,7 +373,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Port of Oslo, Norway',
     paymentTerms: '100% T/T Advance',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 5
   },
   {
     id: 'rfq-exc-15',
@@ -548,7 +548,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Nhava Sheva Port, India',
     paymentTerms: '30% T/T Deposit + 70% B/L',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-exc-22',
@@ -723,7 +723,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Santos Port, Brazil',
     paymentTerms: 'L/C at sight',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-exc-29',
@@ -898,7 +898,7 @@ export const GLOBAL_EXCAVATOR_RFQS: RFQ[] = [
     destinationPort: 'Port of Antwerp, Belgium',
     paymentTerms: 'O/A 30 Days',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-exc-36',

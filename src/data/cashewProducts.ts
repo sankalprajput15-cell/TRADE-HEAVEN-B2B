@@ -13,7 +13,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5502 - $6813',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6500 - $8030',
     unit: 'MT',
-    minOrderQuantity: '13',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5510 - $6821',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5500 - $6812',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6508 - $8034',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6503 - $8046',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6509 - $8023',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$4003 - $5019',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'LWP' }, { name: 'Color', value: 'White' }, { name: 'Moisture', value: '<5%' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6005 - $7528',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6507 - $8013',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5508 - $6841',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6503 - $8028',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6010 - $7531',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5501 - $6823',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6001 - $7547',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6502 - $8013',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6501 - $8043',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6001 - $7541',
     unit: 'MT',
-    minOrderQuantity: '13',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6001 - $7510',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5510 - $6808',
     unit: 'MT',
-    minOrderQuantity: '1',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6501 - $8038',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5506 - $6825',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$1206 - $1821',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'KOR', value: '48-50 lbs' }, { name: 'Nut Count', value: '180-200/kg' }, { name: 'Moisture', value: '8% max' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6502 - $8018',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6008 - $7543',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$4009 - $5045',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'LWP' }, { name: 'Color', value: 'White' }, { name: 'Moisture', value: '<5%' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6005 - $7538',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$1201 - $1847',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'KOR', value: '48-50 lbs' }, { name: 'Nut Count', value: '180-200/kg' }, { name: 'Moisture', value: '8% max' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5506 - $6811',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6508 - $8011',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W210' }, { name: 'Moisture', value: '<5%' }, { name: 'Defective', value: '<1%' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$4001 - $5009',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'LWP' }, { name: 'Color', value: 'White' }, { name: 'Moisture', value: '<5%' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$1203 - $1831',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'KOR', value: '48-50 lbs' }, { name: 'Nut Count', value: '180-200/kg' }, { name: 'Moisture', value: '8% max' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$4006 - $5007',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'LWP' }, { name: 'Color', value: 'White' }, { name: 'Moisture', value: '<5%' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6001 - $7530',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6005 - $7539',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$1204 - $1810',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1508747703725-719777637510?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'KOR', value: '48-50 lbs' }, { name: 'Nut Count', value: '180-200/kg' }, { name: 'Moisture', value: '8% max' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5509 - $6804',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$5502 - $6827',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W320' }, { name: 'Processing', value: 'Raw' }, { name: 'Packing', value: '22.68kg Vacuum Tins' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_CASHEW_PRODUCTS: any[] = [
     subCategory: 'Nuts & Seeds',
     priceRangeUsd: '$6007 - $7517',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'W240' }, { name: 'Aflatoxin', value: 'Free' }, { name: 'Origin', value: 'Vietnam' } ]
   }

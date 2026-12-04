@@ -198,8 +198,10 @@ export const RfqDetailModal: React.FC<Props> = ({
     }
   }, [rfq?.id]);
 
-  const totalCargoBudget = (rfq.targetPriceUsd || 0) * (rfq.targetQuantity || 1);
-  const quoteTotalValue = (quoteForm.unitPriceUsd || 0) * (rfq.targetQuantity || 1);
+  const safeTargetQty = Math.max(1, Number(rfq.targetQuantity || 20));
+  const safeTargetPrice = Number(rfq.targetPriceUsd || 0) > 0 ? Number(rfq.targetPriceUsd) : 120;
+  const totalCargoBudget = safeTargetPrice * safeTargetQty;
+  const quoteTotalValue = (quoteForm.unitPriceUsd || safeTargetPrice) * safeTargetQty;
 
   const handleQuoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

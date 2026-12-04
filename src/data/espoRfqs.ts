@@ -374,7 +374,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Port of Felixstowe, UK',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-espo-15',
@@ -399,7 +399,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Port of Los Angeles, USA',
     paymentTerms: 'DLC MT700',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-espo-16',
@@ -524,7 +524,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Port of Gdansk, Poland',
     paymentTerms: 'L/C at sight',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-espo-21',
@@ -749,7 +749,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Port of Valencia, Spain',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 3
   },
   {
     id: 'rfq-espo-30',
@@ -824,7 +824,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Hai Phong Port, Vietnam',
     paymentTerms: '100% T/T Advance',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 5
   },
   {
     id: 'rfq-espo-33',
@@ -849,7 +849,7 @@ export const GLOBAL_ESPO_RFQS: any[] = [
     destinationPort: 'Port of Genoa, Italy',
     paymentTerms: 'DLC MT700',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-espo-34',

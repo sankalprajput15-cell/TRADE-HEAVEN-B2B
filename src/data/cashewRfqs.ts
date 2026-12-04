@@ -149,7 +149,7 @@ export const GLOBAL_CASHEW_RFQS: any[] = [
     destinationPort: 'Port of Oslo, Norway',
     paymentTerms: 'SBLC',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-csh-6',

@@ -199,7 +199,7 @@ export const GLOBAL_GOLD_RFQS: any[] = [
     destinationPort: 'Port of Rotterdam, Netherlands',
     paymentTerms: 'L/C at sight',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 3
   },
   {
     id: 'rfq-au-8',

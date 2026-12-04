@@ -74,7 +74,7 @@ export const GLOBAL_USED_CLOTHES_RFQS: any[] = [
     destinationPort: 'Port of Marseille, France',
     paymentTerms: '100% T/T Advance',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-clo-3',
@@ -149,7 +149,7 @@ export const GLOBAL_USED_CLOTHES_RFQS: any[] = [
     destinationPort: 'Port of Oslo, Norway',
     paymentTerms: 'L/C at sight',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-clo-6',
@@ -349,7 +349,7 @@ export const GLOBAL_USED_CLOTHES_RFQS: any[] = [
     destinationPort: 'Port of Felixstowe, UK',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-clo-14',
@@ -574,7 +574,7 @@ export const GLOBAL_USED_CLOTHES_RFQS: any[] = [
     destinationPort: 'Port of Valencia, Spain',
     paymentTerms: 'DLC MT700',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-clo-23',
@@ -624,7 +624,7 @@ export const GLOBAL_USED_CLOTHES_RFQS: any[] = [
     destinationPort: 'Port of Hamburg, Germany',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-clo-25',

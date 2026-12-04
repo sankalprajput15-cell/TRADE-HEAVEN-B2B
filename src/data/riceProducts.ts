@@ -13,7 +13,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Grains & Rice',
     priceRangeUsd: '$420 - $490',
     unit: 'MT',
-    minOrderQuantity: '25',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1586201375761-83865001e31c?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Broken', value: '5% Max' },
@@ -34,7 +34,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Agricultural Machinery',
     priceRangeUsd: '$12,500 - $35,000',
     unit: 'Set',
-    minOrderQuantity: '1',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Capacity', value: '1-5 T/H' },
@@ -55,7 +55,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$2.50 - $4.80',
     unit: 'Carton',
-    minOrderQuantity: '100',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Shelf Life', value: '12 Months' },
@@ -75,7 +75,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Rice Snacks & Cakes',
     priceRangeUsd: '$3.20 - $6.50',
     unit: 'Kg',
-    minOrderQuantity: '50',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1586201375761-83865001e31c?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Ingredients', value: 'Rice Flour 99%' },
@@ -94,7 +94,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Beverages & Tea',
     priceRangeUsd: '$4.50 - $9.00',
     unit: 'Box',
-    minOrderQuantity: '50',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Packaging', value: '20 Tea Bags / Box' },
@@ -113,7 +113,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Grains & Rice',
     priceRangeUsd: '$950 - $1,250',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Grain Length', value: '8.3mm Min' },
@@ -133,7 +133,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Health Foods',
     priceRangeUsd: '$2,100 - $2,800',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1586201375761-83865001e31c?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Calories', value: '9 kcal per 100g' },
@@ -173,7 +173,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Grains & Rice',
     priceRangeUsd: '$650 - $880',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Processing', value: 'Steam Parboiled' },
@@ -192,7 +192,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Grains & Rice',
     priceRangeUsd: '$720 - $890',
     unit: 'MT',
-    minOrderQuantity: '25',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1586201375761-83865001e31c?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Purity', value: '92% Min Hom Mali' },
@@ -231,7 +231,7 @@ export const GLOBAL_RICE_PRODUCTS: Product[] = [
     subCategory: 'Grains & Rice',
     priceRangeUsd: '$390 - $460',
     unit: 'MT',
-    minOrderQuantity: '50',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Variety', value: 'Irri-6 Long Grain' },

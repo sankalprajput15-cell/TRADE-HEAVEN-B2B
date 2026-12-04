@@ -124,7 +124,7 @@ export const GLOBAL_METAL_SCRAP_RFQS: any[] = [
     destinationPort: 'Port of Ambarli, Istanbul, Turkey',
     paymentTerms: 'SBLC',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-scrap-5',
@@ -424,7 +424,7 @@ export const GLOBAL_METAL_SCRAP_RFQS: any[] = [
     destinationPort: 'Port of Manzanillo, Mexico',
     paymentTerms: 'O/A 30 Days',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 8
   },
   {
     id: 'rfq-scrap-17',

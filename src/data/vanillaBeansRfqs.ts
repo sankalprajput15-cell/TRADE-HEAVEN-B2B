@@ -74,7 +74,7 @@ const RAW_VANILLA_RFQS: any[] = [
     destinationPort: 'Port of Rotterdam, Netherlands',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-van-3',

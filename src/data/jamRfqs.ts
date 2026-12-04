@@ -224,7 +224,7 @@ export const GLOBAL_JAM_RFQS: any[] = [
     destinationPort: 'Port of Melbourne, Australia',
     paymentTerms: 'L/C at sight',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-jam-9',
@@ -574,7 +574,7 @@ export const GLOBAL_JAM_RFQS: any[] = [
     destinationPort: 'Port of Valparaiso, Chile',
     paymentTerms: '30% T/T Deposit + 70% against BL',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-jam-23',

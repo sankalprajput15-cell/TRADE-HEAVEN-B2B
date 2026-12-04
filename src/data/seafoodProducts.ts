@@ -13,7 +13,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8004 - $12048',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8004 - $12015',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5008 - $8506',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3510 - $5532',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3508 - $5507',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3507 - $5528',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5008 - $8513',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8002 - $12008',
     unit: 'MT',
-    minOrderQuantity: '7',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5008 - $8548',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3501 - $5513',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5002 - $8507',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$6509 - $9038',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'Head On Gutted (HOG)' }, { name: 'Size', value: '4-5kg, 5-6kg' }, { name: 'Origin', value: 'Norway/Chile' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3509 - $5517',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5000 - $8537',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$6507 - $9043',
     unit: 'MT',
-    minOrderQuantity: '7',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'Head On Gutted (HOG)' }, { name: 'Size', value: '4-5kg, 5-6kg' }, { name: 'Origin', value: 'Norway/Chile' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5003 - $8530',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8006 - $12042',
     unit: 'MT',
-    minOrderQuantity: '13',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8003 - $12003',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8008 - $12045',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8006 - $12029',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5001 - $8516',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3510 - $5522',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8004 - $12050',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3505 - $5544',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5005 - $8513',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5006 - $8515',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8006 - $12005',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5009 - $8508',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8009 - $12001',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3507 - $5523',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3507 - $5548',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8003 - $12041',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8006 - $12014',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3506 - $5526',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1559737558-2f5a35f4523b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$8001 - $12029',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'Sashimi (AAA)' }, { name: 'Treatment', value: 'CO Treated / Untreated' }, { name: 'Catch', value: 'Wild' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5002 - $8539',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$6508 - $9012',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '40',
     images: ['https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'Head On Gutted (HOG)' }, { name: 'Size', value: '4-5kg, 5-6kg' }, { name: 'Origin', value: 'Norway/Chile' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3503 - $5505',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$3509 - $5516',
     unit: 'MT',
-    minOrderQuantity: '7',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Size', value: 'U5, U7, U10' }, { name: 'Glazing', value: '10-20%' }, { name: 'Processing', value: 'Skinless, Cleaned' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_SEAFOOD_PRODUCTS: any[] = [
     subCategory: 'Seafood',
     priceRangeUsd: '$5002 - $8541',
     unit: 'MT',
-    minOrderQuantity: '11',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Processing', value: 'HOSO / HLSO' }, { name: 'Size', value: '16/20, 21/25, 26/30' }, { name: 'Freezing', value: 'IQF/Block' } ]
   }

@@ -13,7 +13,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$41 - $123',
     unit: 'Sacks',
-    minOrderQuantity: '5',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$40 - $132',
     unit: 'Sacks',
-    minOrderQuantity: '14',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$58 - $139',
     unit: 'Bales',
-    minOrderQuantity: '6',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$63 - $155',
     unit: 'Bales',
-    minOrderQuantity: '3',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$62 - $133',
     unit: 'Bales',
-    minOrderQuantity: '16',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$158 - $345',
     unit: 'Bales',
-    minOrderQuantity: '14',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$50 - $95',
     unit: 'Sacks',
-    minOrderQuantity: '19',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$41 - $100',
     unit: 'Sacks',
-    minOrderQuantity: '18',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$150 - $305',
     unit: 'Bales',
-    minOrderQuantity: '14',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$65 - $121',
     unit: 'Bales',
-    minOrderQuantity: '13',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$60 - $136',
     unit: 'Bales',
-    minOrderQuantity: '8',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$48 - $114',
     unit: 'Sacks',
-    minOrderQuantity: '12',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$40 - $139',
     unit: 'Sacks',
-    minOrderQuantity: '2',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$68 - $129',
     unit: 'Bales',
-    minOrderQuantity: '18',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$45 - $97',
     unit: 'Sacks',
-    minOrderQuantity: '16',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$51 - $139',
     unit: 'Bales',
-    minOrderQuantity: '7',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$60 - $120',
     unit: 'Bales',
-    minOrderQuantity: '11',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$55 - $139',
     unit: 'Bales',
-    minOrderQuantity: '3',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$49 - $140',
     unit: 'Sacks',
-    minOrderQuantity: '8',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$152 - $349',
     unit: 'Bales',
-    minOrderQuantity: '7',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$59 - $108',
     unit: 'Bales',
-    minOrderQuantity: '11',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$50 - $94',
     unit: 'Bales',
-    minOrderQuantity: '10',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$158 - $322',
     unit: 'Bales',
-    minOrderQuantity: '1',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$68 - $128',
     unit: 'Bales',
-    minOrderQuantity: '19',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$65 - $144',
     unit: 'Bales',
-    minOrderQuantity: '7',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$158 - $327',
     unit: 'Bales',
-    minOrderQuantity: '15',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$48 - $121',
     unit: 'Sacks',
-    minOrderQuantity: '20',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$55 - $133',
     unit: 'Bales',
-    minOrderQuantity: '7',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$50 - $137',
     unit: 'Bales',
-    minOrderQuantity: '3',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$47 - $115',
     unit: 'Sacks',
-    minOrderQuantity: '13',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$67 - $148',
     unit: 'Bales',
-    minOrderQuantity: '9',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$56 - $96',
     unit: 'Bales',
-    minOrderQuantity: '9',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Season', value: 'Winter' }, { name: 'Grade', value: 'A' }, { name: 'Weight', value: '50kg' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$50 - $114',
     unit: 'Sacks',
-    minOrderQuantity: '20',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$63 - $164',
     unit: 'Bales',
-    minOrderQuantity: '11',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$152 - $350',
     unit: 'Bales',
-    minOrderQuantity: '15',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$152 - $309',
     unit: 'Bales',
-    minOrderQuantity: '7',
+    minOrderQuantity: '20',
     images: ['https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$42 - $107',
     unit: 'Sacks',
-    minOrderQuantity: '14',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Mixed Shoes' }, { name: 'Grade', value: 'A/B' }, { name: 'Weight', value: '25kg Sacks' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$152 - $307',
     unit: 'Bales',
-    minOrderQuantity: '6',
+    minOrderQuantity: '28',
     images: ['https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$155 - $311',
     unit: 'Bales',
-    minOrderQuantity: '10',
+    minOrderQuantity: '24',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Denim' }, { name: 'Style', value: 'Vintage 80s/90s' }, { name: 'Weight', value: '45kg' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_USED_CLOTHES_PRODUCTS: any[] = [
     subCategory: 'Used Clothing',
     priceRangeUsd: '$69 - $148',
     unit: 'Bales',
-    minOrderQuantity: '3',
+    minOrderQuantity: '48',
     images: ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A' }, { name: 'Weight', value: '45kg / 100lbs' }, { name: 'Season', value: 'Summer/Tropical Mix' } ]
   }

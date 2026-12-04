@@ -13,7 +13,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$13 - $21',
     unit: 'Gallons',
-    minOrderQuantity: '8',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$86 - $165',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '500000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$86 - $119',
     unit: 'Barrels',
-    minOrderQuantity: '4',
+    minOrderQuantity: '250000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$94 - $153',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$4 - $50',
     unit: 'Gallons',
-    minOrderQuantity: '1',
+    minOrderQuantity: '42000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$87 - $136',
     unit: 'Barrels',
-    minOrderQuantity: '19',
+    minOrderQuantity: '500000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$10 - $54',
     unit: 'Gallons',
-    minOrderQuantity: '18',
+    minOrderQuantity: '84000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$13 - $53',
     unit: 'Gallons',
-    minOrderQuantity: '7',
+    minOrderQuantity: '42000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$95 - $151',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$6 - $28',
     unit: 'Gallons',
-    minOrderQuantity: '6',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$94 - $141',
     unit: 'Barrels',
-    minOrderQuantity: '15',
+    minOrderQuantity: '500000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$9 - $18',
     unit: 'Gallons',
-    minOrderQuantity: '14',
+    minOrderQuantity: '210000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$92 - $140',
     unit: 'Barrels',
-    minOrderQuantity: '8',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$87 - $151',
     unit: 'Barrels',
-    minOrderQuantity: '19',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$94 - $120',
     unit: 'Barrels',
-    minOrderQuantity: '13',
+    minOrderQuantity: '500000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$11 - $25',
     unit: 'Gallons',
-    minOrderQuantity: '5',
+    minOrderQuantity: '42000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$3 - $23',
     unit: 'Gallons',
-    minOrderQuantity: '1',
+    minOrderQuantity: '210000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$87 - $163',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$11 - $47',
     unit: 'Gallons',
-    minOrderQuantity: '3',
+    minOrderQuantity: '84000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$88 - $131',
     unit: 'Barrels',
-    minOrderQuantity: '6',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$98 - $130',
     unit: 'Barrels',
-    minOrderQuantity: '5',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$6 - $36',
     unit: 'Gallons',
-    minOrderQuantity: '18',
+    minOrderQuantity: '100000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$91 - $139',
     unit: 'Barrels',
-    minOrderQuantity: '6',
+    minOrderQuantity: '250000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$10 - $27',
     unit: 'Gallons',
-    minOrderQuantity: '17',
+    minOrderQuantity: '42000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$11 - $37',
     unit: 'Gallons',
-    minOrderQuantity: '6',
+    minOrderQuantity: '210000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$5 - $56',
     unit: 'Gallons',
-    minOrderQuantity: '4',
+    minOrderQuantity: '84000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$94 - $151',
     unit: 'Barrels',
-    minOrderQuantity: '6',
+    minOrderQuantity: '250000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$93 - $145',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$85 - $117',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$92 - $152',
     unit: 'Barrels',
-    minOrderQuantity: '18',
+    minOrderQuantity: '250000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$87 - $165',
     unit: 'Barrels',
-    minOrderQuantity: '3',
+    minOrderQuantity: '100000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$10 - $18',
     unit: 'Gallons',
-    minOrderQuantity: '16',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$4 - $7',
     unit: 'Gallons',
-    minOrderQuantity: '15',
+    minOrderQuantity: '42000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$8 - $38',
     unit: 'Gallons',
-    minOrderQuantity: '10',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$100 - $137',
     unit: 'Barrels',
-    minOrderQuantity: '15',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$94 - $121',
     unit: 'Barrels',
-    minOrderQuantity: '11',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/vecteezy_cargo-tanker-ship-marine-vessel-docking-and-oversea-berth_8017034_96d25d6f.jpg'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$91 - $135',
     unit: 'Barrels',
-    minOrderQuantity: '9',
+    minOrderQuantity: '500000',
     images: ['/assets/uploads/auto-aviation-turbine-fuel-jet-02b9381a26d9.webp'],
     specifications: [ { name: 'Flash Point', value: 'Min 38°C' }, { name: 'Freezing Point', value: 'Max -47°C' }, { name: 'Sulfur', value: '<0.3%' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$7 - $22',
     unit: 'Gallons',
-    minOrderQuantity: '20',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Octane', value: '100' }, { name: 'Lead', value: 'Low Lead (LL)' }, { name: 'Color', value: 'Blue' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$91 - $161',
     unit: 'Barrels',
-    minOrderQuantity: '1',
+    minOrderQuantity: '100000',
     images: ['https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_JET_FUEL_PRODUCTS: any[] = [
     subCategory: 'Aviation Fuel',
     priceRangeUsd: '$93 - $149',
     unit: 'Barrels',
-    minOrderQuantity: '14',
+    minOrderQuantity: '500000',
     images: ['https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Freezing Point', value: 'Max -50°C' }, { name: 'Density', value: '775-800 kg/m³' } ]
   }

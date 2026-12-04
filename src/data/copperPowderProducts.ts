@@ -13,7 +13,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$150 - $317',
     unit: 'KG',
-    minOrderQuantity: '12',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$47 - $109',
     unit: 'KG',
-    minOrderQuantity: '9',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$160 - $300',
     unit: 'KG',
-    minOrderQuantity: '19',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8504 - $11021',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8508 - $11018',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8504 - $11031',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$157 - $316',
     unit: 'KG',
-    minOrderQuantity: '11',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$154 - $331',
     unit: 'KG',
-    minOrderQuantity: '8',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8509 - $11013',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$158 - $337',
     unit: 'KG',
-    minOrderQuantity: '3',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8503 - $11040',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$158 - $322',
     unit: 'KG',
-    minOrderQuantity: '13',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$809 - $1214',
     unit: 'Grams',
-    minOrderQuantity: '11',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.999% (5N)' }, { name: 'Particle Size', value: 'D50 1-2 µm' }, { name: 'Isotopic', value: 'Cu63/65' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8503 - $11037',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8502 - $11014',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$153 - $315',
     unit: 'KG',
-    minOrderQuantity: '3',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$808 - $1234',
     unit: 'Grams',
-    minOrderQuantity: '2',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.999% (5N)' }, { name: 'Particle Size', value: 'D50 1-2 µm' }, { name: 'Isotopic', value: 'Cu63/65' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$155 - $300',
     unit: 'KG',
-    minOrderQuantity: '13',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8501 - $11043',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8503 - $11010',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$160 - $321',
     unit: 'KG',
-    minOrderQuantity: '12',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8501 - $11013',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$153 - $300',
     unit: 'KG',
-    minOrderQuantity: '1',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$53 - $132',
     unit: 'KG',
-    minOrderQuantity: '14',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8501 - $11014',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$160 - $318',
     unit: 'KG',
-    minOrderQuantity: '5',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8503 - $11022',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$51 - $122',
     unit: 'KG',
-    minOrderQuantity: '10',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8508 - $11007',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$157 - $307',
     unit: 'KG',
-    minOrderQuantity: '9',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$48 - $127',
     unit: 'KG',
-    minOrderQuantity: '7',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8507 - $11006',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '25',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$8502 - $11018',
     unit: 'MT',
-    minOrderQuantity: '1',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.5%' }, { name: 'Apparent Density', value: '1.2-1.8 g/cm³' }, { name: 'Morphology', value: 'Dendritic' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$808 - $1230',
     unit: 'Grams',
-    minOrderQuantity: '6',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.999% (5N)' }, { name: 'Particle Size', value: 'D50 1-2 µm' }, { name: 'Isotopic', value: 'Cu63/65' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$156 - $334',
     unit: 'KG',
-    minOrderQuantity: '13',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$155 - $337',
     unit: 'KG',
-    minOrderQuantity: '7',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$55 - $93',
     unit: 'KG',
-    minOrderQuantity: '9',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$805 - $1219',
     unit: 'Grams',
-    minOrderQuantity: '12',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Purity', value: '99.999% (5N)' }, { name: 'Particle Size', value: 'D50 1-2 µm' }, { name: 'Isotopic', value: 'Cu63/65' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$160 - $326',
     unit: 'KG',
-    minOrderQuantity: '5',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1567789884554-0b844b597180?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Particle Size', value: '50-100 nm' }, { name: 'Purity', value: '99.9%' }, { name: 'Surface Area', value: '10-15 m²/g' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_COPPER_POWDER_PRODUCTS: any[] = [
     subCategory: 'High-Purity Powders',
     priceRangeUsd: '$47 - $135',
     unit: 'KG',
-    minOrderQuantity: '11',
+    minOrderQuantity: '50',
     images: ['https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Morphology', value: 'Spherical' }, { name: 'Purity', value: '99.9%' }, { name: 'Particle Size', value: '15-45 µm' } ]
   }

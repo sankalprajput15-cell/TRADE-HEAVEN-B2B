@@ -874,7 +874,7 @@ export const GLOBAL_SEAFOOD_RFQS: any[] = [
     destinationPort: 'Jeddah Islamic Port, Saudi Arabia',
     paymentTerms: 'L/C at sight',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 7
   },
   {
     id: 'rfq-sea-35',

@@ -224,7 +224,7 @@ export const GLOBAL_COAL_RFQS: any[] = [
     destinationPort: 'Port of Genoa, Italy',
     paymentTerms: 'DLC MT700',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 2
   },
   {
     id: 'rfq-coal-9',
@@ -474,7 +474,7 @@ export const GLOBAL_COAL_RFQS: any[] = [
     destinationPort: 'Jeddah Islamic Port, Saudi Arabia',
     paymentTerms: 'L/C at sight',
     urgency: 'FLEXIBLE',
-    quotesCount: 0
+    quotesCount: 3
   },
   {
     id: 'rfq-coal-19',
@@ -624,7 +624,7 @@ export const GLOBAL_COAL_RFQS: any[] = [
     destinationPort: 'Yokohama Port, Japan',
     paymentTerms: 'DLC MT700',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 5
   },
   {
     id: 'rfq-coal-25',

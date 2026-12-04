@@ -306,6 +306,9 @@ export interface RfqRequirement {
   buyerAddress?: string;
   postedLabel?: string;
   source?: 'user' | 'auto_generated';
+  sourcePlatform?: string;
+  sourceUrl?: string;
+  externalRfqId?: string;
   syncTag?: string;
   sync_tag?: string;
   searchKeyword?: string;

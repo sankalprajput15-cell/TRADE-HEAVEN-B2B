@@ -468,7 +468,7 @@ export const GLOBAL_TURBINE_PRODUCTS: Product[] = [
     title: 'Heavy Marine & Wind Turbine Ductile Iron Castings and Large Pump Valves',
     category: 'Metal & Metal Products',
     subCategory: 'Marine & Turbine Castings',
-    minOrderQuantity: '1 Metric Ton',
+    minOrderQuantity: '1 Unit',
     priceRangeUsd: '$1,800 - $3,200 / Metric Ton',
     unit: 'Metric Tons',
     fobPriceUsd: 2100,

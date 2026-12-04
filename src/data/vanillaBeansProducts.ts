@@ -13,7 +13,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$185 - $359',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -29,7 +29,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$255 - $486',
     unit: 'KG',
-    minOrderQuantity: '2',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Tahitensis' }, { name: 'Length', value: '14cm+' }, { name: 'Moisture', value: '35%' } ]
   },
@@ -45,7 +45,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$302 - $610',
     unit: 'KG',
-    minOrderQuantity: '11',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -61,7 +61,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$251 - $465',
     unit: 'KG',
-    minOrderQuantity: '5',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Tahitensis' }, { name: 'Length', value: '14cm+' }, { name: 'Moisture', value: '35%' } ]
   },
@@ -77,7 +77,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$305 - $620',
     unit: 'KG',
-    minOrderQuantity: '19',
+    minOrderQuantity: '1000',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -93,7 +93,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$188 - $353',
     unit: 'KG',
-    minOrderQuantity: '10',
+    minOrderQuantity: '100',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -109,7 +109,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$121 - $262',
     unit: 'KG',
-    minOrderQuantity: '11',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -125,7 +125,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$124 - $241',
     unit: 'KG',
-    minOrderQuantity: '11',
+    minOrderQuantity: '500',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -141,7 +141,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$180 - $363',
     unit: 'KG',
-    minOrderQuantity: '7',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -157,7 +157,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$130 - $245',
     unit: 'KG',
-    minOrderQuantity: '14',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -173,7 +173,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$305 - $603',
     unit: 'KG',
-    minOrderQuantity: '5',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -189,7 +189,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$129 - $235',
     unit: 'KG',
-    minOrderQuantity: '4',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -205,7 +205,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$122 - $262',
     unit: 'KG',
-    minOrderQuantity: '7',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -221,7 +221,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$184 - $388',
     unit: 'KG',
-    minOrderQuantity: '6',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -237,7 +237,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$303 - $636',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '100',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -253,7 +253,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$189 - $352',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '250',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -269,7 +269,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$122 - $226',
     unit: 'KG',
-    minOrderQuantity: '3',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -285,7 +285,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$121 - $246',
     unit: 'KG',
-    minOrderQuantity: '18',
+    minOrderQuantity: '1000',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -301,7 +301,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$183 - $357',
     unit: 'KG',
-    minOrderQuantity: '3',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -317,7 +317,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$253 - $484',
     unit: 'KG',
-    minOrderQuantity: '12',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Tahitensis' }, { name: 'Length', value: '14cm+' }, { name: 'Moisture', value: '35%' } ]
   },
@@ -333,7 +333,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$181 - $369',
     unit: 'KG',
-    minOrderQuantity: '8',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -349,7 +349,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$129 - $229',
     unit: 'KG',
-    minOrderQuantity: '17',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -365,7 +365,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$183 - $376',
     unit: 'KG',
-    minOrderQuantity: '4',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -381,7 +381,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$125 - $247',
     unit: 'KG',
-    minOrderQuantity: '20',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -397,7 +397,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$127 - $226',
     unit: 'KG',
-    minOrderQuantity: '4',
+    minOrderQuantity: '250',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -413,7 +413,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$127 - $240',
     unit: 'KG',
-    minOrderQuantity: '13',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -429,7 +429,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$250 - $475',
     unit: 'KG',
-    minOrderQuantity: '17',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Tahitensis' }, { name: 'Length', value: '14cm+' }, { name: 'Moisture', value: '35%' } ]
   },
@@ -445,7 +445,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$122 - $232',
     unit: 'KG',
-    minOrderQuantity: '6',
+    minOrderQuantity: '100',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -461,7 +461,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$128 - $236',
     unit: 'KG',
-    minOrderQuantity: '19',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -477,7 +477,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$300 - $631',
     unit: 'KG',
-    minOrderQuantity: '13',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -493,7 +493,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$129 - $258',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -509,7 +509,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$306 - $618',
     unit: 'KG',
-    minOrderQuantity: '18',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   },
@@ -525,7 +525,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$188 - $398',
     unit: 'KG',
-    minOrderQuantity: '2',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -541,7 +541,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$183 - $369',
     unit: 'KG',
-    minOrderQuantity: '6',
+    minOrderQuantity: '250',
     images: ['https://images.unsplash.com/photo-1516214104703-d870798883c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -557,7 +557,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$121 - $249',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '500',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -573,7 +573,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$185 - $394',
     unit: 'KG',
-    minOrderQuantity: '10',
+    minOrderQuantity: '1000',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'A (Gourmet)' }, { name: 'Length', value: '15cm+' }, { name: 'Moisture', value: '25-30%' }, { name: 'Vanillin', value: '1.5-2.0%' } ]
   },
@@ -589,7 +589,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$127 - $243',
     unit: 'KG',
-    minOrderQuantity: '19',
+    minOrderQuantity: '100',
     images: ['https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -605,7 +605,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$123 - $233',
     unit: 'KG',
-    minOrderQuantity: '18',
+    minOrderQuantity: '250',
     images: ['/assets/uploads/trade-heaven-certified-madagascar-bourbon-vanilla-e2a6bf12f44e.webp'],
     specifications: [ { name: 'Grade', value: 'B (Extract)' }, { name: 'Moisture', value: '15-20%' }, { name: 'Length', value: '10-14cm' } ]
   },
@@ -621,7 +621,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$253 - $493',
     unit: 'KG',
-    minOrderQuantity: '16',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Type', value: 'Tahitensis' }, { name: 'Length', value: '14cm+' }, { name: 'Moisture', value: '35%' } ]
   },
@@ -637,7 +637,7 @@ const RAW_VANILLA_PRODUCTS: any[] = [
     subCategory: 'Spices & Herbs',
     priceRangeUsd: '$300 - $610',
     unit: 'KG',
-    minOrderQuantity: '10',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Seeds/Caviar' }, { name: 'Purity', value: '100% pure' }, { name: 'Application', value: 'Baking/Ice Cream' } ]
   }

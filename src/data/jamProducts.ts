@@ -13,7 +13,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$21 - $78',
     unit: 'Cartons',
-    minOrderQuantity: '9',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -29,7 +29,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$24 - $36',
     unit: 'Cartons',
-    minOrderQuantity: '14',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -45,7 +45,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$25 - $31',
     unit: 'Cartons',
-    minOrderQuantity: '19',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -61,7 +61,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$24 - $75',
     unit: 'Cartons',
-    minOrderQuantity: '19',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$13 - $56',
     unit: 'Pails',
-    minOrderQuantity: '2',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$23 - $30',
     unit: 'Cartons',
-    minOrderQuantity: '20',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$28 - $52',
     unit: 'Cartons',
-    minOrderQuantity: '19',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$16 - $57',
     unit: 'Pails',
-    minOrderQuantity: '18',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$24 - $66',
     unit: 'Cartons',
-    minOrderQuantity: '1',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$15 - $26',
     unit: 'Cartons',
-    minOrderQuantity: '19',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $50',
     unit: 'Cartons',
-    minOrderQuantity: '3',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$18 - $63',
     unit: 'Pails',
-    minOrderQuantity: '5',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$30 - $37',
     unit: 'Cartons',
-    minOrderQuantity: '2',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$23 - $51',
     unit: 'Cartons',
-    minOrderQuantity: '14',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$18 - $35',
     unit: 'Pails',
-    minOrderQuantity: '9',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$16 - $61',
     unit: 'Cartons',
-    minOrderQuantity: '20',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$19 - $29',
     unit: 'Cartons',
-    minOrderQuantity: '15',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$13 - $38',
     unit: 'Pails',
-    minOrderQuantity: '19',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $38',
     unit: 'Cartons',
-    minOrderQuantity: '13',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$17 - $50',
     unit: 'Cartons',
-    minOrderQuantity: '14',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$21 - $38',
     unit: 'Cartons',
-    minOrderQuantity: '11',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$22 - $42',
     unit: 'Cartons',
-    minOrderQuantity: '16',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $27',
     unit: 'Pails',
-    minOrderQuantity: '14',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$22 - $48',
     unit: 'Pails',
-    minOrderQuantity: '10',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$14 - $32',
     unit: 'Pails',
-    minOrderQuantity: '16',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $61',
     unit: 'Cartons',
-    minOrderQuantity: '15',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$17 - $55',
     unit: 'Pails',
-    minOrderQuantity: '10',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$25 - $83',
     unit: 'Cartons',
-    minOrderQuantity: '13',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $36',
     unit: 'Cartons',
-    minOrderQuantity: '7',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$17 - $59',
     unit: 'Pails',
-    minOrderQuantity: '1',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$23 - $49',
     unit: 'Cartons',
-    minOrderQuantity: '6',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$25 - $75',
     unit: 'Cartons',
-    minOrderQuantity: '6',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$21 - $39',
     unit: 'Cartons',
-    minOrderQuantity: '5',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$23 - $36',
     unit: 'Cartons',
-    minOrderQuantity: '13',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $54',
     unit: 'Cartons',
-    minOrderQuantity: '14',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fruit Content', value: '55%' }, { name: 'Brix', value: '60-62' }, { name: 'Shelf Life', value: '24 Months' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$22 - $60',
     unit: 'Cartons',
-    minOrderQuantity: '4',
+    minOrderQuantity: '1500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$23 - $61',
     unit: 'Cartons',
-    minOrderQuantity: '15',
+    minOrderQuantity: '2500',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$26 - $31',
     unit: 'Cartons',
-    minOrderQuantity: '2',
+    minOrderQuantity: '500',
     images: ['https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Ingredients', value: 'Mixed Berries, Sugar, Pectin' }, { name: 'Packaging', value: '300g Jars' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$17 - $45',
     unit: 'Pails',
-    minOrderQuantity: '20',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Form', value: 'Bake-Stable' }, { name: 'Packaging', value: '5kg Pails' }, { name: 'Brix', value: '65' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_JAM_PRODUCTS: any[] = [
     subCategory: 'Processed Foods',
     priceRangeUsd: '$20 - $65',
     unit: 'Cartons',
-    minOrderQuantity: '15',
+    minOrderQuantity: '1000',
     images: ['https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Diet', value: 'Keto/Sugar-Free' }, { name: 'Fruit Content', value: '60%' } ]
   }

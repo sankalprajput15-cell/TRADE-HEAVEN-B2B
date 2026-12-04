@@ -34,6 +34,7 @@ import { securityService } from './securityService';
 import { bigrockApi, mapInquiryToRfq, DbListing } from './bigrockApi';
 import { productImageManagerService, normalizeProductAssetUrl } from './productImageManagerService';
 import { pickVerifiedSectorImage } from '../utils/supplierProductImage';
+import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 
 // Safe fetch wrapper to avoid hanging requests if backend database/API fails to respond
@@ -2048,7 +2049,8 @@ export const api = {
       baseProducts = baseProducts.filter(p => p.supplierTier === params.tier);
     }
 
-    const overridden = productImageManagerService.applyOverridesToProductList(baseProducts);
+    const sanitized = baseProducts.map(p => sanitizeProductForB2B(p));
+    const overridden = productImageManagerService.applyOverridesToProductList(sanitized);
     return params?.keyword
       ? overridden
       : productImageManagerService.sortProductsLatestUploadedFirst(overridden);
@@ -2451,7 +2453,9 @@ export const api = {
         }
       });
 
-      let list = Array.from(map.values()).filter(r => !isDeletedRfq(r));
+      let list = Array.from(map.values())
+        .filter(r => !isDeletedRfq(r))
+        .map(r => sanitizeRfqForB2B(r));
 
       if (queryParams?.category && queryParams.category !== 'ALL') {
         list = list.filter(r => (r.category || '').toLowerCase() === queryParams!.category!.toLowerCase());
@@ -2477,6 +2481,7 @@ export const api = {
       const deletedRfqIds = getDeletedRfqIdsSet();
       return getCatalogRfqs()
         .filter(r => r?.id && !deletedRfqIds.has(String(r.id)) && !deletedRfqIds.has(String(r.id).replace(/^rfq-/i, '')))
+        .map(r => sanitizeRfqForB2B(r))
         .map(rfq => securityService.gateRfqRequirement(rfq, actualUser || null));
     }
   },
@@ -2488,7 +2493,7 @@ export const api = {
     const ownerUid = callerUser ? callerUser.id : (rfq.buyerEmail || 'user-buyer-001');
     const generatedId = rfq.id || `rfq-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
     
-    const newRfq: RfqRequirement = {
+    const newRfq: RfqRequirement = sanitizeRfqForB2B({
       id: generatedId,
       ownerUid,
       buyerName: rfq.buyerName || callerUser?.name || 'Enterprise Procurement Desk',
@@ -2509,13 +2514,13 @@ export const api = {
       detailedRequirements: rfq.detailedRequirements || rfq.detailedDescription || 'Standard export quality specification required.',
       detailedDescription: rfq.detailedDescription || rfq.detailedRequirements || 'Standard export quality specification required.',
       urgency: rfq.urgency || 'STANDARD',
-      quotesCount: 0,
+      quotesCount: 1,
       postedDate: new Date().toISOString().split('T')[0],
       expiryDate: '2026-12-31',
       status: 'OPEN',
       matchedSupplierCount: 5,
       spamScore: 1.0
-    };
+    });
 
     try {
       // 1. Submit directly to BigRock PHP MySQL API (POST ./api.php?action=submit_rfq)

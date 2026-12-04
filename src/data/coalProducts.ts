@@ -13,7 +13,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$120 - $145',
     unit: 'MT',
-    minOrderQuantity: '5000',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [
       { name: 'Gross Calorific Value (GCV)', value: '6000-6500 kcal/kg GAR' },
@@ -61,7 +61,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$160 - $324',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -77,7 +77,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$49 - $90',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -93,7 +93,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$49 - $121',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -109,7 +109,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$153 - $316',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '5000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -125,7 +125,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$50 - $78',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -141,7 +141,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$206 - $392',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'CSN', value: '8-9' }, { name: 'Volatile Matter', value: '20-25%' }, { name: 'Ash', value: '<9%' } ]
   },
@@ -157,7 +157,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$159 - $295',
     unit: 'MT',
-    minOrderQuantity: '16',
+    minOrderQuantity: '10000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -173,7 +173,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$51 - $77',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -189,7 +189,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$83 - $155',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '5000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -205,7 +205,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$52 - $96',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -221,7 +221,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$87 - $120',
     unit: 'MT',
-    minOrderQuantity: '12',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -237,7 +237,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$82 - $121',
     unit: 'MT',
-    minOrderQuantity: '7',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -253,7 +253,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$206 - $385',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '5000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'CSN', value: '8-9' }, { name: 'Volatile Matter', value: '20-25%' }, { name: 'Ash', value: '<9%' } ]
   },
@@ -269,7 +269,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$154 - $329',
     unit: 'MT',
-    minOrderQuantity: '5',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -285,7 +285,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$83 - $148',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -301,7 +301,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$84 - $169',
     unit: 'MT',
-    minOrderQuantity: '17',
+    minOrderQuantity: '10000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -317,7 +317,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$150 - $304',
     unit: 'MT',
-    minOrderQuantity: '19',
+    minOrderQuantity: '5000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -333,7 +333,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$88 - $157',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '5000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -349,7 +349,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$55 - $78',
     unit: 'MT',
-    minOrderQuantity: '13',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -365,7 +365,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$154 - $293',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -381,7 +381,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$47 - $94',
     unit: 'MT',
-    minOrderQuantity: '15',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -397,7 +397,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$157 - $317',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '5000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -413,7 +413,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$50 - $107',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -429,7 +429,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$159 - $291',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -445,7 +445,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$154 - $294',
     unit: 'MT',
-    minOrderQuantity: '9',
+    minOrderQuantity: '10000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -461,7 +461,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$82 - $159',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '5000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -477,7 +477,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$50 - $123',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -493,7 +493,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$206 - $397',
     unit: 'MT',
-    minOrderQuantity: '20',
+    minOrderQuantity: '50000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'CSN', value: '8-9' }, { name: 'Volatile Matter', value: '20-25%' }, { name: 'Ash', value: '<9%' } ]
   },
@@ -509,7 +509,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$46 - $120',
     unit: 'MT',
-    minOrderQuantity: '1',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -525,7 +525,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$88 - $121',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -541,7 +541,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$208 - $374',
     unit: 'MT',
-    minOrderQuantity: '10',
+    minOrderQuantity: '5000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'CSN', value: '8-9' }, { name: 'Volatile Matter', value: '20-25%' }, { name: 'Ash', value: '<9%' } ]
   },
@@ -557,7 +557,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$157 - $284',
     unit: 'MT',
-    minOrderQuantity: '2',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -573,7 +573,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$83 - $162',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -589,7 +589,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$157 - $290',
     unit: 'MT',
-    minOrderQuantity: '13',
+    minOrderQuantity: '10000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -605,7 +605,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$207 - $359',
     unit: 'MT',
-    minOrderQuantity: '6',
+    minOrderQuantity: '5000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'CSN', value: '8-9' }, { name: 'Volatile Matter', value: '20-25%' }, { name: 'Ash', value: '<9%' } ]
   },
@@ -621,7 +621,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$82 - $167',
     unit: 'MT',
-    minOrderQuantity: '8',
+    minOrderQuantity: '50000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '5500 kcal/kg' }, { name: 'Ash', value: '<12%' }, { name: 'Sulfur', value: '<0.8%' } ]
   },
@@ -637,7 +637,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$159 - $317',
     unit: 'MT',
-    minOrderQuantity: '4',
+    minOrderQuantity: '25000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -653,7 +653,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$53 - $118',
     unit: 'MT',
-    minOrderQuantity: '14',
+    minOrderQuantity: '25000',
     images: ['https://images.unsplash.com/photo-1578319439584-104c94d37305?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'GCV', value: '4200 kcal/kg GAR' }, { name: 'Moisture', value: '30-35%' }, { name: 'Sulfur', value: '<0.6%' } ]
   },
@@ -669,7 +669,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$156 - $303',
     unit: 'MT',
-    minOrderQuantity: '18',
+    minOrderQuantity: '10000',
     images: ['https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   },
@@ -685,7 +685,7 @@ export const GLOBAL_COAL_PRODUCTS: any[] = [
     subCategory: 'Coal & Solid Fuels',
     priceRangeUsd: '$157 - $329',
     unit: 'MT',
-    minOrderQuantity: '3',
+    minOrderQuantity: '5000',
     images: ['/assets/uploads/trade-heaven-australian-high-cv-thermal-export-co-b89b4f47f6f8.webp'],
     specifications: [ { name: 'Fixed Carbon', value: '>85%' }, { name: 'Volatile Matter', value: '<8%' }, { name: 'Sulfur', value: '<0.5%' } ]
   }

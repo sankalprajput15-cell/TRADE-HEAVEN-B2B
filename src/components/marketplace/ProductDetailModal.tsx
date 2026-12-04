@@ -6,6 +6,7 @@ import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
 import { bigrockApi } from '../../services/bigrockApi';
 import { useAuth } from '../../context/AuthContext';
 import { QuickProductImageModal } from '../admin/DedicatedProductImageSystem';
+import { resolveRealisticB2bMoq } from '../../utils/b2bTradeSanitizer';
 import { 
   X, 
   ShieldCheck, 
@@ -47,19 +48,10 @@ export const ProductDetailModal: React.FC<Props> = ({
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedIncoterm, setSelectedIncoterm] = useState<Incoterm>(product?.supportedIncoterms?.[0] || 'FOB');
-  const isAgriOrVanilla =
-    product?.title?.toLowerCase().includes('vanilla') ||
-    product?.category?.toLowerCase().includes('spices') ||
-    product?.category?.toLowerCase().includes('agri') ||
-    product?.subCategory?.toLowerCase().includes('spices') ||
-    product?.unit?.toUpperCase() === 'KG';
-
-  const defaultUnit = isAgriOrVanilla ? 'KG' : 'Units';
-  const defaultUnitSingular = isAgriOrVanilla ? 'KG' : 'Unit';
-
-  const effectiveMoqUnit = product?.moqUnit || product?.unit || defaultUnit;
-  const effectiveMoqUnitSingular = product?.moqUnit || product?.unit || defaultUnitSingular;
-  const effectiveMoq = product?.moq || (product?.minOrderQuantity ? parseInt(product.minOrderQuantity, 10) : 0) || (isAgriOrVanilla ? 10 : 1);
+  const realisticSpec = resolveRealisticB2bMoq(product || {});
+  const effectiveMoqUnit = realisticSpec.unit;
+  const effectiveMoqUnitSingular = realisticSpec.unitSingular;
+  const effectiveMoq = realisticSpec.moq;
 
   const [orderQuantity, setOrderQuantity] = useState<number>(effectiveMoq);
   const [customInquiryNote, setCustomInquiryNote] = useState('');
@@ -86,7 +78,7 @@ export const ProductDetailModal: React.FC<Props> = ({
       return orderQuantity >= tier.minUnits && orderQuantity <= tier.maxUnits;
     }
     return orderQuantity >= tier.minUnits;
-  }) || product?.priceTiers?.[0] || { minUnits: effectiveMoq, maxUnits: effectiveMoq * 5, priceUsd: product?.fobPriceUsd || 100 };
+  }) || product?.priceTiers?.[0] || { minUnits: effectiveMoq, maxUnits: effectiveMoq * 5, priceUsd: (product?.fobPriceUsd && product.fobPriceUsd > 0 ? product.fobPriceUsd : realisticSpec.benchmarkUnitPriceUsd) };
 
   const formatPrice = (usd: number) => {
     const converted = usd * curr.rateToUSD;

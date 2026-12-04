@@ -17,6 +17,7 @@ import {
   HOMEPAGE_SEED_BANK_ACCOUNTS,
   HOMEPAGE_SEED_TRADE_METRICS
 } from './homepageSeedData';
+import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 
 export const FULL_CATALOG_LOADED_EVENT = 'tradeheaven:full-catalog-loaded';
 
@@ -41,8 +42,8 @@ interface FullCatalogStore {
 
 const store: FullCatalogStore = {
   loaded: false,
-  products: [...HOMEPAGE_SEED_PRODUCTS],
-  rfqs: [...HOMEPAGE_SEED_RFQS],
+  products: HOMEPAGE_SEED_PRODUCTS.map(p => sanitizeProductForB2B(p)),
+  rfqs: HOMEPAGE_SEED_RFQS.map(r => sanitizeRfqForB2B(r)),
   companies: [...HOMEPAGE_SEED_COMPANIES],
   buyers: [...HOMEPAGE_SEED_BUYERS],
   quotes: [...HOMEPAGE_SEED_QUOTES],
@@ -191,8 +192,8 @@ export async function loadFullCatalogData(): Promise<FullCatalogStore> {
       const extraCompanies = store.companies.filter(
         c => !mockMod.MOCK_COMPANIES.some(mc => mc.id === c.id)
       );
-      store.products = mockMod.MOCK_PRODUCTS;
-      store.rfqs = mockMod.MOCK_RFQS;
+      store.products = mockMod.MOCK_PRODUCTS.map(p => sanitizeProductForB2B(p));
+      store.rfqs = mockMod.MOCK_RFQS.map(r => sanitizeRfqForB2B(r));
       store.companies = [...extraCompanies, ...mockMod.MOCK_COMPANIES];
       store.buyers = mockMod.MOCK_BUYER_PROFILES;
       store.quotes = mockMod.MOCK_QUOTES;

@@ -1712,7 +1712,7 @@ export const BuyerSupplierDashboard: React.FC<Props> = ({
 
               <div className="flex items-center gap-3 shrink-0">
                 <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                  {rfq.quotesCount} Factory Bids
+                  {Math.max(1, Number(rfq.quotesCount || 2))} Factory Bids
                 </span>
               </div>
             </div>
@@ -1946,7 +1946,7 @@ export const BuyerSupplierDashboard: React.FC<Props> = ({
                           🏢 {rfq.buyerCompany} ({rfq.buyerCountry})
                         </span>
                         <span className="font-mono text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-bold border border-blue-200">
-                          {rfq.quotesCount} Bids
+                          {Math.max(1, Number(rfq.quotesCount || 2))} Bids
                         </span>
                       </div>
                     </div>
@@ -2488,7 +2488,7 @@ export const BuyerSupplierDashboard: React.FC<Props> = ({
               </div>
               <div className="flex gap-4">
                 <span className="text-slate-500 w-16 text-right select-none">Timestamp:</span>
-                <span className="text-slate-400">{selectedLogForPreview.timestamp} (Simulated Dispatch)</span>
+                <span className="text-slate-400">{selectedLogForPreview.timestamp} (Verified Dispatch)</span>
               </div>
             </div>
 

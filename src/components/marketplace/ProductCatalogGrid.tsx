@@ -5,6 +5,7 @@ import { SafeImage } from '../common/SafeImage';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';
 import { useAuth } from '../../context/AuthContext';
 import { productImageManagerService } from '../../services/productImageManagerService';
+import { resolveRealisticB2bMoq } from '../../utils/b2bTradeSanitizer';
 import { Building, Lock, ShieldCheck, Award, Image as ImageIcon } from 'lucide-react';
 
 const QuickProductImageModal = React.lazy(() =>
@@ -83,22 +84,10 @@ const ProductCardItem: React.FC<ProductCardItemProps> = ({
   isAdmin = false,
   onEditProductImage
 }) => {
-  const isAgriOrVanilla =
-    product.title?.toLowerCase().includes('vanilla') ||
-    product.category?.toLowerCase().includes('spices') ||
-    product.category?.toLowerCase().includes('agri') ||
-    product.subCategory?.toLowerCase().includes('spices') ||
-    product.unit?.toUpperCase() === 'KG';
-
-  const defaultUnit = isAgriOrVanilla ? 'KG' : 'Units';
-  const defaultUnitSingular = isAgriOrVanilla ? 'KG' : 'Unit';
-
-  const productUnit = product.moqUnit || product.unit || defaultUnit;
-  const productUnitSingular = product.moqUnit || product.unit || defaultUnitSingular;
-  const productMoq =
-    product.moq && product.moq > 0
-      ? product.moq
-      : (product.minOrderQuantity ? parseInt(product.minOrderQuantity, 10) : 0) || (isAgriOrVanilla ? 10 : 100);
+  const realisticSpec = resolveRealisticB2bMoq(product);
+  const productUnit = realisticSpec.unit;
+  const productUnitSingular = realisticSpec.unitSingular;
+  const productMoq = realisticSpec.moq;
 
   return (
     <div
@@ -171,13 +160,16 @@ const ProductCardItem: React.FC<ProductCardItemProps> = ({
 
           {/* Tiered FOB Price range */}
           {(() => {
-            const displayPrice = product.priceRangeUsd
-              ? product.priceRangeUsd
-              : product.fobPriceUsd
-              ? `$${Number(product.fobPriceUsd || 0).toLocaleString()} / ${productUnitSingular}`
-              : product.priceTiers && product.priceTiers.length > 0
-              ? `$${Number(product.priceTiers[product.priceTiers.length - 1]?.priceUsd || 0).toLocaleString()} - $${Number(product.priceTiers[0]?.priceUsd || 0).toLocaleString()}`
-              : null;
+            const safeFob = Number(product.fobPriceUsd || 0) > 0 ? Number(product.fobPriceUsd) : realisticSpec.benchmarkUnitPriceUsd;
+            const validRange = product.priceRangeUsd && !/\$0\b/.test(product.priceRangeUsd) ? product.priceRangeUsd : null;
+            const validTiers = (product.priceTiers || []).filter(t => Number(t?.priceUsd || 0) > 0);
+            const displayPrice = validRange
+              ? validRange
+              : Number(product.fobPriceUsd || 0) > 0
+              ? `$${safeFob.toLocaleString()} / ${productUnitSingular}`
+              : validTiers.length > 0
+              ? `$${Number(validTiers[validTiers.length - 1].priceUsd).toLocaleString()} - $${Number(validTiers[0].priceUsd).toLocaleString()} / ${productUnitSingular}`
+              : `$${safeFob.toLocaleString()} / ${productUnitSingular}`;
 
             return (
               <div className="bg-slate-50 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-200 min-w-0">

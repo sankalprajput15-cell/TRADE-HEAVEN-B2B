@@ -5,6 +5,7 @@ import { SafeImage } from '../common/SafeImage';
 import { CountryFlag } from '../common/CountryFlag';
 import { getResponsiveGridColsClass, clampGridInt } from '../../utils/gridLayoutUtils';
 import { optimizeImageUrl } from '../../services/productImageManagerService';
+import { resolveRealisticB2bMoq } from '../../utils/b2bTradeSanitizer';
 
 const PREFETCHED_DETAIL_URLS = new Set<string>();
 import {
@@ -296,15 +297,16 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
   };
 
   const renderProductCard = (prod: Product) => {
-    const tiers = Array.isArray(prod.priceTiers) ? prod.priceTiers : [];
+    const realisticSpec = resolveRealisticB2bMoq(prod);
+    const tiers = Array.isArray(prod.priceTiers) ? prod.priceTiers.filter(t => Number(t?.priceUsd || 0) > 0) : [];
     const firstTier = tiers[0];
     const lastTier = tiers[tiers.length - 1];
-    const fallbackPrice = Number(prod.fobPriceUsd ?? 0);
-    const minPrice = Number(lastTier?.priceUsd ?? fallbackPrice) || 0;
-    const maxPrice = Number(firstTier?.priceUsd ?? fallbackPrice) || 0;
-    const safeMoq = Number(prod.moq ?? 1) || 1;
+    const fallbackPrice = Number(prod.fobPriceUsd || 0) > 0 ? Number(prod.fobPriceUsd) : realisticSpec.benchmarkUnitPriceUsd;
+    const minPrice = Number(lastTier?.priceUsd ?? fallbackPrice) || fallbackPrice;
+    const maxPrice = Number(firstTier?.priceUsd ?? fallbackPrice) || fallbackPrice;
+    const safeMoq = realisticSpec.moq;
     const imgUrl = prod.images && prod.images[0] ? prod.images[0] : '';
-    const unitLabel = prod.moqUnit || prod.unit || 'Units';
+    const unitLabel = realisticSpec.unit;
     const isVerifiedExporter =
       Boolean(prod.supplierIsVerified) ||
       prod.supplierTier === 'GOLD' ||

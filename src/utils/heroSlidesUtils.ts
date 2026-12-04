@@ -3,8 +3,8 @@ import {
   HeroBannerSlideCMS
 } from '../data/defaultSiteContent';
 import { productImageManagerService } from '../services/productImageManagerService';
-import heroLogisticsMobile from '../assets/images/b2b_global_logistics_hero_640w.webp';
-import heroLogisticsDesktop from '../assets/images/b2b_global_logistics_hero_960w.webp';
+import heroLogisticsMobile from '../assets/images/b2b_global_logistics_hero_1795156803921.webp';
+import heroLogisticsDesktop from '../assets/images/b2b_global_logistics_hero_1795156803921.webp';
 import heroFactoryBanner from '../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
 import heroAgriBanner from '../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 

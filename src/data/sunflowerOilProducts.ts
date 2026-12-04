@@ -282,7 +282,7 @@ export const GLOBAL_SUNFLOWER_OIL_PRODUCTS: Product[] = [
     title: 'Food-Grade Refined Sunflower Oil in 5L & 20L Jerry Cans (Commercial Kitchens)',
     category: 'Farm Products - Grains, Fruits etc',
     subCategory: 'Sunflower Oil',
-    minOrderQuantity: '15 Metric Tons',
+    minOrderQuantity: '20 Metric Tons',
     priceRangeUsd: '$870 - $940 / MT',
     unit: 'Metric Tons',
     fobPriceUsd: 900,

@@ -224,7 +224,7 @@ export const GLOBAL_COPPER_POWDER_RFQS: any[] = [
     destinationPort: 'Port of Gdansk, Poland',
     paymentTerms: 'O/A 30 Days',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 3
   },
   {
     id: 'rfq-cp-9',
@@ -274,7 +274,7 @@ export const GLOBAL_COPPER_POWDER_RFQS: any[] = [
     destinationPort: 'Port of Antwerp, Belgium',
     paymentTerms: 'DLC MT700',
     urgency: 'URGENT',
-    quotesCount: 0
+    quotesCount: 4
   },
   {
     id: 'rfq-cp-11',
@@ -499,7 +499,7 @@ export const GLOBAL_COPPER_POWDER_RFQS: any[] = [
     destinationPort: 'Port of Busan, South Korea',
     paymentTerms: '100% T/T Advance',
     urgency: 'STANDARD',
-    quotesCount: 0
+    quotesCount: 6
   },
   {
     id: 'rfq-cp-20',
