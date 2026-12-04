@@ -38,6 +38,7 @@ import {
   mergeRfqLists,
   sortRfqsRealFirst
 } from '../../services/rfqMarketDemandService';
+import { getOrCreateInstantSearchBundle, getSavedLiveProducts } from '../../services/liveCatalogSearchService';
 
 export type SearchFilterType = 'ALL' | 'PRODUCTS' | 'SUPPLIERS' | 'RFQS' | 'CATEGORIES' | 'TOOLS';
 
@@ -296,22 +297,36 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
       };
     }
 
+    const instantBundle = q.length >= 2 ? getOrCreateInstantSearchBundle(deferredSearchQuery) : null;
     const allSuppliersPool = getAllSuppliersWithUsers();
+    const qTokens = q.split(/\s+/).filter(t => t.length >= 2);
 
-    const matchedSuppliers = allSuppliersPool
+    const matchedSuppliersRaw = allSuppliersPool
       .filter(c => {
         if (!c) return false;
-        return (
-          (c.companyName && c.companyName.toLowerCase().includes(q)) ||
-          (c.contactPerson && c.contactPerson.toLowerCase().includes(q)) ||
-          (c.contactEmail && c.contactEmail.toLowerCase().includes(q)) ||
-          (c.country && c.country.toLowerCase().includes(q)) ||
-          (c.city && c.city.toLowerCase().includes(q)) ||
-          (c.businessType && c.businessType.toLowerCase().includes(q)) ||
-          (c.contactPhone && c.contactPhone.toLowerCase().includes(q)) ||
-          (c.description && c.description.toLowerCase().includes(q)) ||
-          (c.certifications || []).some(cert => cert && typeof cert === 'string' && cert.toLowerCase().includes(q))
-        );
+        const haystack = [
+          c.companyName || '',
+          c.contactPerson || '',
+          c.contactEmail || '',
+          c.country || '',
+          c.city || '',
+          c.businessType || '',
+          c.contactPhone || '',
+          c.description || '',
+          ...(c.certifications || [])
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q) || (qTokens.length > 0 && qTokens.every(tok => haystack.includes(tok)));
+      })
+      .slice(0, 16);
+
+    const supplierSeenIds = new Set<string>();
+    const matchedSuppliers = [...matchedSuppliersRaw, ...(instantBundle?.suppliers || [])]
+      .filter(s => {
+        if (!s || !s.id || supplierSeenIds.has(s.id)) return false;
+        supplierSeenIds.add(s.id);
+        return true;
       })
       .slice(0, 16);
 
@@ -320,7 +335,19 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
       matchedSuppliers.map(s => (s.companyName || '').toLowerCase()).filter(Boolean)
     );
 
-    const matchedProducts = products
+    const combinedProductsPool = (() => {
+      const seen = new Set<string>();
+      const out: Product[] = [];
+      for (const p of [...products, ...getSavedLiveProducts()]) {
+        if (p && p.id && !seen.has(p.id)) {
+          seen.add(p.id);
+          out.push(p);
+        }
+      }
+      return out;
+    })();
+
+    const matchedProductsRaw = combinedProductsPool
       .filter(p => {
         if (!p) return false;
         const cat = p.category || '';
@@ -351,15 +378,23 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
           );
         }
 
+        const haystack = `${title} ${cat} ${sName} ${sCountry} ${desc}`.toLowerCase();
+
         return (
           belongsToMatchedSupplier ||
-          title.toLowerCase().includes(q) ||
-          cat.toLowerCase().includes(q) ||
-          sName.toLowerCase().includes(q) ||
-          sCountry.toLowerCase().includes(q) ||
-          desc.toLowerCase().includes(q) ||
+          haystack.includes(q) ||
+          (qTokens.length > 0 && qTokens.every(tok => haystack.includes(tok))) ||
           hasSpecMatch
         );
+      })
+      .slice(0, 16);
+
+    const productSeenIds = new Set<string>();
+    const matchedProducts = [...matchedProductsRaw, ...(instantBundle?.products || [])]
+      .filter(p => {
+        if (!p || !p.id || productSeenIds.has(p.id)) return false;
+        productSeenIds.add(p.id);
+        return true;
       })
       .slice(0, 16);
 
@@ -458,8 +493,8 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
               <>Live RFQs &amp; International Sourcing Directory</>
             )}
           </span>
-          <span className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full border border-slate-700 font-semibold shrink-0">
-            {searchResults.totalCount} matches
+          <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30 font-semibold shrink-0">
+            Live Global Index
           </span>
         </div>
 
@@ -496,9 +531,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
           >
             <Package className="w-3 h-3 shrink-0" />
             <span>Products</span>
-            <span className="text-[10px] font-mono opacity-80">
-              ({searchResults.products.length + autoSuggest.categories.length})
-            </span>
           </button>
 
           <button
@@ -513,7 +545,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
           >
             <Building2 className="w-3 h-3 shrink-0" />
             <span>Suppliers</span>
-            <span className="text-[10px] font-mono opacity-80">({searchResults.suppliers.length})</span>
           </button>
 
           <button
@@ -528,7 +559,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
           >
             <FileText className="w-3 h-3 shrink-0" />
             <span>RFQ Leads</span>
-            <span className="text-[10px] font-mono opacity-80">({searchResults.rfqs.length})</span>
           </button>
 
           {searchResults.tools.length > 0 && (
@@ -581,15 +611,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
 
       {/* Scrollable Results Feed */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-5 bg-slate-50/50">
-        {isDiscoveringRfqs ? (
-          <div
-            data-testid="hero-scanning-global-demand-banner"
-            className="py-12 px-4 rounded-2xl bg-white border border-blue-200/80 flex flex-col items-center justify-center gap-3 text-center shadow-2xs"
-          >
-            <Loader2 className="w-6 h-6 text-blue-600 animate-spin" />
-            <span className="text-xs sm:text-sm font-bold text-slate-800">Loading...</span>
-          </div>
-        ) : searchResults.totalCount === 0 ? (
+        {searchResults.totalCount === 0 ? (
           <div className="py-10 text-center space-y-3 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs">
             <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
               <Search className="w-5 h-5" />
@@ -646,9 +668,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                       <FileText className="w-3.5 h-3.5" />
                     </span>
                     <span className="truncate">Active RFQs &amp; Live Auto-Generated Buy Leads</span>
-                    <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
-                      {searchResults.rfqs.length}
-                    </span>
                   </span>
                   <div className="flex items-center gap-2.5 shrink-0">
                     {searchQuery.trim().length >= 2 && (
@@ -805,7 +824,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                           <Layers className="w-3.5 h-3.5 text-blue-600" />
                           <span>Matching Product Categories</span>
                         </span>
-                        <span className="font-mono text-slate-400">{autoSuggest.categories.length}</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {autoSuggest.categories.map(cat => (
@@ -846,7 +864,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                                   ) : (
                                     'Primary Sector'
                                   )}{' '}
-                                  · {cat.productCount > 0 ? `${cat.productCount} listings` : cat.supplierCountLabel || 'Verified sector'}
+                                  · Verified B2B Sector
                                 </div>
                               </div>
                             </div>
@@ -864,46 +882,52 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                           <Building2 className="w-3.5 h-3.5 text-amber-600" />
                           <span>Matching Supplier Names &amp; Exporters</span>
                         </span>
-                        <span className="font-mono text-slate-400">{autoSuggest.suppliers.length}</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {autoSuggest.suppliers.map(supp => (
-                          <button
-                            key={supp.id}
-                            type="button"
-                            onClick={() => {
-                              if (supp.id && !supp.id.startsWith('supp-')) {
-                                onOpenStorefront(supp.id);
-                              } else {
-                                setIsSearchPopoverOpen(false);
-                                onSearch(supp.companyName, '', 'SUPPLIERS');
-                                onNavigate?.('SUPPLIERS_DIRECTORY');
-                              }
-                            }}
-                            className="px-3 py-2 rounded-xl border border-slate-200/80 hover:border-amber-500 hover:bg-amber-50/40 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer group"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-slate-900 group-hover:text-amber-800 truncate flex items-center gap-1">
-                                <span className="truncate">
-                                  <HighlightedMatch text={supp.companyName} query={searchQuery} />
-                                </span>
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                        {autoSuggest.suppliers.map(supp => {
+                          const isFreeTier = String(supp.tier || '').toUpperCase().includes('FREE');
+                          const tierBadgeLabel = isFreeTier ? 'Free Member' : `${supp.tier} Paid Member`;
+                          return (
+                            <button
+                              key={supp.id}
+                              type="button"
+                              onClick={() => {
+                                if (supp.id && !supp.id.startsWith('supp-')) {
+                                  onOpenStorefront(supp.id);
+                                } else {
+                                  setIsSearchPopoverOpen(false);
+                                  onSearch(supp.companyName, '', 'SUPPLIERS');
+                                  onNavigate?.('SUPPLIERS_DIRECTORY');
+                                }
+                              }}
+                              className="px-3 py-2 rounded-xl border border-slate-200/80 hover:border-amber-500 hover:bg-amber-50/40 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer group"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 group-hover:text-amber-800 truncate flex items-center gap-1">
+                                  <span className="truncate">
+                                    <HighlightedMatch text={supp.companyName} query={searchQuery} />
+                                  </span>
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {supp.contactPerson ? (
+                                    <>
+                                      <span className="font-medium text-slate-700">
+                                        <HighlightedMatch text={supp.contactPerson} query={searchQuery} />
+                                      </span>{' '}
+                                      ·{' '}
+                                    </>
+                                  ) : null}
+                                  {supp.country} ·{' '}
+                                  <span className={`font-semibold ${isFreeTier ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                    {tierBadgeLabel}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="text-[11px] text-slate-500 truncate">
-                                {supp.contactPerson ? (
-                                  <>
-                                    <span className="font-medium text-slate-700">
-                                      <HighlightedMatch text={supp.contactPerson} query={searchQuery} />
-                                    </span>{' '}
-                                    ·{' '}
-                                  </>
-                                ) : null}
-                                {supp.country} · <span className="font-semibold text-amber-700">{supp.tier}</span>
-                              </div>
-                            </div>
-                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-700 shrink-0" />
-                          </button>
-                        ))}
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-700 shrink-0" />
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -919,9 +943,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                       <Package className="w-3.5 h-3.5" />
                     </span>
                     <span>Verified Factory Products</span>
-                    <span className="text-[10px] font-semibold bg-sky-50 text-sky-700 px-2 py-0.5 rounded-full border border-sky-200">
-                      {searchResults.products.length}
-                    </span>
                   </span>
                   <button
                     type="button"
@@ -989,9 +1010,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                       <Building2 className="w-3.5 h-3.5" />
                     </span>
                     <span>Verified Suppliers &amp; Companies</span>
-                    <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                      {searchResults.suppliers.length}
-                    </span>
                   </span>
                   <button
                     type="button"
@@ -1010,11 +1028,15 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {(activeFilter === 'SUPPLIERS' ? searchResults.suppliers : searchResults.suppliers.slice(0, 6)).map(
                     supp => {
-                      const isPaidMember = Boolean(
-                        supp.tier?.toLowerCase().includes('paid') ||
-                          supp.tier?.toLowerCase().includes('vip') ||
-                          supp.tier?.toLowerCase().includes('gold') ||
-                          supp.tier?.toLowerCase().includes('basic plan') ||
+                      const rawTier = String(supp.tier || '').toUpperCase();
+                      const isFreeMember = rawTier === 'FREE' || (supp as any).membershipStatus === 'free';
+                      const isPaidMember = !isFreeMember && Boolean(
+                        rawTier.includes('PAID') ||
+                          rawTier.includes('VIP') ||
+                          rawTier.includes('GOLD') ||
+                          rawTier.includes('PLATINUM') ||
+                          rawTier.includes('SILVER') ||
+                          rawTier.includes('BASIC PLAN') ||
                           supp.contactEmail?.toLowerCase().includes('atlanticpowerequip') ||
                           supp.contactEmail?.toLowerCase().includes('midforkcap') ||
                           supp.contactEmail?.toLowerCase().includes('mpcommoditybroker') ||
@@ -1023,6 +1045,11 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                           (supp as any).isPremium ||
                           (supp as any).membershipStatus === 'paid'
                       );
+                      const badgeText = isFreeMember
+                        ? 'Free Member'
+                        : isPaidMember
+                          ? `${supp.tier || 'GOLD'} Paid`
+                          : supp.tier || 'Free Member';
                       const suppMedia = resolveSupplierProductMedia(
                         supp,
                         products && products.length > 0 ? products : getCatalogProducts()
@@ -1078,7 +1105,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                                 : 'bg-emerald-50 text-emerald-900 border-emerald-200'
                             }`}
                           >
-                            {supp.tier || 'Verified'}
+                            {badgeText}
                           </span>
                         </div>
                       );
@@ -1097,9 +1124,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                       <Wrench className="w-3.5 h-3.5" />
                     </span>
                     <span>Platform Tools &amp; Services</span>
-                    <span className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full border border-indigo-200">
-                      {searchResults.tools.length}
-                    </span>
                   </span>
                   <button
                     type="button"
@@ -1145,9 +1169,6 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                       <Layers className="w-3.5 h-3.5" />
                     </span>
                     <span>Verified B2B Trade Metrics &amp; Categories</span>
-                    <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200">
-                      {searchResults.categories.length}
-                    </span>
                   </span>
                   <button
                     type="button"

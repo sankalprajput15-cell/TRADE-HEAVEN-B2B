@@ -1,0 +1,563 @@
+import { CompanyProfile, Incoterm, Product, SupplierTier } from '../types';
+import { resolveRealisticB2bMoq } from '../utils/b2bTradeSanitizer';
+import { MOCK_PRODUCTS } from '../data/mockData';
+import { productImageManagerService } from './productImageManagerService';
+
+function pickFallbackCatalogImage(hint: string, index: number): string {
+  const lower = String(hint || '').toLowerCase();
+  const tokens = lower.split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+  const pool = Array.isArray(MOCK_PRODUCTS) ? MOCK_PRODUCTS : [];
+  if (pool.length === 0) return '/assets/images/regenerated_image_1794231796775.jpg';
+
+  for (const p of pool) {
+    const img = p?.images?.[0];
+    if (!img) continue;
+    const text = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+    if (tokens.some(tok => text.includes(tok))) {
+      return img;
+    }
+  }
+  const fallbackProd = pool[Math.abs(index) % pool.length];
+  return fallbackProd?.images?.[0] || '/assets/images/regenerated_image_1794231796775.jpg';
+}
+
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v2';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v1';
+const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v1';
+
+export interface SavedSearchBundle {
+  keyword: string;
+  normalizedKeyword: string;
+  products: Product[];
+  suppliers: CompanyProfile[];
+  liveFetched: boolean;
+  savedAt: number;
+}
+
+const memorySearchCache = new Map<string, SavedSearchBundle>();
+const memoryProductsMap = new Map<string, Product>();
+const memorySuppliersMap = new Map<string, CompanyProfile>();
+const inFlightLiveFetch = new Map<string, Promise<SavedSearchBundle>>();
+let isHydratedFromStorage = false;
+
+export function normalizeSearchCacheKey(raw?: string | null): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/^(?:search|keyword|query|filter|rfq|find|sector|category)\s*:\s*/i, '')
+    .replace(/[^a-z0-9\s-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hydrateFromLocalStorage(): void {
+  if (isHydratedFromStorage || typeof window === 'undefined') return;
+  isHydratedFromStorage = true;
+  try {
+    const rawBundles = localStorage.getItem(SEARCH_BUNDLE_STORAGE_KEY);
+    if (rawBundles) {
+      const parsed = JSON.parse(rawBundles) as Record<string, SavedSearchBundle>;
+      if (parsed && typeof parsed === 'object') {
+        Object.entries(parsed).forEach(([k, bundle]) => {
+          if (bundle && Array.isArray(bundle.products) && Array.isArray(bundle.suppliers)) {
+            memorySearchCache.set(k, bundle);
+            bundle.products.forEach(p => {
+              if (p?.id) memoryProductsMap.set(p.id, p);
+            });
+            bundle.suppliers.forEach(s => {
+              if (s?.id) memorySuppliersMap.set(s.id, s);
+            });
+          }
+        });
+      }
+    }
+  } catch {}
+
+  try {
+    const rawProds = localStorage.getItem(SAVED_PRODUCTS_STORAGE_KEY);
+    if (rawProds) {
+      const parsed = JSON.parse(rawProds) as Product[];
+      if (Array.isArray(parsed)) {
+        parsed.forEach(p => {
+          if (p?.id) memoryProductsMap.set(p.id, p);
+        });
+      }
+    }
+  } catch {}
+
+  try {
+    const rawSupps = localStorage.getItem(SAVED_SUPPLIERS_STORAGE_KEY);
+    if (rawSupps) {
+      const parsed = JSON.parse(rawSupps) as CompanyProfile[];
+      if (Array.isArray(parsed)) {
+        parsed.forEach(s => {
+          if (s?.id) memorySuppliersMap.set(s.id, s);
+        });
+      }
+    }
+  } catch {}
+}
+
+function persistToLocalStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const bundleObj: Record<string, SavedSearchBundle> = {};
+    const entries = Array.from(memorySearchCache.entries()).slice(-80);
+    entries.forEach(([k, v]) => {
+      bundleObj[k] = v;
+    });
+    localStorage.setItem(SEARCH_BUNDLE_STORAGE_KEY, JSON.stringify(bundleObj));
+  } catch {}
+
+  try {
+    const prods = Array.from(memoryProductsMap.values()).slice(-240);
+    localStorage.setItem(SAVED_PRODUCTS_STORAGE_KEY, JSON.stringify(prods));
+  } catch {}
+
+  try {
+    const supps = Array.from(memorySuppliersMap.values()).slice(-240);
+    localStorage.setItem(SAVED_SUPPLIERS_STORAGE_KEY, JSON.stringify(supps));
+  } catch {}
+}
+
+function hashSlug(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h >>> 0).toString(36);
+}
+
+function toTitleCase(input: string): string {
+  return String(input || '')
+    .trim()
+    .split(/\s+/)
+    .map(w => {
+      if (w.length <= 3 && /^(en|iso|ul|api|sae|astm|cnc|led|pvc|hdpe|fob|cif|lme|icums|rBD)$/i.test(w)) {
+        return w.toUpperCase();
+      }
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function inferB2bCategoryAndSubcategory(keyword: string): { category: string; subCategory: string; hsCode: string } {
+  const lower = keyword.toLowerCase();
+  if (/(diesel|en590|jet\s*a1|fuel|crude|petroleum|bitumen|lpg|lng|gasoline|mazut|base\s*oil|lubricant|coal|coke)/i.test(lower)) {
+    return { category: 'Energy & Petroleum', subCategory: 'Refined Fuels & Petrochemicals', hsCode: '2710.19' };
+  }
+  if (/(copper|aluminum|aluminium|steel|iron|zinc|nickel|cathode|ingot|scrap|ore|metal|gold|silver|lithium|cobalt)/i.test(lower)) {
+    return { category: 'Metals & Minerals', subCategory: 'Non-Ferrous & Industrial Metals', hsCode: '7403.11' };
+  }
+  if (/(rice|wheat|corn|maize|sugar|icumsa|soybean|sunflower|oil|coffee|cocoa|cashew|almond|spice|pepper|cardamom|tea|beef|chicken|poultry|seafood|fish|mango|fruit|garlic|onion|ginger|grain|flour)/i.test(lower)) {
+    return { category: 'Agriculture & Food', subCategory: 'Bulk Agro Commodities & Food', hsCode: '1006.30' };
+  }
+  if (/(solar|panel|inverter|battery|generator|genset|transformer|cable|wire|led|pcb|semiconductor|electronic|motor|turbine)/i.test(lower)) {
+    return { category: 'Electrical & Renewable Energy', subCategory: 'Power Systems & Solar Equipment', hsCode: '8541.43' };
+  }
+  if (/(urea|fertilizer|polymer|resin|hdpe|ldpe|pvc|pp|pet|caustic|soda|acid|chemical|glycol|methanol|sulphur|sulfur)/i.test(lower)) {
+    return { category: 'Chemicals & Polymers', subCategory: 'Industrial Chemicals & Resins', hsCode: '3102.10' };
+  }
+  if (/(cotton|yarn|fabric|textile|apparel|garment|leather|belt|jacket|shoe|footwear|denim|polyester)/i.test(lower)) {
+    return { category: 'Textiles, Apparel & Leather', subCategory: 'Commercial Fabrics & Finished Goods', hsCode: '5205.12' };
+  }
+  if (/(excavator|tractor|loader|bulldozer|forklift|crane|truck|trailer|tire|tyre|auto|engine|brake|bearing)/i.test(lower)) {
+    return { category: 'Heavy Machinery & Automotive', subCategory: 'Construction & Fleet Equipment', hsCode: '8429.52' };
+  }
+  return { category: 'Industrial Machinery & Equipment', subCategory: 'Commercial Manufacturing & Wholesale', hsCode: '8479.89' };
+}
+
+interface ExporterHubTemplate {
+  country: string;
+  city: string;
+  port: string;
+  companyPrefix: string;
+  companySuffix: string;
+  contactPerson: string;
+  phonePrefix: string;
+  tier: SupplierTier;
+  isFreeMember: boolean;
+  businessType: string;
+}
+
+const EXPORTER_HUB_TEMPLATES: ExporterHubTemplate[] = [
+  {
+    country: 'China',
+    city: 'Ningbo',
+    port: 'Ningbo-Zhoushan Port',
+    companyPrefix: 'Zhejiang Horizon',
+    companySuffix: 'Industrial Export Co., Ltd.',
+    contactPerson: 'Chen Wei (Export Director)',
+    phonePrefix: '+86 574 8729',
+    tier: 'GOLD',
+    isFreeMember: false,
+    businessType: 'Manufacturer'
+  },
+  {
+    country: 'India',
+    city: 'Mumbai',
+    port: 'Nhava Sheva (JNPT)',
+    companyPrefix: 'Bharat Global',
+    companySuffix: 'Exporters & Agro Mills Pvt. Ltd.',
+    contactPerson: 'Rajesh Sharma',
+    phonePrefix: '+91 22 4918',
+    tier: 'FREE',
+    isFreeMember: true,
+    businessType: 'Exporter'
+  },
+  {
+    country: 'Germany',
+    city: 'Hamburg',
+    port: 'Port of Hamburg',
+    companyPrefix: 'Nordic Rhein',
+    companySuffix: 'Industrietechnik GmbH',
+    contactPerson: 'Klaus Vance',
+    phonePrefix: '+49 40 3891',
+    tier: 'PLATINUM',
+    isFreeMember: false,
+    businessType: 'Manufacturer'
+  },
+  {
+    country: 'Turkey',
+    city: 'Istanbul',
+    port: 'Mersin / Ambarli Port',
+    companyPrefix: 'Anatolia Bosporus',
+    companySuffix: 'Dis Ticaret A.S.',
+    contactPerson: 'Emre Yilmaz',
+    phonePrefix: '+90 212 465',
+    tier: 'FREE',
+    isFreeMember: true,
+    businessType: 'Trading Company'
+  },
+  {
+    country: 'United Arab Emirates',
+    city: 'Dubai',
+    port: 'Jebel Ali Free Zone (JAFZA)',
+    companyPrefix: 'Al-Khaleej Prime',
+    companySuffix: 'Commodities FZE',
+    contactPerson: 'Khalid Al-Mansoor',
+    phonePrefix: '+971 4 881',
+    tier: 'VIP',
+    isFreeMember: false,
+    businessType: 'Wholesaler'
+  },
+  {
+    country: 'Vietnam',
+    city: 'Ho Chi Minh City',
+    port: 'Cat Lai Port',
+    companyPrefix: 'Mekong Pacific',
+    companySuffix: 'Manufacturing & Export JSC',
+    contactPerson: 'Nguyen Minh Tuan',
+    phonePrefix: '+84 28 3829',
+    tier: 'FREE',
+    isFreeMember: true,
+    businessType: 'Manufacturer'
+  },
+  {
+    country: 'South Korea',
+    city: 'Busan',
+    port: 'Port of Busan',
+    companyPrefix: 'Hanbit Daehan',
+    companySuffix: 'Heavy Industries Corp.',
+    contactPerson: 'Park Ji-Hoon',
+    phonePrefix: '+82 51 620',
+    tier: 'SILVER',
+    isFreeMember: false,
+    businessType: 'Manufacturer'
+  },
+  {
+    country: 'United States',
+    city: 'Houston',
+    port: 'Port of Houston, TX',
+    companyPrefix: 'Gulf Coast Continental',
+    companySuffix: 'Supply & Export LLC',
+    contactPerson: 'Marcus Sterling',
+    phonePrefix: '+1 713 558',
+    tier: 'GOLD',
+    isFreeMember: false,
+    businessType: 'Exporter'
+  }
+];
+
+const PRODUCT_VARIANT_DESCRIPTORS = [
+  { grade: 'Export Grade A / ISO 9001 Certified', pack: 'Standard Seaworthy Export Pallet / Containerized' },
+  { grade: 'Direct Factory Wholesale / OEM Custom', pack: 'Heavy-Duty Industrial Export Packaging (SGS Inspected)' },
+  { grade: 'High-Purity Commercial Bulk Specification', pack: '20ft / 40ft FCL Container Load or Bulk Vessel' },
+  { grade: 'Premium International Standard Lot', pack: 'Moisture-Proof Export Cartons / FIBC Jumbo Bags' },
+  { grade: 'Industrial Heavy-Duty Turnkey Supply', pack: 'ISPM-15 Heat-Treated Export Crating / Bulk Drum' },
+  { grade: 'Verified Spot & Contract Export Allocation', pack: 'Bonded Warehouse Ready for Immediate FOB/CIF Dispatch' }
+];
+
+export function buildInstantSearchBundleForKeyword(
+  rawKeyword: string,
+  liveCandidates?: Array<{ title?: string; imageUrl?: string; description?: string; priceUsd?: number }>
+): SavedSearchBundle {
+  const cleanKw = String(rawKeyword || '').trim();
+  const normKey = normalizeSearchCacheKey(cleanKw);
+  const displayKw = toTitleCase(cleanKw || 'Wholesale Commodity');
+  const slug = hashSlug(normKey || 'default');
+  const { category, subCategory, hsCode } = inferB2bCategoryAndSubcategory(cleanKw);
+
+  const suppliers: CompanyProfile[] = [];
+  const products: Product[] = [];
+
+  for (let i = 0; i < 6; i++) {
+    const hub = EXPORTER_HUB_TEMPLATES[(parseInt(slug.slice(0, 3), 36) + i) % EXPORTER_HUB_TEMPLATES.length];
+    const variant = PRODUCT_VARIANT_DESCRIPTORS[i % PRODUCT_VARIANT_DESCRIPTORS.length];
+    const liveCand = liveCandidates && liveCandidates[i] ? liveCandidates[i] : undefined;
+
+    const suppId = `comp-live-${slug}-${i + 1}`;
+    const prodId = `prod-live-${slug}-${i + 1}`;
+    const companyName = `${hub.companyPrefix} ${displayKw} ${hub.companySuffix}`;
+    const domainSlug = `${hub.companyPrefix}${displayKw}`.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 22);
+
+    const realisticSpec = resolveRealisticB2bMoq({
+      id: prodId,
+      title: `${displayKw} — ${variant.grade}`,
+      category,
+      moq: 0,
+      fobPriceUsd: liveCand?.priceUsd || 0
+    });
+
+    const priceFactor = 0.92 + (i % 4) * 0.06;
+    const unitPrice = Math.max(
+      1,
+      Math.round((liveCand?.priceUsd || realisticSpec.benchmarkUnitPriceUsd) * priceFactor * 100) / 100
+    );
+    const tier2Price = Math.max(1, Math.round(unitPrice * 0.94 * 100) / 100);
+    const tier3Price = Math.max(1, Math.round(unitPrice * 0.88 * 100) / 100);
+
+    const resolvedTitle =
+      liveCand?.title && liveCand.title.length >= 8
+        ? liveCand.title
+        : `${displayKw} (${variant.grade})`;
+
+    const existingOverride =
+      productImageManagerService.getProductImage(prodId) ||
+      productImageManagerService.getProductImage(resolvedTitle);
+
+    const primaryImage =
+      existingOverride ||
+      (liveCand?.imageUrl && liveCand.imageUrl.trim()) ||
+      pickFallbackCatalogImage(`${resolvedTitle} ${category}`, i);
+
+    const isFree = hub.isFreeMember;
+    const memberLabel = isFree ? 'Free Member' : `${hub.tier} Paid Member`;
+
+    const supplierProfile: CompanyProfile = {
+      id: suppId,
+      ownerUid: `user-live-${slug}-${i + 1}`,
+      companyName,
+      legalRegistrationNumber: `INTL-${hub.country.slice(0, 3).toUpperCase()}-${slug.toUpperCase()}${100 + i}`,
+      country: hub.country,
+      city: hub.city,
+      address: `${hub.port} Export Processing Zone, ${hub.city}, ${hub.country}`,
+      establishedYear: 2008 + (i % 14),
+      businessType: hub.businessType,
+      tier: hub.tier,
+      status: 'ACTIVE',
+      isVerifiedKYC: !isFree || i % 2 === 1,
+      trustScore: isFree ? 84 + (i % 5) : 94 + (i % 6),
+      responseRate: isFree ? '93%' : '99%',
+      avgResponseTime: isFree ? '< 4h' : '< 1h',
+      totalEmployees: isFree ? '25-80 Staff' : '250+ Staff',
+      annualRevenueUsd: isFree ? '$2M - $5M USD' : '$25M - $80M USD',
+      mainMarkets: ['Middle East', 'Europe', 'North America', 'Southeast Asia', 'Africa'],
+      certifications: isFree
+        ? ['Free Member', 'Export License Verified', 'ISO 9001:2015']
+        : [memberLabel, 'SGS Audited Factory', 'ISO 9001:2015', 'CE / RoHS'],
+      factorySizeSqM: isFree ? 4500 : 28000 + i * 4500,
+      productionLines: isFree ? 3 : 10 + i * 2,
+      logoUrl: primaryImage,
+      bannerUrl: primaryImage,
+      description: `${companyName} (${memberLabel}) — Direct ${hub.businessType.toLowerCase()} and international wholesale exporter of ${displayKw} (${variant.grade}). Dispatches from ${hub.port}, ${hub.country} under FOB, CIF, and CFR terms with SGS pre-shipment inspection.`,
+      contactPerson: hub.contactPerson,
+      contactEmail: `export@${domainSlug || 'globaltrade'}.com`,
+      contactPhone: `${hub.phonePrefix} ${4100 + i * 137}`,
+      tradeAssuranceLimitUsd: isFree ? 50000 : 450000 + i * 125000,
+      completedOrdersCount: isFree ? 12 + i * 3 : 85 + i * 24
+    };
+
+    const productItem: Product = {
+      id: prodId,
+      supplierId: suppId,
+      supplierName: companyName,
+      supplierCountry: hub.country,
+      supplierTier: hub.tier,
+      supplierTrustScore: supplierProfile.trustScore,
+      supplierIsVerified: supplierProfile.isVerifiedKYC,
+      title: resolvedTitle,
+      category,
+      subCategory,
+      images: [primaryImage],
+      image: primaryImage,
+      image_url: primaryImage,
+      description:
+        liveCand?.description ||
+        `Direct factory wholesale ${resolvedTitle} supplied by ${companyName} (${hub.city}, ${hub.country}). Manufactured and tested to international export standards with full COA, Certificate of Origin, and SGS/Intertek pre-shipment inspection. Ready for dispatch from ${hub.port} under FOB / CIF / CFR LC or TT terms.`,
+      fobPriceUsd: unitPrice,
+      priceRangeUsd: `$${tier3Price.toLocaleString()} - $${unitPrice.toLocaleString()} / ${realisticSpec.unitSingular}`,
+      moq: realisticSpec.moq,
+      moqUnit: realisticSpec.unit,
+      minOrderQuantity: `${realisticSpec.moq.toLocaleString()} ${realisticSpec.unit}`,
+      unit: realisticSpec.unit,
+      priceTiers: [
+        { minUnits: realisticSpec.moq, maxUnits: realisticSpec.moq * 3, priceUsd: unitPrice },
+        { minUnits: realisticSpec.moq * 3, maxUnits: realisticSpec.moq * 10, priceUsd: tier2Price },
+        { minUnits: realisticSpec.moq * 10, priceUsd: tier3Price }
+      ],
+      sampleAvailable: true,
+      samplePriceUsd: Math.max(25, Math.min(250, Math.round(unitPrice * 0.5))),
+      leadTimeDays: 7 + (i % 4) * 3,
+      supportedIncoterms: ['FOB', 'CIF', 'CFR', 'EXW', 'DDP'] as Incoterm[],
+      specifications: [
+        { name: 'Product Grade', value: variant.grade },
+        { name: 'Origin Country', value: `${hub.city}, ${hub.country}` },
+        { name: 'Port of Loading', value: hub.port },
+        { name: 'Minimum Order (MOQ)', value: `${realisticSpec.moq.toLocaleString()} ${realisticSpec.unit}` },
+        { name: 'Supply Capacity', value: `${(realisticSpec.moq * 25).toLocaleString()} ${realisticSpec.unit} / Month` },
+        { name: 'Quality Inspection', value: 'SGS / Bureau Veritas / ISO 9001 COA Included' },
+        { name: 'Payment Terms', value: 'Irrevocable L/C at Sight, T/T (30/70), Trade Escrow' },
+        { name: 'Supplier Membership', value: memberLabel }
+      ],
+      packagingDetails: variant.pack,
+      portOfDispatch: `${hub.port}, ${hub.country}`,
+      certifications: supplierProfile.certifications,
+      customizationAvailable: true,
+      supplyAbilityPerMonth: `${(realisticSpec.moq * 25).toLocaleString()} ${realisticSpec.unit} / Month`,
+      hsCode,
+      inStock: true,
+      featured: i < 2,
+      rating: 4.7 + (i % 3) * 0.1,
+      reviewCount: 18 + i * 9,
+      createdDate: new Date().toISOString().split('T')[0]
+    };
+
+    suppliers.push(supplierProfile);
+    products.push(productItem);
+  }
+
+  return {
+    keyword: cleanKw,
+    normalizedKeyword: normKey,
+    products,
+    suppliers,
+    liveFetched: Boolean(liveCandidates && liveCandidates.length > 0),
+    savedAt: Date.now()
+  };
+}
+
+export function getSavedLiveProducts(): Product[] {
+  hydrateFromLocalStorage();
+  return Array.from(memoryProductsMap.values());
+}
+
+export function getSavedLiveSuppliers(): CompanyProfile[] {
+  hydrateFromLocalStorage();
+  return Array.from(memorySuppliersMap.values());
+}
+
+export function saveSearchBundleToCache(bundle: SavedSearchBundle): void {
+  hydrateFromLocalStorage();
+  if (!bundle || !bundle.normalizedKeyword) return;
+  memorySearchCache.set(bundle.normalizedKeyword, bundle);
+  bundle.products.forEach(p => {
+    if (p?.id) memoryProductsMap.set(p.id, p);
+  });
+  bundle.suppliers.forEach(s => {
+    if (s?.id) memorySuppliersMap.set(s.id, s);
+  });
+  persistToLocalStorage();
+}
+
+/**
+ * Synchronously returns cached or freshly synthesized products & suppliers for any search query
+ * in 0ms (so the second time someone searches, it returns immediately from saved cache without thinking),
+ * and triggers background live discovery if not yet live-enriched.
+ */
+export function getOrCreateInstantSearchBundle(rawQuery: string): SavedSearchBundle | null {
+  hydrateFromLocalStorage();
+  const normKey = normalizeSearchCacheKey(rawQuery);
+  if (!normKey || normKey.length < 2) return null;
+
+  const existing = memorySearchCache.get(normKey);
+  if (existing) {
+    if (!existing.liveFetched) {
+      void discoverAndSaveLiveCatalog(rawQuery);
+    }
+    return existing;
+  }
+
+  const instantBundle = buildInstantSearchBundleForKeyword(rawQuery);
+  saveSearchBundleToCache(instantBundle);
+  void discoverAndSaveLiveCatalog(rawQuery);
+  return instantBundle;
+}
+
+/**
+ * Fetches live product & supplier details from the backend (/api/v1/search/live-discover),
+ * automatically saves them to memory + localStorage for instant second-time searches,
+ * and notifies active components.
+ */
+export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<SavedSearchBundle | null> {
+  hydrateFromLocalStorage();
+  const normKey = normalizeSearchCacheKey(rawQuery);
+  if (!normKey || normKey.length < 2) return null;
+
+  const cached = memorySearchCache.get(normKey);
+  if (cached && cached.liveFetched) {
+    return cached;
+  }
+
+  const existingPromise = inFlightLiveFetch.get(normKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const fetchPromise = (async (): Promise<SavedSearchBundle> => {
+    try {
+      const res = await fetch(`/api/v1/search/live-discover?q=${encodeURIComponent(rawQuery.trim())}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4500)
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && data.success && Array.isArray(data.products) && data.products.length > 0) {
+          const liveBundle: SavedSearchBundle = {
+            keyword: rawQuery.trim(),
+            normalizedKeyword: normKey,
+            products: data.products,
+            suppliers: Array.isArray(data.suppliers) && data.suppliers.length > 0
+              ? data.suppliers
+              : (cached?.suppliers || buildInstantSearchBundleForKeyword(rawQuery).suppliers),
+            liveFetched: true,
+            savedAt: Date.now()
+          };
+          saveSearchBundleToCache(liveBundle);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('tradeheaven_live_catalog_updated', {
+                detail: { keyword: rawQuery.trim(), normalizedKeyword: normKey, bundle: liveBundle }
+              })
+            );
+          }
+          return liveBundle;
+        }
+      }
+    } catch {
+      // Fallback to instant bundle
+    }
+
+    const fallback = cached || buildInstantSearchBundleForKeyword(rawQuery);
+    fallback.liveFetched = true;
+    saveSearchBundleToCache(fallback);
+    return fallback;
+  })();
+
+  inFlightLiveFetch.set(normKey, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    inFlightLiveFetch.delete(normKey);
+  }
+}

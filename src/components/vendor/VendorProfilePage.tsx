@@ -16,6 +16,8 @@ import { MediaManagementStudio } from './MediaManagementStudio';
 import { CompanyHeader } from './CompanyHeader';
 import { PremiumContactGate } from '../common/PremiumContactGate';
 import { securityService } from '../../services/securityService';
+import { getAllSuppliersWithUsers } from '../../services/apiService';
+import { getSavedLiveProducts } from '../../services/liveCatalogSearchService';
 import { UnifiedContactInquiryModal } from '../modals/UnifiedContactInquiryModal';
 import { SafeImage } from '../common/SafeImage';
 import { tradeHeavenMediationService } from '../../services/tradeHeavenMediatorEngine';
@@ -130,7 +132,8 @@ export const VendorProfilePage: React.FC<Props> = ({
     if (currentUser && resolveUserStorefrontId(currentUser) === companyId) {
       return buildVendorProfileForUser(currentUser, companyId);
     }
-    return getDetailedVendorProfile(companyId);
+    const matchedSupplier = getAllSuppliersWithUsers().find(s => s.id === companyId);
+    return getDetailedVendorProfile(companyId, matchedSupplier);
   });
 
   // Media Management Studio state
@@ -280,17 +283,30 @@ export const VendorProfilePage: React.FC<Props> = ({
       } else if (currentUser && resolveUserStorefrontId(currentUser) === companyId) {
         setProfile(buildVendorProfileForUser(currentUser, companyId));
       } else if (companyId) {
-        setProfile(getDetailedVendorProfile(companyId, initialCompany));
+        const matchedSupplier = getAllSuppliersWithUsers().find(s => s.id === companyId);
+        setProfile(getDetailedVendorProfile(companyId, initialCompany || matchedSupplier));
       }
     };
     syncProfile();
     window.addEventListener('tradeheaven_vendor_profile_updated', syncProfile);
-    return () => window.removeEventListener('tradeheaven_vendor_profile_updated', syncProfile);
+    window.addEventListener('tradeheaven_live_catalog_updated', syncProfile);
+    return () => {
+      window.removeEventListener('tradeheaven_vendor_profile_updated', syncProfile);
+      window.removeEventListener('tradeheaven_live_catalog_updated', syncProfile);
+    };
   }, [companyId, initialCompany, currentUser]);
 
   const curr = (CURRENCY_RATES || []).find(c => c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
+
+  const mergedProductsPool = React.useMemo(() => {
+    const base = products && products.length > 0 ? products : MOCK_PRODUCTS;
+    const savedLive = getSavedLiveProducts();
+    if (savedLive.length === 0) return base;
+    const seen = new Set(base.map(p => p.id));
+    return [...base, ...savedLive.filter(p => p?.id && !seen.has(p.id))];
+  }, [products]);
   
-  const directCompanyProducts = (products || []).filter(p => {
+  const directCompanyProducts = mergedProductsPool.filter(p => {
     if (!p) return false;
     if (p.supplierId && profile.id && p.supplierId === profile.id) return true;
     const prodSup = (p.supplierName || '').trim().toLowerCase();
@@ -299,8 +315,8 @@ export const VendorProfilePage: React.FC<Props> = ({
   });
 
   const supplierMedia = React.useMemo(
-    () => resolveSupplierProductMedia(profile, directCompanyProducts.length > 0 ? directCompanyProducts : (products && products.length > 0 ? products : MOCK_PRODUCTS)),
-    [profile, directCompanyProducts, products]
+    () => resolveSupplierProductMedia(profile, directCompanyProducts.length > 0 ? directCompanyProducts : mergedProductsPool),
+    [profile, directCompanyProducts, mergedProductsPool]
   );
 
   // Never show an empty product catalog when opening a supplier: fall back to their matched products of supply

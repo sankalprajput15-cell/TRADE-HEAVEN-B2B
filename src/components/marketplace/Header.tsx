@@ -306,25 +306,23 @@ export const Header: React.FC<Props> = ({
       window.dispatchEvent(new CustomEvent('tradeheaven_search_submitted', { detail: { query: trimmed } }));
     }
 
-    const currentSuggestions = autoSuggestionsRef.current;
-    const lowered = trimmed.toLowerCase();
-    const hasCatalogMatches = hasSuggestionsSnapshotRef.current
-      ? currentSuggestions.products.length > 0 ||
-        currentSuggestions.categories.length > 0 ||
-        currentSuggestions.suppliers.length > 0
-      : !lowered ||
-        products.some(
-          (p) =>
-            p.title?.toLowerCase().includes(lowered) ||
-            p.category?.toLowerCase().includes(lowered) ||
-            p.supplierName?.toLowerCase().includes(lowered)
-        );
+    const shouldRouteToSuppliers =
+      activeView === 'SUPPLIERS_DIRECTORY' ||
+      dropdownQuickFilter === 'SUPPLIERS';
+
+    if (shouldRouteToSuppliers) {
+      if (onNavigateToSearch) {
+        onNavigateToSearch(trimmed, 'SUPPLIERS_DIRECTORY');
+      } else {
+        handleNavClick('SUPPLIERS_DIRECTORY', { search: trimmed });
+      }
+      return;
+    }
 
     const shouldRouteToBuyLeads =
       activeView === 'BUY_LEADS' ||
       activeView === 'RFQ_HUB' ||
-      dropdownQuickFilter === 'RFQ_LEADS' ||
-      (Boolean(trimmed) && !hasCatalogMatches);
+      dropdownQuickFilter === 'RFQ_LEADS';
 
     if (shouldRouteToBuyLeads) {
       if (onNavigateToSearch) {
@@ -366,9 +364,9 @@ export const Header: React.FC<Props> = ({
     if (onOpenStorefront && supp.id && !supp.id.startsWith('supp-')) {
       onOpenStorefront(supp.id);
     } else if (onNavigateToSearch) {
-      onNavigateToSearch(supp.companyName);
+      onNavigateToSearch(supp.companyName, 'SUPPLIERS_DIRECTORY');
     } else {
-      handleNavClick('SUPPLIERS_DIRECTORY');
+      handleNavClick('SUPPLIERS_DIRECTORY', { search: supp.companyName });
     }
   };
 
@@ -828,15 +826,15 @@ export const Header: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Primary Action: Post RFQ */}
+          {/* Primary Action: Global Search Button */}
           <button
             type="button"
-            onClick={onOpenCreateRfq}
-            className="h-8 sm:h-9 px-2 sm:px-3 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+            onClick={() => handleSearchSubmit()}
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+            title="Search Products, Verified Suppliers & Buy Leads"
           >
-            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Post RFQ</span>
-            <span className="sm:hidden">RFQ</span>
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span>Search</span>
           </button>
 
           {currentUser && (

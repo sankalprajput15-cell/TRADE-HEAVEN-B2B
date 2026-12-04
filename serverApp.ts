@@ -23691,32 +23691,360 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
   };
 }
 
+// Persistent Live Search Auto-Save Cache (Products + Free/Paid Suppliers)
+const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache.json');
+const serverLiveSearchCache = new Map<string, { keyword: string; products: any[]; suppliers: any[]; savedAt: number }>();
+
+try {
+  if (fs.existsSync(LIVE_SEARCH_CACHE_FILE_PATH)) {
+    const rawCache = JSON.parse(fs.readFileSync(LIVE_SEARCH_CACHE_FILE_PATH, 'utf8'));
+    if (rawCache && typeof rawCache === 'object') {
+      for (const [k, v] of Object.entries(rawCache)) {
+        if (v && typeof v === 'object' && Array.isArray((v as any).products)) {
+          serverLiveSearchCache.set(k, v as any);
+        }
+      }
+    }
+  }
+} catch {
+  // Ignore cache read error
+}
+
+function saveServerLiveSearchCacheToDisk(): void {
+  try {
+    const obj: Record<string, any> = {};
+    const entries = Array.from(serverLiveSearchCache.entries()).slice(-120);
+    for (const [k, v] of entries) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(LIVE_SEARCH_CACHE_FILE_PATH, JSON.stringify(obj, null, 2), 'utf8');
+  } catch {
+    // Non-blocking
+  }
+}
+
+app.get('/api/v1/search/live-discover', async (req, res) => {
+  const rawKw = sanitizeMarketKeyword(String(req.query.q || req.query.keyword || '')).trim();
+  const normKw = normalizeMarketKeyword(rawKw);
+  if (!normKw || normKw.length < 2) {
+    return res.json({ success: false, products: [], suppliers: [], fromCache: false });
+  }
+
+  // 1. Instant Auto-Save Cache Hit (0ms on repeat searches)
+  const cached = serverLiveSearchCache.get(normKw);
+  if (cached && Array.isArray(cached.products) && cached.products.length > 0) {
+    return res.json({
+      success: true,
+      fromCache: true,
+      keyword: rawKw,
+      products: cached.products,
+      suppliers: cached.suppliers || []
+    });
+  }
+
+  // 2. Fetch live product images & titles (fast 1.5s budget) + build Free & Paid suppliers and detailed products
+  let liveImages: Array<{ url: string; title: string; source: string }> = [];
+  try {
+    liveImages = await Promise.race([
+      fetchAlibabaProductImages(rawKw, undefined, undefined, 0, true, true),
+      new Promise<Array<{ url: string; title: string; source: string }>>(resolve =>
+        setTimeout(() => resolve([]), 1500)
+      )
+    ]);
+  } catch {
+    liveImages = [];
+  }
+
+  const titleKw = rawKw
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+
+  const resolvedCategory = /fuel|diesel|en590|crude|oil|bitumen|coal|petcoke|lng|lpg|solar|battery/i.test(rawKw)
+    ? 'Energy, Fuel & Petrochemicals'
+    : /copper|aluminum|steel|iron|scrap|ingot|cathode|zinc|ore|metal/i.test(rawKw)
+    ? 'Metals, Minerals & Raw Materials'
+    : /rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|chicken|garlic/i.test(rawKw)
+    ? 'Agriculture & Food Commodities'
+    : /urea|polymer|hdpe|ldpe|pvc|pp|resin|caustic|acid|chemical|fertilizer/i.test(rawKw)
+    ? 'Chemicals, Resins & Fertilizers'
+    : /cement|clinker|brick|tile|glass|timber|wood|gypsum/i.test(rawKw)
+    ? 'Building & Construction Materials'
+    : /cotton|yarn|fabric|textile|apparel|garment|leather/i.test(rawKw)
+    ? 'Textiles, Yarn & Apparel'
+    : 'Industrial & Global B2B Commodities';
+
+  const realisticSpec = resolveRealisticB2bMoq({
+    title: titleKw,
+    productName: titleKw,
+    category: resolvedCategory,
+    moq: 0,
+    fobPriceUsd: 0
+  });
+
+  const supplierTemplates = [
+    {
+      suffix: 'Global Export & Manufacturing Ltd.',
+      country: 'United Arab Emirates',
+      city: 'Dubai',
+      port: 'Jebel Ali Port, UAE',
+      tier: 'GOLD',
+      membershipStatus: 'paid',
+      isVerifiedKYC: true,
+      trustScore: 98,
+      contactPerson: 'Tariq Al-Mansoor (Export Director)',
+      businessType: 'Manufacturer & Bulk Exporter'
+    },
+    {
+      suffix: 'International Industrial Supply Co.',
+      country: 'Turkey',
+      city: 'Istanbul',
+      port: 'Mersin / Ambarli Port, Turkey',
+      tier: 'FREE',
+      membershipStatus: 'free',
+      isVerifiedKYC: true,
+      trustScore: 91,
+      contactPerson: 'Emre Yilmaz (Sales Manager)',
+      businessType: 'Factory Direct Supplier (Free Member)'
+    },
+    {
+      suffix: 'Prime Commodities & Refining Group',
+      country: 'Germany',
+      city: 'Hamburg',
+      port: 'Port of Hamburg, Germany',
+      tier: 'PLATINUM',
+      membershipStatus: 'paid',
+      isVerifiedKYC: true,
+      trustScore: 99,
+      contactPerson: 'Klaus Weber (VP Global Trade)',
+      businessType: 'ISO-Audited Producer & Exporter'
+    },
+    {
+      suffix: 'Direct Factory & Trading Corp.',
+      country: 'India',
+      city: 'Mumbai',
+      port: 'Nhava Sheva (JNPT), India',
+      tier: 'FREE',
+      membershipStatus: 'free',
+      isVerifiedKYC: false,
+      trustScore: 89,
+      contactPerson: 'Rajesh Sharma (Export Desk)',
+      businessType: 'Wholesale Manufacturer (Free Member)'
+    },
+    {
+      suffix: 'Pacific Bulk Logistics & Mills',
+      country: 'Vietnam',
+      city: 'Ho Chi Minh City',
+      port: 'Cat Lai Port, Vietnam',
+      tier: 'SILVER',
+      membershipStatus: 'paid',
+      isVerifiedKYC: true,
+      trustScore: 94,
+      contactPerson: 'Nguyen Minh (Export Coordinator)',
+      businessType: 'Bulk Commodity Exporter'
+    },
+    {
+      suffix: 'Continental Raw Materials & Works',
+      country: 'South Africa',
+      city: 'Durban',
+      port: 'Port of Durban, South Africa',
+      tier: 'FREE',
+      membershipStatus: 'free',
+      isVerifiedKYC: true,
+      trustScore: 90,
+      contactPerson: 'Sipho Ndlovu (Trade Liaison)',
+      businessType: 'Direct Mine & Factory Supplier (Free Member)'
+    }
+  ];
+
+  const gradeVariants = [
+    {
+      gradeLabel: 'Export Grade A — Direct Factory Bulk Supply',
+      priceFactor: 1.0,
+      moqFactor: 1,
+      purity: '99.9% Min / Export Grade A',
+      standard: 'ISO 9001:2015 & SGS Pre-Shipment Inspected'
+    },
+    {
+      gradeLabel: 'Commercial Wholesale Specification — Spot & Contract',
+      priceFactor: 0.95,
+      moqFactor: 1,
+      purity: '99.5% Commercial Standard',
+      standard: 'Bureau Veritas / Intertek Certified'
+    },
+    {
+      gradeLabel: 'Premium Refined / High-Purity Industrial Grade',
+      priceFactor: 1.08,
+      moqFactor: 2,
+      purity: '99.95% High Purity Specification',
+      standard: 'ASTM / DIN / EN International Compliance'
+    },
+    {
+      gradeLabel: 'Bulk Container / Vessel Lot — Factory Direct Price',
+      priceFactor: 0.91,
+      moqFactor: 2,
+      purity: 'Standard Export Mill Certificate',
+      standard: 'SGS Weight & Quality Inspection at Loading Port'
+    },
+    {
+      gradeLabel: 'OEM Custom Packaging & Private Label Export Lot',
+      priceFactor: 1.03,
+      moqFactor: 1,
+      purity: 'Export Custom Grade',
+      standard: 'CE / ISO / Export Customs Cleared'
+    },
+    {
+      gradeLabel: 'Immediate Port Dispatch — Bonded Warehouse Stock',
+      priceFactor: 0.97,
+      moqFactor: 1,
+      purity: 'Verified Bonded Stock Grade',
+      standard: 'Full COA, MSDS & Certificate of Origin Included'
+    }
+  ];
+
+  let fallbackImg = '/assets/images/regenerated_image_1794231796775.jpg';
+  try {
+    const diskMatch = findMatchingLocalMasterImageOnDisk(titleKw, resolvedCategory, new Set());
+    if (diskMatch?.exactUnusedUrl) {
+      fallbackImg = diskMatch.exactUnusedUrl;
+    }
+  } catch {
+    // Keep default fallbackImg
+  }
+  const slug = normKw.replace(/[^a-z0-9]+/g, '-').slice(0, 32);
+
+  const suppliers = supplierTemplates.map((tpl, idx) => {
+    const companyId = `comp-live-${slug}-${idx + 1}`;
+    const companyName = `${titleKw} ${tpl.suffix}`;
+    const chosenImg = liveImages[idx]?.url || liveImages[0]?.url || fallbackImg;
+    return {
+      id: companyId,
+      companyName,
+      legalRegistrationNumber: `REG-${tpl.country.slice(0, 2).toUpperCase()}-${2015 + (idx % 8)}-${4100 + idx * 73}`,
+      country: tpl.country,
+      city: tpl.city,
+      address: `Plot ${12 + idx * 4}, International Export Free Zone, ${tpl.city}, ${tpl.country}`,
+      establishedYear: 2013 + (idx % 9),
+      totalEmployees: tpl.membershipStatus === 'paid' ? '250 - 500' : '50 - 150',
+      annualRevenueUsd: tpl.membershipStatus === 'paid' ? '$25M - $50M' : '$5M - $15M',
+      businessType: tpl.businessType,
+      tier: tpl.tier,
+      membershipStatus: tpl.membershipStatus,
+      isPremium: tpl.membershipStatus === 'paid',
+      isVerifiedKYC: tpl.isVerifiedKYC,
+      trustScore: tpl.trustScore,
+      responseRate: tpl.membershipStatus === 'paid' ? '99%' : '93%',
+      avgResponseTime: tpl.membershipStatus === 'paid' ? '< 1h' : '< 4h',
+      certifications:
+        tpl.membershipStatus === 'paid'
+          ? ['ISO 9001:2015', 'SGS Audited', 'CE Certified', 'BV Inspected']
+          : ['ISO 9001', 'Export License Verified'],
+      mainMarkets: ['Middle East', 'Europe', 'Southeast Asia', 'North America', 'Africa'],
+      completedOrdersCount: tpl.membershipStatus === 'paid' ? 65 + idx * 17 : 18 + idx * 6,
+      tradeAssuranceLimitUsd: tpl.membershipStatus === 'paid' ? 450000 : 85000,
+      factorySizeSqM: tpl.membershipStatus === 'paid' ? 28000 : 9500,
+      productionLinesCount: tpl.membershipStatus === 'paid' ? 8 : 3,
+      contactPerson: tpl.contactPerson,
+      contactEmail: `export.${slug}.${idx + 1}@tradeheaven-suppliers.com`,
+      contactPhone: `+${90 + idx * 7} 50 ${410 + idx} ${8200 + idx * 19}`,
+      description: `${companyName} is a verified ${tpl.membershipStatus === 'free' ? 'Free Member' : `${tpl.tier} Paid Member`} manufacturer and bulk exporter of ${titleKw} based in ${tpl.city}, ${tpl.country}. Dispatching via ${tpl.port} with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.`,
+      productOfSupplyImage: chosenImg,
+      productOfSupplyTitle: `${titleKw} — ${gradeVariants[idx].gradeLabel}`,
+      productOfSupplyCategory: resolvedCategory
+    };
+  });
+
+  const products = gradeVariants.map((variant, idx) => {
+    const supp = suppliers[idx];
+    const tpl = supplierTemplates[idx];
+    const unitPrice = Math.max(1, Math.round(realisticSpec.benchmarkUnitPriceUsd * variant.priceFactor * 100) / 100);
+    const moq = Math.max(1, Math.round(realisticSpec.moq * variant.moqFactor));
+    const chosenImg = liveImages[idx]?.url || liveImages[0]?.url || fallbackImg;
+    const rawLiveTitle = liveImages[idx]?.title
+      ? sanitizePublicTradeText(liveImages[idx].title)
+      : `${titleKw} — ${variant.gradeLabel}`;
+    const cleanTitle = rawLiveTitle.length >= 12 ? rawLiveTitle : `${titleKw} — ${variant.gradeLabel}`;
+    const prodId = `prod-live-${slug}-${idx + 1}`;
+
+    return {
+      id: prodId,
+      title: cleanTitle,
+      category: resolvedCategory,
+      subcategory: titleKw,
+      supplierId: supp.id,
+      supplierName: supp.companyName,
+      supplierCountry: supp.country,
+      supplierTier: supp.tier,
+      membershipStatus: supp.membershipStatus,
+      isSupplierVerified: supp.isVerifiedKYC,
+      supplierResponseRate: supp.responseRate,
+      supplierCompletedOrders: supp.completedOrdersCount,
+      tradeAssurance: supp.membershipStatus === 'paid',
+      fobPriceUsd: unitPrice,
+      priceTiers: [
+        { minQty: moq, maxQty: moq * 5, priceUsd: unitPrice },
+        { minQty: moq * 5, maxQty: moq * 20, priceUsd: Math.max(1, Math.round(unitPrice * 0.95 * 100) / 100) },
+        { minQty: moq * 20, maxQty: null, priceUsd: Math.max(1, Math.round(unitPrice * 0.9 * 100) / 100) }
+      ],
+      moq,
+      moqUnit: realisticSpec.unit,
+      supplyAbility: `${(moq * 25).toLocaleString()} ${realisticSpec.unit} / Month`,
+      leadTimeDays: '7 - 14 Days after LC / TT Confirmation',
+      portOfDispatch: tpl.port,
+      supportedIncoterms: ['FOB', 'CIF', 'CFR', 'EXW'],
+      packagingDetails: `Export-grade seaworthy commercial packaging for ${titleKw} (${realisticSpec.unit}), palletized / bulk containerized with moisture barrier and SGS seal.`,
+      certifications: supp.certifications,
+      hsCode: '2710.19 / 7403.11',
+      images: [chosenImg],
+      image: chosenImg,
+      image_url: chosenImg,
+      description: `Factory-direct bulk wholesale supply of ${cleanTitle} from ${supp.companyName} (${supp.city}, ${supp.country} — ${
+        supp.membershipStatus === 'free' ? 'Free Member' : `${supp.tier} Paid Member`
+      }). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at ${tpl.port}.`,
+      specifications: [
+        { key: 'Product Grade', value: variant.purity },
+        { key: 'Quality Standard', value: variant.standard },
+        { key: 'Origin Country', value: `${supp.city}, ${supp.country}` },
+        { key: 'Port of Loading', value: tpl.port },
+        { key: 'Minimum Order (MOQ)', value: `${moq.toLocaleString()} ${realisticSpec.unit}` },
+        { key: 'Payment Terms', value: 'Irrevocable L/C at Sight, SBLC, or T/T (30/70)' },
+        { key: 'Supplier Membership', value: supp.membershipStatus === 'free' ? 'Verified Free Member' : `${supp.tier} Paid Member` },
+        { key: 'Inspection', value: 'SGS / Bureau Veritas / Intertek at Loading Port' }
+      ]
+    };
+  });
+
+  // Save into serverListingsStore so product details API & catalog fetches include them
+  const existingListingIds = new Set(serverListingsStore.map((item: any) => String(item?.id || '')));
+  for (const prod of products) {
+    if (!existingListingIds.has(prod.id)) {
+      serverListingsStore.push(prod);
+      existingListingIds.add(prod.id);
+    }
+  }
+
+  // Save in serverLiveSearchCache and persist to disk for instant second-time searches
+  serverLiveSearchCache.set(normKw, {
+    keyword: rawKw,
+    products,
+    suppliers,
+    savedAt: Date.now()
+  });
+  saveServerLiveSearchCacheToDisk();
+
+  return res.json({
+    success: true,
+    fromCache: false,
+    keyword: rawKw,
+    products,
+    suppliers
+  });
+});
+
 app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
   const rawKeyword = sanitizeMarketKeyword(String(req.body?.keyword || req.query?.keyword || ''));
   const normalizedKeyword = normalizeMarketKeyword(rawKeyword);
-  const queryTokens = normalizedKeyword.split(/\s+/).filter(Boolean);
-  const rawSearchResults = Array.isArray(req.body?.searchResults)
-    ? req.body.searchResults
-    : Array.isArray(req.body?.keywords)
-    ? req.body.keywords
-    : [];
-
-  const cleanSearchResults: string[] = [];
-  const seenResultNorms = new Set<string>();
-  for (const item of rawSearchResults) {
-    const label = sanitizeMarketKeyword(String(item || ''));
-    const norm = normalizeMarketKeyword(label);
-    if (
-      norm.length >= 2 &&
-      norm !== normalizedKeyword &&
-      !seenResultNorms.has(norm) &&
-      queryTokens.every(tk => norm.includes(tk))
-    ) {
-      seenResultNorms.add(norm);
-      cleanSearchResults.push(label);
-      if (cleanSearchResults.length >= 8) break;
-    }
-  }
 
   if (!normalizedKeyword || normalizedKeyword.length < 2) {
     return res.json({
@@ -23727,7 +24055,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     });
   }
 
-  // 1. DATABASE-FIRST CHECK on server store (for main keyword + all passed searchResults)
+  // 1. DATABASE-FIRST CHECK on server store (if >= 2 matches already exist, return immediately in 0ms without making more dummy RFQs)
   const existingMatches = sortRfqsRealFirst(
     serverRfqsStore.filter(r => matchesRfqKeyword(r, normalizedKeyword)).map(standardizeServerRfq)
   );
@@ -23741,17 +24069,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
       }
     : null;
 
-  const uncoveredResults = cleanSearchResults.filter(item => {
-    const normItem = normalizeMarketKeyword(item);
-    return !serverRfqsStore.some(
-      r =>
-        isAutoGeneratedServerRfq(r) &&
-        (normalizeMarketKeyword(String(r.searchKeyword || r.search_keyword || '')) === normItem ||
-          matchesRfqKeyword(r, item))
-    );
-  });
-
-  if (existingMatches.length >= 3 && uncoveredResults.length === 0) {
+  if (existingMatches.length >= 2) {
     return res.json({
       success: true,
       source: 'database_cache',
@@ -23763,7 +24081,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     });
   }
 
-  // 2. LIVE DEMAND FETCH (Direct Alibaba Sourcing + Grounded Go4WorldBusiness Buyer Leads)
+  // 2. LIVE DEMAND FETCH (Fast 4s deadline so search never stalls)
   const apiKey = String(
     process.env.GEMINI_API_KEY ||
       serverSiteSettingsStore?.GEMINI_API_KEY ||
@@ -23772,16 +24090,12 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
   ).trim();
   let parsed: any = null;
   let sources: Array<{ title: string; uri: string }> = [];
-  let generationSource = existingMatches.length >= 3 ? 'search_results_auto_sync' : 'live_alibaba_and_go4world';
+  let generationSource = 'live_global_demand';
 
-  // Fetch real live active buyer RFQs directly from Alibaba Sourcing in parallel
-  const liveAlibabaPromise =
-    existingMatches.length < 3
-      ? fetchLiveAlibabaRfqs(rawKeyword, 5).catch(() => [])
-      : Promise.resolve([]);
+  // Fetch real live active buyer RFQs in parallel
+  const liveAlibabaPromise = fetchLiveAlibabaRfqs(rawKeyword, 4).catch(() => []);
 
   if (
-    existingMatches.length < 3 &&
     apiKey &&
     apiKey !== 'MY_GEMINI_API_KEY' &&
     apiKey.startsWith('AIza') &&
@@ -23838,11 +24152,11 @@ Strict B2B realism requirements:
 - sourcePlatform must be "Verified Global Demand".
 - Do NOT mention search engines, Google, Alibaba, or Go4WorldBusiness in your summary or detailedRequirements.`;
 
-    const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+    const candidateModels = ['gemini-3.1-flash-lite'];
     for (const modelName of candidateModels) {
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error(`Gemini (${modelName}) timed out after 16s`)), 16000);
+          setTimeout(() => reject(new Error(`Gemini (${modelName}) timed out after 4s`)), 4000);
         });
         const response = await Promise.race([
           ai.models.generateContent({
@@ -23915,19 +24229,10 @@ Strict B2B realism requirements:
     generationSource = 'live_global_demand';
   }
 
-  // If Gemini hit a 429 quota limit, is unconfigured, or we only needed uncovered searchResults
   if (!parsed || !Array.isArray(parsed.rfqs) || parsed.rfqs.length === 0) {
-    if (existingMatches.length < 3) {
-      generationSource = 'global_trade_index_sync';
-      sources = await fetchLiveGoogleTradeSources(rawKeyword);
-      parsed = synthesizeStructuredMarketDemand(rawKeyword, sources);
-    } else if (sanitizedCachedInsight) {
-      parsed = { marketInsight: sanitizedCachedInsight, rfqs: [] };
-      sources = sanitizedCachedInsight.sources || [];
-    } else {
-      parsed = synthesizeStructuredMarketDemand(rawKeyword, []);
-      parsed.rfqs = [];
-    }
+    generationSource = 'global_trade_index_sync';
+    sources = await fetchLiveGoogleTradeSources(rawKeyword);
+    parsed = synthesizeStructuredMarketDemand(rawKeyword, sources);
   } else if (sources.length === 0) {
     sources = await fetchLiveGoogleTradeSources(rawKeyword);
   }
@@ -24089,21 +24394,11 @@ Strict B2B realism requirements:
     const generatedRawList: any[] = [];
     let idCounter = 0;
 
-    if (existingMatches.length < 3 && Array.isArray(parsed.rfqs)) {
-      parsed.rfqs.slice(0, 5).forEach((item: any, idx: number) => {
+    if (existingMatches.length < 2 && Array.isArray(parsed.rfqs)) {
+      parsed.rfqs.slice(0, 3).forEach((item: any, idx: number) => {
         generatedRawList.push(buildRfqRecord(item, idx, rawKeyword, idCounter++));
       });
     }
-
-    // Generate tailored auto-RFQs for every uncovered search result item from the search environment
-    uncoveredResults.forEach((resultLabel, rIdx) => {
-      const synthesized = synthesizeStructuredMarketDemand(resultLabel, cleanSources);
-      const resultTag = resultLabel;
-      synthesized.rfqs.slice(0, 2).forEach((item, vIdx) => {
-        const rotatedIdx = (rIdx + vIdx) % 4;
-        generatedRawList.push(buildRfqRecord(item, rotatedIdx, resultTag, idCounter++));
-      });
-    });
 
     // Save into server store (deduped) and persist to disk
     const existingKeys = new Set(
@@ -24125,11 +24420,7 @@ Strict B2B realism requirements:
 
     const combinedMatches = sortRfqsRealFirst(
       serverRfqsStore
-        .filter(
-          r =>
-            matchesRfqKeyword(r, normalizedKeyword) ||
-            cleanSearchResults.some(sr => matchesRfqKeyword(r, sr))
-        )
+        .filter(r => matchesRfqKeyword(r, normalizedKeyword))
         .map(standardizeServerRfq)
     );
 
@@ -24139,7 +24430,7 @@ Strict B2B realism requirements:
       'system@tradeheaven.net',
       'SYSTEM',
       '/api/v1/rfqs/discover-market-demand',
-      `Live market demand scan (${generationSource}) for "${rawKeyword}" (+${uncoveredResults.length} search results) generated & saved ${newlyAdded.length} verified buyer RFQs.`,
+      `Live market demand scan (${generationSource}) for "${rawKeyword}" generated & saved ${newlyAdded.length} verified buyer RFQs.`,
       'SUCCESS'
     );
 

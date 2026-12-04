@@ -2,7 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { CompanyProfile, Currency, AuthUser } from '../../types';
 import { CURRENCY_RATES, MOCK_COMPANIES, MOCK_PRODUCTS } from '../../data/mockData';
 import { ALL_COUNTRY_ITEMS } from '../../data/countriesData';
-import { api } from '../../services/apiService';
+import { api, getAllSuppliersWithUsers } from '../../services/apiService';
+import {
+  getOrCreateInstantSearchBundle,
+  discoverAndSaveLiveCatalog,
+  getSavedLiveProducts
+} from '../../services/liveCatalogSearchService';
 import { securityService } from '../../services/securityService';
 import { SafeImage } from '../common/SafeImage';
 import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
@@ -99,12 +104,27 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
   );
   const [searchTerm, setSearchTerm] = useState(initialSearch || '');
   const [selectedTier, setSelectedTier] = useState('ALL');
-  const [companies, setCompanies] = useState<CompanyProfile[]>(() => MOCK_COMPANIES || []);
+  const [companies, setCompanies] = useState<CompanyProfile[]>(() => getAllSuppliersWithUsers() || MOCK_COMPANIES || []);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [liveCatalogVersion, setLiveCatalogVersion] = useState(0);
   const initialSupplierCount = Math.max(1, suppliersDirLayout.itemCount || 50);
   const [itemsPerPage, setItemsPerPage] = useState(() => initialSupplierCount);
   const prevConfiguredCountRef = React.useRef<number>(initialSupplierCount);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleLiveUpdated = () => setLiveCatalogVersion(v => v + 1);
+    window.addEventListener('tradeheaven_live_catalog_updated', handleLiveUpdated);
+    return () => window.removeEventListener('tradeheaven_live_catalog_updated', handleLiveUpdated);
+  }, []);
+
+  useEffect(() => {
+    const clean = searchTerm.trim();
+    if (clean.length >= 2) {
+      void discoverAndSaveLiveCatalog(clean);
+    }
+  }, [searchTerm]);
 
   useEffect(() => {
     const nextRaw = Math.max(1, suppliersDirLayout.itemCount || 50);
@@ -164,35 +184,65 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
     });
   };
 
-  const filtered = companies.filter(c => {
+  const filtered = React.useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    let matchesSearch = q === '';
-    if (!matchesSearch) {
-      const haystack = [
-        c.companyName,
-        c.country,
-        c.city,
-        c.address,
-        c.businessType,
-        c.description,
-        c.contactPerson,
-        c.contactEmail
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      const tokens = q.split(/\s+/).filter(Boolean);
-      matchesSearch = tokens.every(tok => {
-        if (tok.length <= 3) {
-          const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return new RegExp(`(?:^|\\b)${escaped}(?:s|es)?(?:$|\\b)`).test(haystack);
-        }
-        return haystack.includes(tok);
-      });
+    const instantBundle = q.length >= 2 ? getOrCreateInstantSearchBundle(searchTerm) : null;
+
+    const seenIds = new Set<string>();
+    const combinedSuppliers: CompanyProfile[] = [];
+    for (const c of [...companies, ...getAllSuppliersWithUsers(), ...(instantBundle?.suppliers || [])]) {
+      if (c && c.id && !seenIds.has(c.id)) {
+        seenIds.add(c.id);
+        combinedSuppliers.push(c);
+      }
     }
-    const matchesTier = selectedTier === 'ALL' || c.tier === selectedTier;
-    return matchesSearch && matchesTier;
-  });
+
+    const baseFiltered = combinedSuppliers.filter(c => {
+      let matchesSearch = q === '';
+      if (!matchesSearch) {
+        const haystack = [
+          c.companyName,
+          c.country,
+          c.city,
+          c.address,
+          c.businessType,
+          c.description,
+          c.contactPerson,
+          c.contactEmail,
+          ...(c.certifications || [])
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        const tokens = q.split(/\s+/).filter(Boolean);
+        matchesSearch =
+          haystack.includes(q) ||
+          tokens.every(tok => {
+            if (tok.length <= 3) {
+              const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              return new RegExp(`(?:^|\\b)${escaped}(?:s|es)?(?:$|\\b)`).test(haystack);
+            }
+            return haystack.includes(tok);
+          });
+      }
+      const matchesTier =
+        selectedTier === 'ALL' ||
+        c.tier === selectedTier ||
+        (selectedTier === 'PLATINUM' && (c.tier === 'PLATINUM' || c.tier === 'VIP'));
+      return matchesSearch && matchesTier;
+    });
+
+    if (baseFiltered.length === 0 && instantBundle && instantBundle.suppliers.length > 0) {
+      return instantBundle.suppliers.filter(
+        c =>
+          selectedTier === 'ALL' ||
+          c.tier === selectedTier ||
+          (selectedTier === 'PLATINUM' && (c.tier === 'PLATINUM' || c.tier === 'VIP'))
+      );
+    }
+
+    return baseFiltered;
+  }, [companies, searchTerm, selectedTier, liveCatalogVersion]);
 
   // Reset to page 1 on filter changes
   useEffect(() => {
@@ -253,7 +303,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by supplier name, company, fuel, email, or country..."
+            placeholder="Search by product, supplier name, company, commodity, or country..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
@@ -261,7 +311,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto w-full md:w-auto pb-1.5 md:pb-0 no-scrollbar">
-          {['ALL', 'SILVER', 'GOLD', 'VERIFIED', 'PLATINUM'].map(tier => (
+          {['ALL', 'FREE', 'SILVER', 'GOLD', 'VERIFIED', 'PLATINUM'].map(tier => (
             <button
               key={tier}
               onClick={() => setSelectedTier(tier)}
@@ -271,13 +321,23 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {tier === 'ALL' ? 'All' : tier === 'SILVER' ? 'Basic Plan' : tier === 'GOLD' ? 'Gold Tier' : tier === 'VERIFIED' ? 'Verified' : 'Platinum'}
+              {tier === 'ALL'
+                ? 'All Members'
+                : tier === 'FREE'
+                  ? 'Free Member'
+                  : tier === 'SILVER'
+                    ? 'Basic Paid Plan'
+                    : tier === 'GOLD'
+                      ? 'Gold Paid'
+                      : tier === 'VERIFIED'
+                        ? 'Verified'
+                        : 'Platinum VIP'}
             </button>
           ))}
         </div>
 
-        <div className="text-xs text-slate-500 font-mono shrink-0">
-          <strong>{filtered.length}</strong> Verified Exporters
+        <div className="text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl shrink-0">
+          Live Free &amp; Paid Exporters Index
         </div>
       </div>
 
@@ -313,10 +373,21 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                 : (company.businessType || 'Verified Exporter');
 
               // Always display the supplier's real Product of Supply image (never an SVG hologram/monogram)
-              const supplierMedia = resolveSupplierProductMedia(company, MOCK_PRODUCTS);
+              const supplierMedia = resolveSupplierProductMedia(company, [...getSavedLiveProducts(), ...MOCK_PRODUCTS]);
               const resolvedSupplierSrc = isReverseEnergy
                 ? regeneratedSupplierCoalImg
                 : supplierMedia.productOfSupplyImage;
+              const rawTierUpper = String(company.tier || '').toUpperCase();
+              const isFreeMemberCard = rawTierUpper === 'FREE' || (company as any).membershipStatus === 'free';
+              const memberBadgeText = isFreeMemberCard
+                ? 'Free Member'
+                : rawTierUpper === 'PLATINUM' || rawTierUpper === 'VIP'
+                  ? 'Platinum VIP Paid'
+                  : rawTierUpper === 'GOLD'
+                    ? 'Gold Paid Member'
+                    : rawTierUpper === 'SILVER'
+                      ? 'Basic Paid Plan'
+                      : 'Verified Member';
 
               return (
                 <div
@@ -324,7 +395,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                   className="bg-white border border-slate-200/90 hover:border-slate-300 rounded-2xl p-5 transition-all flex flex-col justify-between h-full shadow-2xs hover:shadow-md group"
                 >
                   <div className="space-y-4 flex-1 flex flex-col">
-                    {/* Unboxed Editorial Kicker: Category · Est. Year on left, Orders / Response on right */}
+                    {/* Unboxed Editorial Kicker: Category · Est. Year on left, Membership Badge on right */}
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                       <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className="font-semibold text-blue-600 truncate">
@@ -336,15 +407,15 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 text-[11px]">
-                        {company.isVerifiedKYC && (
-                          <>
-                            <span className="font-semibold text-emerald-600">ISO / SGS</span>
-                            <span aria-hidden="true" className="text-slate-300">·</span>
-                          </>
-                        )}
-                        <span className="font-mono font-medium text-slate-600 tabular-nums">
-                          {company.completedOrdersCount || 20} shipments
+                      <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
+                        <span
+                          className={`font-bold px-2 py-0.5 rounded-md border ${
+                            isFreeMemberCard
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-100 text-amber-900 border-amber-300'
+                          }`}
+                        >
+                          {memberBadgeText}
                         </span>
                       </div>
                     </div>

@@ -33,6 +33,7 @@ import {
 import { securityService } from './securityService';
 import { bigrockApi, mapInquiryToRfq, DbListing } from './bigrockApi';
 import { productImageManagerService, normalizeProductAssetUrl } from './productImageManagerService';
+import { getSavedLiveSuppliers } from './liveCatalogSearchService';
 import { pickVerifiedSectorImage } from '../utils/supplierProductImage';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
@@ -864,7 +865,19 @@ export function getAllSuppliersWithUsers(): CompanyProfile[] {
     });
   });
 
-  return [...dynamicUserSuppliers, ...baseSuppliers];
+  const combined = [...dynamicUserSuppliers, ...baseSuppliers];
+  const seenIds = new Set(combined.map(s => s.id));
+  const seenNames = new Set(combined.map(s => (s.companyName || '').toLowerCase().trim()).filter(Boolean));
+  for (const liveSupp of getSavedLiveSuppliers()) {
+    if (!liveSupp || !liveSupp.id) continue;
+    const nameKey = (liveSupp.companyName || '').toLowerCase().trim();
+    if (!seenIds.has(liveSupp.id) && (!nameKey || !seenNames.has(nameKey))) {
+      seenIds.add(liveSupp.id);
+      if (nameKey) seenNames.add(nameKey);
+      combined.push(liveSupp);
+    }
+  }
+  return combined;
 }
 
 export interface CommodityIndex {

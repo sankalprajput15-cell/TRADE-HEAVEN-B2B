@@ -21,6 +21,11 @@ import {
   sanitizeSearchKeyword,
   sortRfqsRealFirst
 } from '../../services/rfqMarketDemandService';
+import {
+  getOrCreateInstantSearchBundle,
+  getSavedLiveProducts,
+  discoverAndSaveLiveCatalog
+} from '../../services/liveCatalogSearchService';
 import { LiveMarketDemandBanner } from './LiveMarketDemandBanner';
 import {
   SearchAutoSuggestDropdown,
@@ -138,6 +143,21 @@ export const ProductCatalog: React.FC<Props> = ({
   const [isOffline, setIsOffline] = useState<boolean>(false);
   const [isUsingCache, setIsUsingCache] = useState<boolean>(false);
   const [imageOrderVersion, setImageOrderVersion] = useState<number>(0);
+  const [liveCatalogVersion, setLiveCatalogVersion] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleLiveCatalogUpdated = () => setLiveCatalogVersion(v => v + 1);
+    window.addEventListener('tradeheaven_live_catalog_updated', handleLiveCatalogUpdated);
+    return () => window.removeEventListener('tradeheaven_live_catalog_updated', handleLiveCatalogUpdated);
+  }, []);
+
+  useEffect(() => {
+    const clean = sanitizeSearchKeyword(deferredSearchTerm);
+    if (clean.length >= 2) {
+      void discoverAndSaveLiveCatalog(clean);
+    }
+  }, [deferredSearchTerm]);
 
   // Connection monitoring
   useEffect(() => {
@@ -366,20 +386,27 @@ export const ProductCatalog: React.FC<Props> = ({
   const matchedSuppliers = React.useMemo(() => {
     const term = sanitizeSearchKeyword(deferredSearchTerm);
     if (!term) return [];
+    const instantBundle = term.length >= 2 ? getOrCreateInstantSearchBundle(term) : null;
     const allSuppliers = getAllSuppliersWithUsers();
-    return allSuppliers
-      .filter(s => {
-        if (!s) return false;
-        return matchesMetadataSubstring(
-          {
-            supplierName: s.companyName,
-            extraFields: isUserPaidMember ? [s.contactPerson, s.contactEmail] : []
-          },
-          term
-        );
-      })
-      .slice(0, 6);
-  }, [deferredSearchTerm, isUserPaidMember]);
+    const matched = allSuppliers.filter(s => {
+      if (!s) return false;
+      return matchesMetadataSubstring(
+        {
+          supplierName: s.companyName,
+          category: s.businessType,
+          extraFields: isUserPaidMember ? [s.contactPerson, s.contactEmail, s.description] : [s.description]
+        },
+        term
+      );
+    });
+    const seen = new Set<string>();
+    const combined = [...matched, ...(instantBundle?.suppliers || [])].filter(s => {
+      if (!s || !s.id || seen.has(s.id)) return false;
+      seen.add(s.id);
+      return true;
+    });
+    return combined.slice(0, 6);
+  }, [deferredSearchTerm, isUserPaidMember, liveCatalogVersion]);
 
   const matchedSupplierIds = React.useMemo(() => new Set(matchedSuppliers.map(s => s.id)), [matchedSuppliers]);
   const matchedSupplierCompanyNames = React.useMemo(
@@ -401,7 +428,17 @@ export const ProductCatalog: React.FC<Props> = ({
     const checkAllCountries = activeCountries.length === 0 || activeCountries.includes('ALL');
     const lowerCountries = checkAllCountries ? [] : activeCountries.map(c => c.toLowerCase());
 
-    return cachedProducts.filter(p => {
+    const instantBundle = term.length >= 2 && !isGenericPortalTerm ? getOrCreateInstantSearchBundle(deferredSearchTerm) : null;
+    const seenIds = new Set<string>();
+    const combinedPool: Product[] = [];
+    for (const p of [...cachedProducts, ...getSavedLiveProducts(), ...(instantBundle?.products || [])]) {
+      if (p && p.id && !seenIds.has(p.id)) {
+        seenIds.add(p.id);
+        combinedPool.push(p);
+      }
+    }
+
+    const baseMatches = combinedPool.filter(p => {
       let matchesSearch = true;
       if (term !== '' && !isGenericPortalTerm) {
         matchesSearch = matchesProductKeywordClient(p, deferredSearchTerm);
@@ -436,6 +473,12 @@ export const ProductCatalog: React.FC<Props> = ({
 
       return Boolean(matchesOwnership);
     });
+
+    if (baseMatches.length === 0 && instantBundle && instantBundle.products.length > 0) {
+      return instantBundle.products;
+    }
+
+    return baseMatches;
   }, [
     cachedProducts,
     deferredSearchTerm,
@@ -445,7 +488,8 @@ export const ProductCatalog: React.FC<Props> = ({
     selectedIncoterm,
     maxMoq,
     ownershipFilter,
-    user
+    user,
+    liveCatalogVersion
   ]);
 
   const filtered = React.useMemo(() => {

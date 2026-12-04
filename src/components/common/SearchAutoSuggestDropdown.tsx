@@ -68,6 +68,10 @@ import {
   sortRfqsRealFirst
 } from '../../services/rfqMarketDemandService';
 import { autoSeoEngine, UploadedB2BArticle } from '../../services/autoSeoEngine';
+import {
+  getOrCreateInstantSearchBundle,
+  getSavedLiveProducts
+} from '../../services/liveCatalogSearchService';
 import { SafeImage } from './SafeImage';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 
@@ -529,21 +533,46 @@ export function useSearchAutoSuggest(
   products: Product[] = [],
   maxCategories = 6,
   maxSuppliers = 6,
-  maxProducts = 4,
+  maxProducts = 6,
   rfqs: RfqRequirement[] = getCatalogRfqs(),
   maxRfqs = 5
 ): AutoSuggestResults {
+  const [liveUpdateTick, setLiveUpdateTick] = React.useState(0);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleLiveUpdate = () => setLiveUpdateTick(t => t + 1);
+    window.addEventListener('tradeheaven_live_catalog_updated', handleLiveUpdate);
+    return () => window.removeEventListener('tradeheaven_live_catalog_updated', handleLiveUpdate);
+  }, []);
+
   return React.useMemo(() => {
     const q = sanitizeSearchKeyword(query).toLowerCase();
     if (!q) {
       return { categories: [], suppliers: [], products: [], rfqs: [], articles: [], totalCount: 0 };
     }
 
+    const instantBundle = q.length >= 2 ? getOrCreateInstantSearchBundle(q) : null;
+    const savedLiveProds = getSavedLiveProducts();
+    const combinedProductsMap = new Map<string, Product>();
+    for (const p of products) {
+      if (p?.id) combinedProductsMap.set(p.id, p);
+    }
+    for (const p of savedLiveProds) {
+      if (p?.id && !combinedProductsMap.has(p.id)) combinedProductsMap.set(p.id, p);
+    }
+    if (instantBundle?.products) {
+      for (const p of instantBundle.products) {
+        if (p?.id && !combinedProductsMap.has(p.id)) combinedProductsMap.set(p.id, p);
+      }
+    }
+    const allProductsPool = Array.from(combinedProductsMap.values());
+
     // Count products per category & supplier for rich context
     const categoryProductCounts = new Map<string, number>();
     const supplierProductCounts = new Map<string, number>();
 
-    for (const p of products) {
+    for (const p of allProductsPool) {
       if (!p) continue;
       if (p.category) {
         const key = p.category.toLowerCase();
@@ -620,7 +649,7 @@ export function useSearchAutoSuggest(
     rawCategories.sort((a, b) => b.score - a.score || b.productCount - a.productCount);
     const categories = rawCategories.slice(0, maxCategories);
 
-    // 2. Collect & rank matching Suppliers (by Supplier Name / Contact Person and Company Name)
+    // 2. Collect & rank matching Suppliers (by Company Name, Contact Person, Country, AND Product/Description Supplied)
     const allSuppliers = getAllSuppliersWithUsers();
     const seenSuppliers = new Set<string>();
     const rawSuppliers: Array<SupplierSuggestion & { score: number }> = [];
@@ -634,8 +663,16 @@ export function useSearchAutoSuggest(
       const matchesCompany = matchesMetadataSubstring({ supplierName: s.companyName }, q);
       const matchesPerson = Boolean(s.contactPerson) && matchesMetadataSubstring({ supplierName: s.contactPerson }, q);
       const matchesCountry = cleanedQ.length >= 3 && countryLower.startsWith(cleanedQ);
+      const matchesSupplyLine = matchesMetadataSubstring(
+        {
+          title: s.companyName,
+          category: s.businessType,
+          description: s.description
+        },
+        q
+      );
 
-      if ((matchesCompany || matchesPerson || matchesCountry) && !seenSuppliers.has(compLower)) {
+      if ((matchesCompany || matchesPerson || matchesCountry || matchesSupplyLine) && !seenSuppliers.has(compLower)) {
         seenSuppliers.add(compLower);
         const startsWith =
           compLower.startsWith(cleanedQ) ||
@@ -650,17 +687,19 @@ export function useSearchAutoSuggest(
           country: s.country || 'Global',
           tier: s.tier || 'VERIFIED',
           trustScore: s.trustScore,
-          productCount: supplierProductCounts.get(compLower) || 0,
-          score: startsWith ? 100 : matchesCompany || matchesPerson ? 70 : 40
+          productCount: supplierProductCounts.get(compLower) || 1,
+          score: startsWith ? 100 : matchesCompany || matchesPerson ? 75 : matchesSupplyLine ? 60 : 40
         });
       }
     }
 
     // Also check product supplierName values in case a product supplier isn't in allSuppliers
-    for (const p of products) {
+    for (const p of allProductsPool) {
       if (!p?.supplierName) continue;
       const sLower = p.supplierName.toLowerCase();
-      if (matchesMetadataSubstring({ supplierName: p.supplierName }, q) && !seenSuppliers.has(sLower)) {
+      const matchesProdOrSupplier =
+        matchesMetadataSubstring({ supplierName: p.supplierName, title: p.title, category: p.category }, q);
+      if (matchesProdOrSupplier && !seenSuppliers.has(sLower)) {
         seenSuppliers.add(sLower);
         const startsWith = sLower.startsWith(cleanedQ);
         rawSuppliers.push({
@@ -674,11 +713,42 @@ export function useSearchAutoSuggest(
       }
     }
 
-    rawSuppliers.sort((a, b) => b.score - a.score || b.productCount - a.productCount);
-    const suppliers = rawSuppliers.slice(0, maxSuppliers);
+    if (instantBundle?.suppliers) {
+      for (const s of instantBundle.suppliers) {
+        const compLower = (s.companyName || '').toLowerCase();
+        if (compLower && !seenSuppliers.has(compLower)) {
+          seenSuppliers.add(compLower);
+          rawSuppliers.push({
+            id: s.id,
+            companyName: s.companyName,
+            contactPerson: s.contactPerson,
+            country: s.country || 'Global',
+            tier: s.tier || 'FREE',
+            trustScore: s.trustScore,
+            productCount: supplierProductCounts.get(compLower) || 2,
+            score: 65
+          });
+        }
+      }
+    }
 
-    // 3. Top matching products ranked by Automated B2B & Export SEO Engine (uploaded items boosted to #1)
-    const matchedProducts = autoSeoEngine.rankProductsForSearch(q, products, Math.max(maxProducts, 6));
+    rawSuppliers.sort((a, b) => b.score - a.score || b.productCount - a.productCount);
+    const suppliers = rawSuppliers.slice(0, Math.max(maxSuppliers, 6));
+
+    // 3. Top matching products ranked by Automated B2B & Export SEO Engine + live discovered products
+    const rankedCatalogProducts = autoSeoEngine.rankProductsForSearch(q, allProductsPool, Math.max(maxProducts, 6));
+    const matchedProductsMap = new Map<string, Product>();
+    for (const p of rankedCatalogProducts) {
+      if (p?.id) matchedProductsMap.set(p.id, p);
+    }
+    if (instantBundle?.products) {
+      for (const p of instantBundle.products) {
+        if (p?.id && !matchedProductsMap.has(p.id)) {
+          matchedProductsMap.set(p.id, p);
+        }
+      }
+    }
+    const matchedProducts = Array.from(matchedProductsMap.values()).slice(0, Math.max(maxProducts, 6));
 
     // 4. Top matching SEO-optimized B2B Export Articles
     const matchedArticles = autoSeoEngine.searchArticles(q, 3);
@@ -696,7 +766,7 @@ export function useSearchAutoSuggest(
       articles: matchedArticles,
       totalCount: categories.length + suppliers.length + matchedProducts.length + matchedRfqs.length + matchedArticles.length
     };
-  }, [query, products, maxCategories, maxSuppliers, maxProducts, rfqs, maxRfqs]);
+  }, [query, products, maxCategories, maxSuppliers, maxProducts, rfqs, maxRfqs, liveUpdateTick]);
 }
 
 interface DropdownProps {
@@ -852,8 +922,9 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
             Auto-suggest for <strong className="text-white font-bold">"{trimmed}"</strong>
           </span>
         </div>
-        <span className="text-slate-400 font-mono text-[10px] shrink-0">
-          {productsBadgeCount} Products · {suppliersBadgeCount} Suppliers · {rfqsBadgeCount} RFQs
+        <span className="text-emerald-400 font-semibold text-[10px] shrink-0 flex items-center gap-1">
+          {isScanningRfqs && <Loader2 className="w-3 h-3 animate-spin text-amber-400" />}
+          <span>Live Verified B2B Directory</span>
         </span>
       </div>
 
@@ -897,13 +968,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
           >
             <Package className={`w-3 h-3 shrink-0 ${activeQuickFilter === 'PRODUCTS' ? 'text-white' : 'text-blue-600'}`} />
             <span>Products</span>
-            <span
-              className={`font-mono text-[10px] px-1.5 py-0.2 rounded-md ${
-                activeQuickFilter === 'PRODUCTS' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {productsBadgeCount}
-            </span>
           </button>
 
           <button
@@ -921,13 +985,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
           >
             <Building2 className={`w-3 h-3 shrink-0 ${activeQuickFilter === 'SUPPLIERS' ? 'text-slate-950' : 'text-amber-600'}`} />
             <span>Suppliers</span>
-            <span
-              className={`font-mono text-[10px] px-1.5 py-0.2 rounded-md ${
-                activeQuickFilter === 'SUPPLIERS' ? 'bg-amber-600/30 text-slate-950' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {suppliersBadgeCount}
-            </span>
           </button>
 
           <button
@@ -945,27 +1002,11 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
           >
             <FileText className={`w-3 h-3 shrink-0 ${activeQuickFilter === 'RFQ_LEADS' ? 'text-white' : 'text-emerald-600'}`} />
             <span>RFQ Leads</span>
-            <span
-              className={`font-mono text-[10px] px-1.5 py-0.2 rounded-md ${
-                activeQuickFilter === 'RFQ_LEADS' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {rfqsBadgeCount}
-            </span>
           </button>
         </div>
       </div>
 
-      {isScanningRfqs ? (
-        <div
-          data-testid="dropdown-scanning-demand-banner"
-          className="p-8 flex items-center justify-center gap-2.5 text-xs text-slate-700"
-        >
-          <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0" />
-          <span className="font-bold">Loading...</span>
-        </div>
-      ) : (
-        <>
+      <>
           {!hasVisibleResults ? (
             <div className="p-4 text-center text-xs text-slate-500 space-y-2.5">
               <div>
@@ -1017,7 +1058,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   <Package className="w-3 h-3 text-emerald-600" />
                   <span>Top SEO Ranked B2B &amp; Export Products</span>
                 </span>
-                <span className="font-mono text-emerald-700">{visibleProducts.length}</span>
               </div>
               <div className="mt-0.5 space-y-0.5">
                 {visibleProducts.map((prod, idx) => {
@@ -1155,7 +1195,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   <Layers className="w-3 h-3 text-blue-600" />
                   <span>Product Categories</span>
                 </span>
-                <span className="font-mono">{visibleCategories.length}</span>
               </div>
               <div className="mt-0.5 space-y-0.5">
                 {visibleCategories.map((cat) => {
@@ -1227,14 +1266,14 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   <Building2 className="w-3 h-3 text-amber-600" />
                   <span>Verified Suppliers &amp; Exporters</span>
                 </span>
-                <span className="font-mono">{visibleSuppliers.length}</span>
               </div>
               <div className="mt-0.5 space-y-0.5">
                 {visibleSuppliers.map((supp) => {
                   runningIndex += 1;
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
-
+                  const isFreeMember = String(supp.tier || '').toUpperCase() === 'FREE';
+                  const tierBadgeText = isFreeMember ? 'Free Member' : `${supp.tier} Paid Member`;
                   const suppMedia = resolveSupplierProductMedia(supp, getCatalogProducts());
 
                   return (
@@ -1282,7 +1321,9 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                             )}
                             <span>{supp.country}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-amber-700">{supp.tier}</span>
+                            <span className={`font-semibold ${isFreeMember ? 'text-slate-600' : 'text-amber-700'}`}>
+                              {tierBadgeText}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1302,7 +1343,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   <FileText className="w-3 h-3 text-emerald-600" />
                   <span>Active RFQ Leads &amp; Buy Requirements</span>
                 </span>
-                <span className="font-mono">{visibleRfqs.length}</span>
               </div>
               <div className="mt-0.5 space-y-1">
                 {visibleRfqs.map((rfq) => {
@@ -1405,8 +1445,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
           )}
         </div>
       )}
-        </>
-      )}
+      </>
 
       {/* Footer Action: View Buyer RFQs + See All Results */}
       <div className="p-2.5 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1425,7 +1464,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
               className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
             >
               <Crown className="w-3.5 h-3.5 text-amber-300" />
-              <span>Buyer RFQs ({rfqsBadgeCount})</span>
+              <span>Buyer RFQs</span>
             </button>
           )}
           <button
