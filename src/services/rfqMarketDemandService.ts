@@ -407,27 +407,22 @@ export function mergeRfqLists(baseList: RfqRequirement[], incomingList: RfqRequi
 export function prewarmAndAutoSaveRfqImages(rfqs: RfqRequirement[]): void {
   if (!Array.isArray(rfqs) || rfqs.length === 0) return;
 
+  const claimedBatchUrls = new Set<string>();
+
   rfqs.slice(0, 24).forEach((rfq, idx) => {
     const cleanTitle = String(rfq.productName || rfq.title || '').trim();
     if (cleanTitle.length < 3) return;
 
-    const existingOverride =
-      productImageManagerService.getProductImage(rfq.id) ||
-      productImageManagerService.getProductImage(cleanTitle) ||
-      productImageManagerService.resolveImageSrc({ productTitle: cleanTitle, category: rfq.category, productId: rfq.id });
-
-    if (existingOverride && existingOverride.startsWith('/assets/uploads/')) {
-      rfq.image = existingOverride;
-      rfq.images = [existingOverride];
-      productImageManagerService.registerAutoSavedImage({
-        productId: rfq.id,
-        productTitle: cleanTitle,
-        url: existingOverride
-      });
+    // Only reuse an existing override bound specifically to this exact RFQ ID (never copy another listing's image by title)
+    const existingIdOverride = productImageManagerService.getProductImage(rfq.id);
+    if (existingIdOverride && existingIdOverride.startsWith('/assets/uploads/')) {
+      rfq.image = existingIdOverride;
+      rfq.images = [existingIdOverride];
+      claimedBatchUrls.add(existingIdOverride.split('?')[0]);
       return;
     }
 
-    // Stagger background visual discovery + local upload so pages stay responsive
+    // Stagger background visual discovery + local upload so each RFQ claims a distinct unused photo without racing
     setTimeout(() => {
       void import('./visualProductImageService')
         .then(({ fetchVisualProductImages, autoUploadDisplayedProductImage }) =>
@@ -435,18 +430,17 @@ export function prewarmAndAutoSaveRfqImages(rfqs: RfqRequirement[]): void {
             productName: cleanTitle,
             productId: rfq.id,
             category: rfq.category,
-            count: 15
+            count: 20
           }).then(res => {
             if (res.success && Array.isArray(res.pool) && res.pool.length > 0) {
-              const topUrl = res.pool[0]?.url;
+              const candidate = res.pool.find(item => {
+                const u = String(item?.url || '').trim();
+                const base = u.split('?')[0];
+                return Boolean(u) && !isGenericOrPlaceholderImageUrl(u) && !claimedBatchUrls.has(base);
+              });
+              const topUrl = candidate?.url;
               if (topUrl && !isGenericOrPlaceholderImageUrl(topUrl)) {
-                if (topUrl.startsWith('/assets/uploads/')) {
-                  productImageManagerService.registerAutoSavedImage({
-                    productId: rfq.id,
-                    productTitle: cleanTitle,
-                    url: topUrl
-                  });
-                }
+                claimedBatchUrls.add(topUrl.split('?')[0]);
                 void autoUploadDisplayedProductImage({
                   imageUrl: topUrl,
                   productId: rfq.id,
@@ -454,9 +448,9 @@ export function prewarmAndAutoSaveRfqImages(rfqs: RfqRequirement[]): void {
                   category: rfq.category
                 }).then(localUrl => {
                   if (localUrl) {
+                    claimedBatchUrls.add(localUrl.split('?')[0]);
                     productImageManagerService.registerAutoSavedImage({
                       productId: rfq.id,
-                      productTitle: cleanTitle,
                       url: localUrl,
                       originalUrl: /^https?:\/\//i.test(topUrl) ? topUrl : undefined
                     });
@@ -467,7 +461,7 @@ export function prewarmAndAutoSaveRfqImages(rfqs: RfqRequirement[]): void {
           })
         )
         .catch(() => {});
-    }, idx * 80);
+    }, idx * 280);
   });
 }
 

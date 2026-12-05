@@ -3551,9 +3551,14 @@ class ProductImageManagerService {
         ? rawUrl.split('?')[0]
         : rawUrl;
 
-    const keys = Array.from(
-      new Set([params.productId?.trim(), params.productTitle?.trim()].filter((k): k is string => Boolean(k && k.length >= 2)))
-    );
+    const cleanId = params.productId?.trim();
+    const cleanTitle = params.productTitle?.trim();
+    // Never write a title-based override when a specific productId is present (prevents one photo bleeding onto multiple RFQs/products)
+    const keys = cleanId && cleanId.length >= 2
+      ? [cleanId]
+      : cleanTitle && cleanTitle.length >= 3
+        ? [cleanTitle]
+        : [];
     if (keys.length === 0 && !params.originalUrl) return;
 
     const nowIso = new Date().toISOString();
@@ -3571,6 +3576,13 @@ class ProductImageManagerService {
         (existingPrimary.startsWith('/assets/uploads/') || existingPrimary.startsWith('/src/assets/')) &&
         !this.isPlaceholderOverrideUrl(existingPrimary);
       if (existingIsSavedLocal) continue;
+
+      // Enforce global 1-to-1 uniqueness on client auto-saves too: never bind a URL already owned by another record
+      const isOwnedByOther = Object.entries(this.state.overrides).some(([otherKey, otherOv]) => {
+        if (otherKey === key || !otherOv?.primary) return false;
+        return otherOv.primary.split('?')[0] === cleanUrl;
+      });
+      if (isOwnedByOther) continue;
 
       this.localMutationTimes.set(key, Date.now());
       this.state.overrides[key] = {

@@ -989,61 +989,6 @@ export const HeroSection: React.FC<Props> = ({
                   )}
                 </p>
               </div>
-
-              <div className="pt-4 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeSlide.primaryAction === 'RFQS') {
-                        onSearch('', '', 'RFQS');
-                        onNavigate?.('BUY_LEADS');
-                      } else if (activeSlide.primaryAction === 'SUPPLIERS') {
-                        onSearch(activeSlide.searchHint, '', 'SUPPLIERS');
-                        onNavigate?.('SUPPLIERS_DIRECTORY');
-                      } else {
-                        onSearch('', activeSlide.searchHint, 'PRODUCTS');
-                        onNavigate?.('PRODUCT_DIRECTORY');
-                      }
-                    }}
-                    className="px-4 py-2.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <span>{activeSlide.primaryCta}</span>
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenCreateRfq}
-                    className="px-4 py-2.5 rounded-lg bg-white hover:bg-slate-100 text-[#0F294D] font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-[#0F294D] shrink-0" />
-                    <span>{activeSlide.secondaryCta}</span>
-                  </button>
-                </div>
-
-                {/* Slide Indicator Dots */}
-                {heroSlides.length > 1 && (
-                  <div className="flex items-center gap-1.5 bg-slate-950/45 px-2.5 py-1.5 rounded-lg border border-white/15">
-                    {heroSlides.map((s, idx) => (
-                      <button
-                        key={s.id || idx}
-                        type="button"
-                        aria-label={`Go to slide ${idx + 1}`}
-                        onClick={() => {
-                          setHasRotatedSlides(true);
-                          setActiveSlideIndex(idx);
-                        }}
-                        className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                          idx === safeSlideIndex
-                            ? 'w-5 bg-[#EA580C]'
-                            : 'w-1.5 bg-white/50 hover:bg-white/80'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
 

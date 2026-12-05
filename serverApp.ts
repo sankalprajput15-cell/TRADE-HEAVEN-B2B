@@ -8588,13 +8588,11 @@ function standardizeServerRfq(r: any) {
     status: r.status || 'OPEN'
   });
 
-  // Resolve any auto-saved local image override for this RFQ ID or product title
-  const cleanSubj = cleanProductSearchSubject(sanitizedCore.productName);
-  const overrideById = serverProductImageState?.overrides?.[idStr];
-  const overrideByTitle =
-    serverProductImageState?.overrides?.[sanitizedCore.productName] ||
-    serverProductImageState?.overrides?.[String(sanitizedCore.productName).toLowerCase().trim()] ||
-    (cleanSubj ? serverProductImageState?.overrides?.[cleanSubj] : undefined);
+  // Resolve any auto-saved local image override strictly by exact RFQ ID (never bleed across RFQs via shared title keys)
+  const bareRfqId = idStr.startsWith('rfq-') ? idStr.slice(4) : idStr;
+  const overrideById =
+    serverProductImageState?.overrides?.[idStr] ||
+    (bareRfqId !== idStr ? serverProductImageState?.overrides?.[bareRfqId] : undefined);
 
   const rawOwnImgCandidate = String(
     r.image ||
@@ -8607,8 +8605,7 @@ function standardizeServerRfq(r: any) {
 
   const savedOverridePrimary =
     (overrideById?.primary && String(overrideById.primary).startsWith('/assets/uploads/') && !isBlockedAdminUploadServerAsset(overrideById.primary) ? overrideById.primary : '') ||
-    (rawOwnImg && rawOwnImg.startsWith('/assets/uploads/') ? rawOwnImg : '') ||
-    (overrideByTitle?.primary && String(overrideByTitle.primary).startsWith('/assets/uploads/') && !isBlockedAdminUploadServerAsset(overrideByTitle.primary) ? overrideByTitle.primary : '');
+    (rawOwnImg && rawOwnImg.startsWith('/assets/uploads/') ? rawOwnImg : '');
 
   const rawPrimaryImg = savedOverridePrimary || rawOwnImg;
 
@@ -15849,13 +15846,9 @@ function loadServerProductImageState(
     mergeOverridesFromParsed(existingMemoryState, false, false);
   }
 
-  // Backup file is STRICTLY seed-only (only fills missing keys on fresh runtime, NEVER overwrites runtime edits or deleted entries)
+  // Backup file is STRICTLY seed-only (only fills missing keys on fresh runtime when no runtime overrides file exists yet)
   try {
     if (fs.existsSync(IMAGE_OVERRIDES_BACKUP_FILE) && !existingMemoryState && loadedRuntimeCount === 0) {
-      const rawBackup = fs.readFileSync(IMAGE_OVERRIDES_BACKUP_FILE, 'utf-8');
-      const parsedBackup = JSON.parse(rawBackup);
-      mergeOverridesFromParsed(parsedBackup, false, true);
-    } else if (fs.existsSync(IMAGE_OVERRIDES_BACKUP_FILE) && !existingMemoryState) {
       const rawBackup = fs.readFileSync(IMAGE_OVERRIDES_BACKUP_FILE, 'utf-8');
       const parsedBackup = JSON.parse(rawBackup);
       mergeOverridesFromParsed(parsedBackup, false, true);
@@ -16353,7 +16346,11 @@ function buildGlobalAttachedImageRegistry(
   }
 
   const recordAttachedUrl = (rawUrl: string | undefined | null, extraSource?: string, extraHash?: string) => {
+    const rawStripped = stripUrlQueryBase(String(rawUrl || '').trim());
     const clean = normalizeAuditImageUrl(rawUrl);
+    if (rawStripped && rawStripped !== clean && rawStripped.startsWith('/assets/uploads/') && !isGenericOrPlaceholderServerUrl(rawStripped)) {
+      usedLocalUrls.add(rawStripped);
+    }
     if (clean && !isGenericOrPlaceholderServerUrl(clean)) {
       if (clean.startsWith('http://') || clean.startsWith('https://')) {
         usedSourceUrls.add(clean);
@@ -16444,30 +16441,35 @@ function buildGlobalAttachedImageRegistry(
   }
 
   const isCandidateUsed = (candidateUrl: string, extraSourceUrl?: string, contentHash?: string): boolean => {
+    const rawStripped = stripUrlQueryBase(String(candidateUrl || '').trim());
     const clean = normalizeAuditImageUrl(candidateUrl);
     const rawTrimmed = String(candidateUrl || '').trim().split('#')[0];
+    if (rawStripped && rawStripped.startsWith('/assets/uploads/')) {
+      const rawBase = path.basename(rawStripped);
+      if (virtualImageAliasesMap[rawBase]) return true;
+      if (usedLocalUrls.has(rawStripped)) return true;
+    }
     if (clean) {
       if (usedLocalUrls.has(clean) || usedSourceUrls.has(clean)) return true;
-      const mappedLocal = stripUrlQueryBase(serverProductImageState?.urlReplacements?.[rawTrimmed] || serverProductImageState?.urlReplacements?.[clean]);
+      const mappedLocal = normalizeAuditImageUrl(
+        serverProductImageState?.urlReplacements?.[rawTrimmed] || serverProductImageState?.urlReplacements?.[clean]
+      );
       if (mappedLocal && usedLocalUrls.has(mappedLocal)) return true;
       const token = extractUploadUrlHashToken(clean);
       if (token && usedUrlHashes.has(token)) return true;
       if (mappedLocal) {
         const mappedToken = extractUploadUrlHashToken(mappedLocal);
         if (mappedToken && usedUrlHashes.has(mappedToken)) return true;
-        if (!skipContentHashing) {
-          const mappedFileHash = getLocalUploadFileSha256(mappedLocal);
-          if (mappedFileHash && usedContentHashes.has(mappedFileHash)) return true;
-        }
+        const mappedFileHash = getLocalUploadFileSha256(mappedLocal);
+        if (mappedFileHash && usedContentHashes.has(mappedFileHash)) return true;
       }
       if (clean.startsWith('/assets/uploads/')) {
         const meta = mirroredAssetMetaByLocalUrl.get(clean);
         if (meta?.sourceUrl && usedSourceUrls.has(meta.sourceUrl)) return true;
         if (meta?.rawSha256 && usedContentHashes.has(meta.rawSha256)) return true;
-        if (!skipContentHashing) {
-          const fHash = getLocalUploadFileSha256(clean);
-          if (fHash && usedContentHashes.has(fHash)) return true;
-        }
+        // Always check single candidate SHA-256 against usedContentHashes (cached in RAM) so byte-identical files are never reused
+        const fHash = getLocalUploadFileSha256(clean);
+        if (fHash && usedContentHashes.has(fHash)) return true;
       }
     }
     if (rawTrimmed && rawTrimmed !== clean) {
@@ -23979,18 +23981,22 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
         .trim()
     }));
 
-  const preferredPoolUrls: string[] = [
-    ...localMatchedUploads,
-    ...sanitizedLiveCandidates.map(c => c.url)
-  ];
+  const uniquePoolUrls: string[] = [];
+  const seenPoolCanonicals = new Set<string>();
+  for (const rawPoolU of [...localMatchedUploads, ...sanitizedLiveCandidates.map(c => c.url)]) {
+    const canon = normalizeAuditImageUrl(rawPoolU);
+    if (!canon || seenPoolCanonicals.has(canon)) continue;
+    seenPoolCanonicals.add(canon);
+    uniquePoolUrls.push(rawPoolU);
+  }
+  const preferredPoolUrls: string[] = uniquePoolUrls;
 
   const slug = normKw.replace(/[^a-z0-9]+/g, '-').slice(0, 32);
 
   const suppliers = supplierTemplates.map((tpl, idx) => {
     const companyId = `comp-live-${slug}-${idx + 1}`;
     const companyName = `${titleKw} ${tpl.suffix}`;
-    const chosenImg =
-      (preferredPoolUrls.length > 0 ? preferredPoolUrls[idx % preferredPoolUrls.length] : '') || fallbackImg;
+    const chosenImg = preferredPoolUrls[idx] || fallbackImg;
     return {
       id: companyId,
       companyName,
@@ -24033,8 +24039,7 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     const tpl = supplierTemplates[idx];
     const unitPrice = Math.max(1, Math.round(realisticSpec.benchmarkUnitPriceUsd * variant.priceFactor * 100) / 100);
     const moq = Math.max(1, Math.round(realisticSpec.moq * variant.moqFactor));
-    const chosenImg =
-      (preferredPoolUrls.length > 0 ? preferredPoolUrls[idx % preferredPoolUrls.length] : '') || fallbackImg;
+    const chosenImg = preferredPoolUrls[idx] || fallbackImg;
     const rawCandidateTitle = sanitizedLiveCandidates[idx]?.title
       ? sanitizePublicTradeText(sanitizedLiveCandidates[idx].title)
           .replace(/\s*[|\-–—]\s*(?:Alibaba(?:\s+(?:Wholesale|Sourcing)|\.com)?|Go4WorldBusiness).*$/i, '')
@@ -27719,6 +27724,35 @@ function bindAutoSavedImageOverride(params: {
   const pname = String(params.productName || '').trim();
   const cleanSubjectName = cleanProductSearchSubject(pname);
 
+  // Strict server-side 1-to-1 uniqueness guard for all automatic writes (auto-site-upload / catalog-image-auditor):
+  // NEVER bind a local URL, virtual alias master, external sourceUrl, or SHA-256 content hash already owned by another record!
+  if (!params.isManual) {
+    const canonicalLocal = normalizeAuditImageUrl(cleanLocal);
+    const cleanSrc = resolvedSourceUrl ? String(resolvedSourceUrl).trim().split('#')[0] : '';
+    const isAlreadyOwnedByAnotherRecord = (excludeKey: string): boolean => {
+      const overridesMap = serverProductImageState?.overrides || {};
+      for (const [otherKey, otherEntry] of Object.entries(overridesMap)) {
+        if (!otherEntry || otherKey === excludeKey || !otherEntry.primary) continue;
+        const otherPrimary = stripUrlQueryBase(String(otherEntry.primary));
+        if (otherPrimary === cleanLocal) return true;
+        if (canonicalLocal && normalizeAuditImageUrl(otherPrimary) === canonicalLocal) return true;
+        if (cleanSrc && typeof (otherEntry as any).sourceUrl === 'string' && String((otherEntry as any).sourceUrl).trim().split('#')[0] === cleanSrc) {
+          return true;
+        }
+        if (resolvedContentHash && typeof (otherEntry as any).imageContentHash === 'string' && String((otherEntry as any).imageContentHash).trim() === resolvedContentHash) {
+          return true;
+        }
+      }
+      return false;
+    };
+    if (pid && isAlreadyOwnedByAnotherRecord(pid)) {
+      return;
+    }
+    if (!pid && cleanSubjectName && isAlreadyOwnedByAnotherRecord(cleanSubjectName)) {
+      return;
+    }
+  }
+
   if (pid) {
     const existingPidEntry = serverProductImageState.overrides[pid];
     const blockedOld = !params.isManual && isUrlBlockedForOverride(existingPidEntry, cleanLocal);
@@ -27753,6 +27787,7 @@ function bindAutoSavedImageOverride(params: {
     }
   }
 
+  // Never create title-only overrides when a record ID is present or when auto-saving, to prevent cross-item image bleed
   if (!params.isManual && params.bindByTitle === true && !pid && cleanSubjectName.length >= 3 && shouldBindOverrideForKey(cleanSubjectName)) {
     serverProductImageState.overrides[cleanSubjectName] = {
       primary: cleanLocal,
@@ -28184,6 +28219,9 @@ app.get('/api/v1/products/proxy-image', async (req, res) => {
 });
 
 app.post('/api/v1/products/auto-upload-image', async (req, res) => {
+  let reservedExtUrl = '';
+  let reservedUrlHash = '';
+  let reservedLocalUrl = '';
   try {
     const body = req.body || {};
     const externalUrl = String(body.image_url || body.imageUrl || body.url || '').trim();
@@ -28200,7 +28238,19 @@ app.post('/api/v1/products/auto-upload-image', async (req, res) => {
       ? buildGlobalAttachedImageRegistry(productId || undefined)
       : undefined;
 
-    if (dedupRegistry && dedupRegistry.isCandidateUsed(externalUrl)) {
+    const cleanExtNoHash = externalUrl.split('#')[0];
+    const extHashToken = /^https?:\/\//i.test(cleanExtNoHash)
+      ? crypto.createHash('sha1').update(cleanExtNoHash).digest('hex').slice(0, 12)
+      : extractUploadUrlHashToken(cleanExtNoHash);
+    const canonicalCand = normalizeAuditImageUrl(externalUrl);
+
+    if (
+      dedupRegistry &&
+      (dedupRegistry.isCandidateUsed(externalUrl) ||
+        (extHashToken && inFlightCatalogFixReservedUrlHashes.has(extHashToken)) ||
+        (canonicalCand && inFlightCatalogFixReservedUrls.has(canonicalCand)) ||
+        inFlightCatalogFixReservedSourceUrls.has(cleanExtNoHash))
+    ) {
       return res.json({
         success: false,
         duplicateRejected: true,
@@ -28208,6 +28258,22 @@ app.post('/api/v1/products/auto-upload-image', async (req, res) => {
         localUrl: '',
         originalUrl: externalUrl
       });
+    }
+
+    // Reserve immediately BEFORE async download so concurrent auto-upload calls never race and bind the same photo twice
+    if (!allowDuplicate) {
+      if (/^https?:\/\//i.test(cleanExtNoHash)) {
+        reservedExtUrl = cleanExtNoHash;
+        inFlightCatalogFixReservedSourceUrls.add(reservedExtUrl);
+      }
+      if (extHashToken) {
+        reservedUrlHash = extHashToken;
+        inFlightCatalogFixReservedUrlHashes.add(reservedUrlHash);
+      }
+      if (canonicalCand && canonicalCand.startsWith('/assets/uploads/')) {
+        reservedLocalUrl = canonicalCand;
+        inFlightCatalogFixReservedUrls.add(reservedLocalUrl);
+      }
     }
 
     const localUrl = await mirrorExternalProductImageToLocalUploads({
@@ -28239,6 +28305,10 @@ app.post('/api/v1/products/auto-upload-image', async (req, res) => {
       success: false,
       message: err?.message || 'Failed to auto-upload image to site.'
     });
+  } finally {
+    if (reservedExtUrl) inFlightCatalogFixReservedSourceUrls.delete(reservedExtUrl);
+    if (reservedUrlHash) inFlightCatalogFixReservedUrlHashes.delete(reservedUrlHash);
+    if (reservedLocalUrl) inFlightCatalogFixReservedUrls.delete(reservedLocalUrl);
   }
 });
 
@@ -28371,10 +28441,13 @@ app.post('/api/v1/products/fetch-images', async (req, res) => {
       const minLocalHits = queryToks.length >= 2 ? 2 : 1;
       const localMatches: Array<{ cand: VisualImageCandidate; score: number }> = [];
       for (const entry of preindexedFiles) {
+        if (entry.fname.startsWith('cat-') || virtualImageAliasesMap[entry.fname]) continue;
         const entryBase = normalizeAuditImageUrl(entry.webUrl);
         if (seenBase.has(entryBase) || recentlyDeletedUploadUrls.has(entry.webUrl)) continue;
         if (isGenericOrPlaceholderServerUrl(entry.webUrl)) continue;
         if (isExtremeCrossCategoryUploadUrl(entry.webUrl.toLowerCase(), targetSubjectLower)) continue;
+        // CRITICAL: Never return local disk photos that are already attached to another catalog record or share bytes with one
+        if (registry.isCandidateUsed(entry.webUrl)) continue;
         let score = 0;
         let hits = 0;
         for (const qt of queryToks) {
@@ -29672,62 +29745,36 @@ async function materializeUniqueCategoryRealPhoto(params: {
 }): Promise<{ localUrl: string; contentHash?: string } | null> {
   try {
     if (!params.templateEntry || !fs.existsSync(params.templateEntry.fullPath)) return null;
-    ensureUploadsDir();
-    // Preserve the template's TRUE visual subject slug in the filename so cat-* assets remain honest and auditable
-    const templateBaseNoExt = path.basename(params.templateEntry.fname, path.extname(params.templateEntry.fname));
-    const templateSubjectSlug =
-      templateBaseNoExt
-        .replace(/^(?:trade-heaven|auto|verified|manual|cat)-/i, '')
-        .replace(/-[a-f0-9]{8,16}(?:-\d+)?$/i, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 36) || 'catalog-item';
-    const uniqSeed = `${params.recordId}::${Date.now()}::${Math.random().toString(36).slice(2, 8)}`;
-    const shortHash = crypto.createHash('sha1').update(uniqSeed).digest('hex').slice(0, 12);
+    const directUrl = normalizeAuditImageUrl(params.templateEntry.webUrl);
+    if (!directUrl || !directUrl.startsWith('/assets/uploads/')) return null;
 
-    const rawExt = path.extname(params.templateEntry.fullPath).replace('.', '').toLowerCase();
-    const outExt = rawExt === 'png' || rawExt === 'jpg' || rawExt === 'jpeg' || rawExt === 'webp' ? rawExt : 'webp';
-    const outFileName = `cat-${templateSubjectSlug}-${shortHash}.${outExt}`;
-    const localUrl = `/assets/uploads/${outFileName}`;
-
-    // Register persistent virtual alias pointing to the real master photograph on disk (zero disk bloat, 100% survives container restarts, HTTP 200 OK)
-    const masterFileName = path.basename(params.templateEntry.fullPath);
-    virtualImageAliasesMap[outFileName] = masterFileName;
-    virtualImageAliasesDirty = true;
-
-    let fileSize = 24000;
-    try {
-      fileSize = fs.statSync(params.templateEntry.fullPath).size || 24000;
-    } catch {}
-    // Use the TRUE visual content hash of the master file so any two records sharing the same master file are honestly detected as duplicates
-    const contentHash =
-      getLocalUploadFileSha256(params.templateEntry.webUrl) ||
-      crypto
-        .createHash('sha256')
-        .update(`master::${masterFileName}`)
-        .digest('hex');
-    categoryFallbackUsageCounts.set(
-      params.templateEntry.webUrl,
-      (categoryFallbackUsageCounts.get(params.templateEntry.webUrl) || 0) + 1
-    );
-
-    params.usedUrls.add(localUrl);
-    inFlightCatalogFixReservedUrls.add(localUrl);
-    if (params.registry) {
-      params.registry.claim({ localUrl, contentHash });
+    // STRICT ANTI-DUPLICATE RULE: NEVER mint a virtual alias (cat-*.webp -> existing master) pointing to an already-used photo!
+    // Virtual aliases share the exact same master file & SHA-256 content hash, which immediately creates 2 NEW duplicate flags on the next scan.
+    const contentHash = getLocalUploadFileSha256(directUrl) || undefined;
+    if (
+      params.usedUrls.has(directUrl) ||
+      inFlightCatalogFixReservedUrls.has(directUrl) ||
+      (params.registry && params.registry.isCandidateUsed(directUrl, undefined, contentHash))
+    ) {
+      return null;
     }
-    ensureUploadedUrlInMediaLibrary(localUrl, fileSize);
+
+    params.usedUrls.add(directUrl);
+    inFlightCatalogFixReservedUrls.add(directUrl);
+    if (params.registry) {
+      params.registry.claim({ localUrl: directUrl, contentHash });
+    }
+    ensureUploadedUrlInMediaLibrary(directUrl);
     bindAutoSavedImageOverride({
-      localUrl,
+      localUrl: directUrl,
       productId: params.recordId,
       productName: cleanProductSearchSubject(params.title || params.recordId),
-      gallery: [localUrl],
+      gallery: [directUrl],
       flushNow: false,
       forceOverwrite: true,
       bindByTitle: false
     });
-    return { localUrl, contentHash };
+    return { localUrl: directUrl, contentHash };
   } catch {
     return null;
   }
@@ -30300,11 +30347,29 @@ async function resolveUniqueVerifiedCatalogImage(params: {
         };
       }
     }
+    // If primary category query had no unused candidates left, try one alternate sector query to fetch genuinely new photos
+    if (categoryProfile.searchQueries.length > 1 && withinNetworkDeadline() && totalMirrorAttempts < maxMirrors) {
+      const altQuery = categoryProfile.searchQueries[(catQueryIdx + 1) % categoryProfile.searchQueries.length];
+      if (altQuery && altQuery !== selectedCatQuery) {
+        const altLivePool = await runLiveSearchBounded(altQuery, undefined, false);
+        const altUnused = altLivePool.filter(c => {
+          const u = String(c?.url || '').trim();
+          return Boolean(u) && !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl);
+        });
+        if (altUnused.length > 0) {
+          const altPicked = await tryPickAndMirrorFromPool(altUnused, altQuery, true);
+          if (altPicked) {
+            return {
+              ...altPicked,
+              source: 'verified_category_live_photo'
+            };
+          }
+        }
+      }
+    }
   }
 
-  // PASS 4: GUARANTEED ZERO-SKIP REAL CATEGORY PHOTO MATERIALIZATION
-  // Pick the least-used verified real photo from the SAME or SIMILAR category on disk and save a dedicated unique WebP for this listing
-  // so no listing is ever skipped and no duplicate URL flag is triggered.
+  // PASS 4: STRICT UNUSED LOCAL PHOTO FALLBACK (NEVER alias/clone an already-used image)
   const bestCategoryTemplate = findBestLocalCategoryImageOnDisk({
     title: params.title || cleanName,
     category: cleanCategory,
@@ -30312,7 +30377,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     preindexedFiles: sharedPreindexedFiles,
     usedUrls: params.usedUrls,
     registry: globalRegistry,
-    requireUnused: false
+    requireUnused: true
   });
   if (bestCategoryTemplate) {
     const materialized = await materializeUniqueCategoryRealPhoto({
@@ -32183,32 +32248,31 @@ app.post('/api/v1/admin/site-images/replace', async (req, res) => {
       } else {
         finalUrl = stripUrlQueryBase(rawU);
       }
-      // When an admin picks an existing local /assets/uploads/ image (or an external URL whose mirror is already used by another record),
-      // automatically mint a unique virtual alias so picking from Alibaba / Verified Photo Search or Server Media Library never creates a duplicate override
-      if (finalUrl.startsWith('/assets/uploads/') && cleanTargetId) {
-        const isUsedElsewhere = Object.entries(serverProductImageState.overrides || {}).some(
-          ([oid, ov]) => oid !== cleanTargetId && stripUrlQueryBase(String((ov as any)?.primary || '')) === finalUrl
-        );
-        if (isUsedElsewhere) {
-          const rawBase = path.basename(finalUrl);
-          const masterName = virtualImageAliasesMap[rawBase] ? path.basename(String(virtualImageAliasesMap[rawBase])) : rawBase;
-          const ext = (path.extname(masterName).replace('.', '') || 'webp').toLowerCase();
-          const slug =
-            String(title || cleanTargetId || 'catalog-item')
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '-')
-              .replace(/^-+|-+$/g, '')
-              .slice(0, 36) || 'catalog-item';
-          const shortHash = crypto
-            .createHash('sha1')
-            .update(`${cleanTargetId}::${masterName}::${Date.now()}`)
-            .digest('hex')
-            .slice(0, 12);
-          const aliasFileName = `cat-${slug}-${shortHash}.${ext}`;
-          virtualImageAliasesMap[aliasFileName] = masterName;
-          virtualImageAliasesDirty = true;
-          saveVirtualImageAliasesToDiskSync();
-          finalUrl = `/assets/uploads/${aliasFileName}`;
+      // Strict 1-to-1 duplicate prevention on Replace: NEVER silently mint a virtual alias pointing to another record's photo!
+      if (
+        finalUrl.startsWith('/assets/uploads/') &&
+        cleanTargetId &&
+        cleanType !== 'SITE_ASSET' &&
+        cleanType !== 'HERO_SLIDE' &&
+        !req.body?.forceAllowDuplicate
+      ) {
+        const canonicalFinal = normalizeAuditImageUrl(finalUrl);
+        const finalHash = getLocalUploadFileSha256(canonicalFinal) || '';
+        const conflictingEntry = Object.entries(serverProductImageState.overrides || {}).find(([oid, ov]) => {
+          if (oid === cleanTargetId || !ov || !(ov as any).primary) return false;
+          const otherCanon = normalizeAuditImageUrl(String((ov as any).primary));
+          if (otherCanon === canonicalFinal) return true;
+          const otherHash = String((ov as any).imageContentHash || '').trim();
+          if (finalHash && otherHash && otherHash === finalHash) return true;
+          return false;
+        });
+        if (conflictingEntry) {
+          return res.status(409).json({
+            success: false,
+            duplicateRejected: true,
+            conflictingId: conflictingEntry[0],
+            message: `This exact photograph is already attached to "${conflictingEntry[0]}". Please select a different unused photo or upload a new file so no duplicate is created.`
+          });
         }
       }
       finalFileName = path.basename(finalUrl);
@@ -32988,33 +33052,9 @@ async function assignZeroSkipCategoryFallback(
       inFlightCatalogFixReservedUrls.add(chosenUrl);
       registry.claim({ localUrl: chosenUrl, contentHash: contentHash || undefined });
     } else {
-      // 2. Otherwise materialize a dedicated unique WebP/image copy from the best-matched same/similar category real photo
-      const templateEntry =
-        findBestLocalCategoryImageOnDisk({
-          title,
-          category,
-          profile,
-          preindexedFiles,
-          usedUrls,
-          registry,
-          requireUnused: false,
-          excludeUrl: cleanOld
-        }) || preindexedFiles[0];
-
-      if (templateEntry) {
-        const mat = await materializeUniqueCategoryRealPhoto({
-          recordId: id,
-          title,
-          category,
-          templateEntry,
-          usedUrls,
-          registry
-        });
-        if (mat?.localUrl) {
-          chosenUrl = mat.localUrl;
-          contentHash = mat.contentHash || '';
-        }
-      }
+      // Strictly enforce true uniqueness: if no genuinely unused local photo exists on disk, return null
+      // instead of creating a virtual alias that duplicates another verified listing's photograph.
+      return null;
     }
 
     if (!chosenUrl) return null;

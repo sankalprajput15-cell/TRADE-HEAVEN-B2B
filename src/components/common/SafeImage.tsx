@@ -569,7 +569,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
           if (!cancelled && localUrl && !isGenericOrPlaceholderImageUrl(localUrl)) {
             productImageManagerService.registerAutoSavedImage({
               productId,
-              productTitle: headingText,
+              productTitle: productId ? undefined : headingText,
               url: localUrl,
               originalUrl: topUrl
             });
@@ -740,7 +740,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
                 ) {
                   productImageManagerService.registerAutoSavedImage({
                     productId,
-                    productTitle: resolvedTitle || undefined,
+                    productTitle: productId ? undefined : (resolvedTitle || undefined),
                     url: localUrl,
                     originalUrl: /^https?:\/\//i.test(cleanCandidate) ? cleanCandidate : undefined
                   });
