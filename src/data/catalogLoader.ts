@@ -9,14 +9,15 @@ import type {
 } from '../types';
 import type { B2BTradeMetric } from './b2bTradeMetrics';
 import {
-  HOMEPAGE_SEED_PRODUCTS,
-  HOMEPAGE_SEED_RFQS,
-  HOMEPAGE_SEED_COMPANIES,
-  HOMEPAGE_SEED_BUYERS,
-  HOMEPAGE_SEED_QUOTES,
-  HOMEPAGE_SEED_BANK_ACCOUNTS,
-  HOMEPAGE_SEED_TRADE_METRICS
-} from './homepageSeedData';
+  MOCK_PRODUCTS,
+  MOCK_RFQS,
+  MOCK_COMPANIES,
+  MOCK_BUYER_PROFILES,
+  MOCK_QUOTES,
+  MOCK_BANK_ACCOUNTS,
+  GLOBAL_B2B_TRADE_METRICS,
+  NORMALIZED_B2B_DATABASE
+} from './mockData';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 
 export const FULL_CATALOG_LOADED_EVENT = 'tradeheaven:full-catalog-loaded';
@@ -41,17 +42,17 @@ interface FullCatalogStore {
 }
 
 const store: FullCatalogStore = {
-  loaded: false,
-  products: HOMEPAGE_SEED_PRODUCTS.map(p => sanitizeProductForB2B(p)),
-  rfqs: HOMEPAGE_SEED_RFQS.map(r => sanitizeRfqForB2B(r)),
-  companies: [...HOMEPAGE_SEED_COMPANIES],
-  buyers: [...HOMEPAGE_SEED_BUYERS],
-  quotes: [...HOMEPAGE_SEED_QUOTES],
-  bankAccounts: [...HOMEPAGE_SEED_BANK_ACCOUNTS],
-  tradeMetrics: [...HOMEPAGE_SEED_TRADE_METRICS],
+  loaded: true,
+  products: MOCK_PRODUCTS.map(p => sanitizeProductForB2B(p)),
+  rfqs: MOCK_RFQS.map(r => sanitizeRfqForB2B(r)),
+  companies: [...MOCK_COMPANIES],
+  buyers: [...MOCK_BUYER_PROFILES],
+  quotes: [...MOCK_QUOTES],
+  bankAccounts: [...MOCK_BANK_ACCOUNTS],
+  tradeMetrics: [...(GLOBAL_B2B_TRADE_METRICS || [])],
   detailedVendorProfiles: {},
   getDetailedVendorProfileFn: null,
-  normalizedDb: {
+  normalizedDb: (NORMALIZED_B2B_DATABASE as any) || {
     suppliers: [],
     buyers_rfqs: [],
     service_providers: []

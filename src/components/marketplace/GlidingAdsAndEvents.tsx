@@ -220,7 +220,7 @@ export const SlidingCompanyAdsSection: React.FC<SlidingCompanyAdsProps> = ({
               <img
                 src={slide.bannerImage}
                 alt={slide.companyName}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 className="absolute inset-0 w-full h-full object-cover object-center select-none [backface-visibility:hidden] [transform:translateZ(0)]"
               />
@@ -449,7 +449,7 @@ export const GlidingTradeEventsSection: React.FC<GlidingTradeEventsProps> = ({
                   <img
                     src={evt.banner}
                     alt={evt.name}
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
                     className="w-full h-full object-cover select-none [backface-visibility:hidden] [transform:translateZ(0)] group-hover:scale-105 transition-transform duration-300"
                   />

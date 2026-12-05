@@ -35,28 +35,17 @@ import {
 import { installGlobalAutoLayoutContainment, runAutoLayoutContainmentPass } from './utils/autoLayoutContainment';
 import { resolveUserStorefrontId } from './utils/storefrontUtils';
 
-// Critical Shell & Homepage Components (Above-the-fold only)
+// Critical Shell & Homepage Components (Loaded together synchronously in one pass)
 import { Header } from './components/marketplace/Header';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { ScrollToTop } from './components/common/ScrollToTop';
 import { TradeWheelHomePage } from './components/marketplace/TradeWheelHomePage';
-
-// Deferred / Below-the-fold Shell Components (Code-split out of initial critical bundle)
-const TradeHeavenSocialBar = React.lazy(() =>
-  import('./components/common/TradeHeavenSocialBar').then(m => ({ default: m.TradeHeavenSocialBar }))
-);
-const TradeHeavenFooter = React.lazy(() =>
-  import('./components/common/TradeHeavenFooter').then(m => ({ default: m.TradeHeavenFooter }))
-);
-const SEOManager = React.lazy(() =>
-  import('./components/common/SEOManager').then(m => ({ default: m.SEOManager }))
-);
-const BreadcrumbNavigation = React.lazy(() =>
-  import('./components/common/BreadcrumbNavigation').then(m => ({ default: m.BreadcrumbNavigation }))
-);
-const PlatformAnnouncementBanner = React.lazy(() =>
-  import('./components/marketplace/PlatformAnnouncementBanner').then(m => ({ default: m.PlatformAnnouncementBanner }))
-);
+import { TradeHeavenSocialBar } from './components/common/TradeHeavenSocialBar';
+import { TradeHeavenFooter } from './components/common/TradeHeavenFooter';
+import { SEOManager } from './components/common/SEOManager';
+import { BreadcrumbNavigation } from './components/common/BreadcrumbNavigation';
+import { PlatformAnnouncementBanner } from './components/marketplace/PlatformAnnouncementBanner';
+import { CustomerReviews } from './components/marketplace/CustomerReviews';
 // Non-homepage high-traffic views are lazy-loaded via lazyWithRetry below to keep initial homepage load instant
 
 // Helper for retryable lazy loaded views with automatic cache-busting reload and resilient fallback recovery
@@ -191,7 +180,6 @@ const CustomShareModal = lazyWithRetry(() => import('./components/modals/CustomS
 const MembershipUpgradeModal = lazyWithRetry(() => import('./components/modals/MembershipUpgradeModal'), 'MembershipUpgradeModal');
 const VipWithdrawalRequiredModal = lazyWithRetry(() => import('./components/modals/VipWithdrawalRequiredModal'), 'VipWithdrawalRequiredModal');
 const NotFoundView = lazyWithRetry(() => import('./components/common/NotFoundView'), 'NotFoundView');
-const CustomerReviews = lazyWithRetry(() => import('./components/marketplace/CustomerReviews'), 'CustomerReviews');
 const TradeHeavenLiveChatWidget = lazyWithRetry(() => import('./components/common/TradeHeavenLiveChatWidget'), 'TradeHeavenLiveChatWidget');
 const GlobalBackgroundAutoFixIndicator = lazyWithRetry(() => import('./components/common/GlobalBackgroundAutoFixIndicator'), 'GlobalBackgroundAutoFixIndicator');
 const TradeHeavenDataLoader = lazyWithRetry(() => import('./components/common/TradeHeavenDataLoader'), 'TradeHeavenDataLoader');
@@ -1503,10 +1491,10 @@ const MainApp: React.FC = () => {
     } catch (err) {}
   };
 
-  // 1. Fetch live data asynchronously in background without blocking UI
+  // 1. Fetch live data & vendor profiles in parallel without sequential waterfall
   const initializeData = async () => {
-    await loadFullCatalogData();
     await Promise.allSettled([
+      loadFullCatalogData(),
       fetchProducts(),
       fetchRFQs()
     ]);
@@ -2933,18 +2921,12 @@ const MainApp: React.FC = () => {
     <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip bg-slate-100 text-slate-900 flex flex-col antialiased selection:bg-blue-600 selection:text-white font-sans pb-16 md:pb-0">
       {/* Scroll restoration anchor */}
       <ScrollToTop activeView={activeView} />
-      {/* Dynamic SEO Meta Tags Manager (deferred post-paint; index.html ships full SEO meta & JSON-LD) */}
-      {(isPostPaintReady || activeView !== 'HOMEPAGE') && (
-        <React.Suspense fallback={null}>
-          <SEOManager
-            activeView={activeView}
-            selectedProduct={selectedProduct}
-            products={products}
-          />
-        </React.Suspense>
-      )}
-
-
+      {/* Dynamic SEO Meta Tags Manager */}
+      <SEOManager
+        activeView={activeView}
+        selectedProduct={selectedProduct}
+        products={products}
+      />
 
       {/* Active Admin Impersonation Banner */}
       {isImpersonating && (
@@ -2971,11 +2953,7 @@ const MainApp: React.FC = () => {
       )}
 
       {/* 1.5 DYNAMIC ADMIN-CONTROLLED PLATFORM OFFERS & ANNOUNCEMENTS RIBBON */}
-      {isPostPaintReady && (
-        <React.Suspense fallback={null}>
-          <PlatformAnnouncementBanner variant="top-ribbon" onNavigate={handleNavigate} />
-        </React.Suspense>
-      )}
+      <PlatformAnnouncementBanner variant="top-ribbon" onNavigate={handleNavigate} />
 
       {/* 2. MAIN MARKETPLACE APP HEADER */}
       <Header
@@ -3086,36 +3064,75 @@ const MainApp: React.FC = () => {
 
         {/* Lightweight, Schema-Compliant Breadcrumb Navigation (rendered on all views except homepage) */}
         {activeView !== 'HOMEPAGE' && (
-          <React.Suspense fallback={null}>
-            <BreadcrumbNavigation
-              activeView={activeView}
-              onNavigate={handleNavigate}
-              selectedProduct={selectedProduct}
-              selectedRfq={selectedRfqForModal}
-              catalogCategory={catalogCategory}
-              catalogSearch={catalogSearch}
-              storefrontCompanyId={storefrontCompanyId}
-              selectedBuyerId={selectedBuyerId}
-              onClearProduct={() => setSelectedProduct(null)}
-              onClearCategory={() => {
+          <BreadcrumbNavigation
+            activeView={activeView}
+            onNavigate={handleNavigate}
+            selectedProduct={selectedProduct}
+            selectedRfq={selectedRfqForModal}
+            catalogCategory={catalogCategory}
+            catalogSearch={catalogSearch}
+            storefrontCompanyId={storefrontCompanyId}
+            selectedBuyerId={selectedBuyerId}
+            onClearProduct={() => setSelectedProduct(null)}
+            onClearCategory={() => {
+              setCatalogCategory('ALL');
+              setCatalogSearch('');
+            }}
+            onBack={() => {
+              if (selectedProduct) {
+                setSelectedProduct(null);
+              } else if (catalogCategory && catalogCategory !== 'ALL') {
                 setCatalogCategory('ALL');
                 setCatalogSearch('');
-              }}
-              onBack={() => {
-                if (selectedProduct) {
-                  setSelectedProduct(null);
-                } else if (catalogCategory && catalogCategory !== 'ALL') {
-                  setCatalogCategory('ALL');
-                  setCatalogSearch('');
-                } else {
-                  handleNavigate('HOMEPAGE');
-                }
-              }}
-            />
-          </React.Suspense>
+              } else {
+                handleNavigate('HOMEPAGE');
+              }
+            }}
+          />
         )}
 
         <GlobalErrorBoundary fallbackTitle="TradeHeaven Section View Recovery" onReset={() => setActiveView('HOMEPAGE')}>
+          {activeView === 'HOMEPAGE' ? (
+            <TradeWheelHomePage
+              products={products}
+              rfqs={rfqs}
+              selectedCurrency={selectedCurrency}
+              onSelectProduct={handleSelectProduct}
+              onOpenStorefront={handleOpenStorefront}
+              onContactSupplier={handleContactSupplier}
+              onOpenCreateRfq={handleOpenCreateRfq}
+              onNavigate={handleNavigate}
+              onOpenLiveTool={handleOpenLiveTool}
+              onSelectRfq={(rfq) => {
+                setSelectedRfqId(rfq.id);
+                setSelectedRfqForModal(rfq);
+              }}
+              onNavigateToCategory={(cat, sub) => {
+                setCatalogCategory(cat || 'ALL');
+                setCatalogSearch(sub || '');
+                setActiveView('PRODUCT_DIRECTORY');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onNavigateToSuppliers={(sector) => {
+                if (sector !== undefined) {
+                  setCatalogSearch(sector);
+                }
+                setActiveView('SUPPLIERS_DIRECTORY');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onNavigateToRfqs={(query) => {
+                if (query !== undefined) {
+                  setCatalogSearch(query);
+                }
+                setActiveView('BUY_LEADS');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              isLoadingProducts={isLoadingInitialData && products.length === 0}
+              currentUser={currentUser}
+              onOpenRegisterFree={handleOpenRegisterFree}
+              onSelectCountry={handleOpenCountryHub}
+            />
+          ) : (
           <React.Suspense fallback={
             <div className="min-h-[360px] flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -3747,39 +3764,30 @@ const MainApp: React.FC = () => {
             }
           })()}
           </React.Suspense>
+          )}
         </GlobalErrorBoundary>
       </main>
 
-      {/* 4. OFFICIAL SOCIAL & WHATSAPP NETWORK BAR (Deferred below-the-fold) */}
-      {(isPostPaintReady || activeView !== 'HOMEPAGE') && (
-        <div className="cv-auto w-full px-4 sm:px-6 lg:px-10 xl:px-12 pb-8">
-          <React.Suspense fallback={null}>
-            <TradeHeavenSocialBar onContactClick={() => handleOpenContactModal({ targetType: 'GENERAL' })} />
-          </React.Suspense>
+      {/* 4. OFFICIAL SOCIAL & WHATSAPP NETWORK BAR */}
+      <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 pb-8">
+        <TradeHeavenSocialBar onContactClick={() => handleOpenContactModal({ targetType: 'GENERAL' })} />
+      </div>
+
+      {activeView === 'HOMEPAGE' && (
+        <div>
+          <CustomerReviews />
         </div>
       )}
 
-      {activeView === 'HOMEPAGE' && isPostPaintReady && (
-        <div className="cv-auto">
-          <React.Suspense fallback={null}>
-            <CustomerReviews />
-          </React.Suspense>
-        </div>
-      )}
-
-      {/* 5. GLOBAL FOOTER (Lazy-loaded below-the-fold) */}
-      {(isPostPaintReady || activeView !== 'HOMEPAGE') && (
-        <div className="cv-auto">
-          <React.Suspense fallback={null}>
-            <TradeHeavenFooter
-              onNavigate={handleNavigate}
-              onContactClick={() => handleOpenContactModal({ targetType: 'GENERAL' })}
-              currentUser={currentUser}
-              onOpenAuthModal={() => setIsAuthModalOpen(true)}
-            />
-          </React.Suspense>
-        </div>
-      )}
+      {/* 5. GLOBAL FOOTER */}
+      <div>
+        <TradeHeavenFooter
+          onNavigate={handleNavigate}
+          onContactClick={() => handleOpenContactModal({ targetType: 'GENERAL' })}
+          currentUser={currentUser}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        />
+      </div>
 
       {/* 6. REAL-TIME AI LIVE CHAT & WHATSAPP DESK WIDGET (Deferred post-paint so homepage LCP/TBT stay near-zero) */}
       {isPostPaintReady && activeView !== 'CLIENT_ADMIN' && activeView !== 'PRODUCT_IMAGE_ADMIN' && (

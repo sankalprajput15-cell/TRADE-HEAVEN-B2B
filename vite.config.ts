@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -38,22 +39,112 @@ function heroLcpPreloadPlugin(): Plugin {
           .replace(/__TH_HERO_MOBILE_WEBP__/g, mobileHeroUrl || primaryHref)
           .replace(/__TH_HERO_DESKTOP_WEBP__/g, primaryHref)
           .replace(/__TH_HERO_SRCSET__/g, srcSetAttr);
-        // Convert the main entry stylesheet to non-render-blocking async preload
-        // (index.html already inlines critical above-the-fold CSS for #th-ssr-shell,
-        // and src/main.tsx ensures #th-main-css is active before React replaces the shell -> 0ms render-blocking, 0 FOUC)
-        out = out.replace(
-          /<link\s+rel="stylesheet"\s+crossorigin\s+href="(\/assets\/index-[^"]+\.css)">/i,
-          '<link id="th-main-css" rel="preload" as="style" crossorigin href="$1" onload="this.onload=null;this.rel=\'stylesheet\'" />\n    <noscript><link rel="stylesheet" crossorigin href="$1" /></noscript>'
-        );
         return out;
       },
     },
   };
 }
 
+/**
+ * Build-time automated performance guardrail:
+ * Fails compilation automatically if any artificial homepage boot delay,
+ * lazy homepage shell/below-fold split, or lazy homepage images are introduced,
+ * and flags any oversized (>350KB) emitted raster image asset.
+ */
+function oneShotHomepageGuardPlugin(): Plugin {
+  return {
+    name: 'tradeheaven-oneshot-homepage-guard',
+    apply: 'build',
+    buildStart() {
+      const checks: Array<{ relPath: string; banned: Array<{ pattern: RegExp; reason: string }> }> = [
+        {
+          relPath: 'src/App.tsx',
+          banned: [
+            { pattern: /\bisCleanHomepageBoot\b/, reason: 'Deferred homepage boot gate breaks one-shot loading' },
+            { pattern: /\b(?:TradeHeavenFooter|TradeHeavenSocialBar|PlatformAnnouncementBanner|CustomerReviews|SEOManager)\s*=\s*(?:React\.)?lazy(?:WithRetry)?\s*\(/, reason: 'Homepage shell/footer components must be synchronously imported' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/TradeWheelHomePage.tsx',
+          banned: [
+            { pattern: /\bbelowFoldReady\b/, reason: 'Deferred below-the-fold timer breaks one-shot homepage loading' },
+            { pattern: /\bReact\.lazy\b/, reason: 'TradeWheelHomePageBelowFold must render synchronously with HeroSection' },
+          ],
+        },
+        {
+          relPath: 'src/services/productImageManagerService.ts',
+          banned: [
+            { pattern: /\btriggerDeferredFullSync\b/, reason: 'Deferred image hydration timer causes staggered product images' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/TradeWheelHomePageBelowFold.tsx',
+          banned: [
+            { pattern: /loading=["']lazy["']/, reason: 'Homepage below-fold images must use loading="eager"' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/FeaturedProductsCarousel.tsx',
+          banned: [
+            { pattern: /loading=["']lazy["']|\?\s*['"]eager['"]\s*:\s*['"]lazy['"]/, reason: 'FeaturedProductsCarousel images must use loading="eager"' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/GlidingAdsAndEvents.tsx',
+          banned: [
+            { pattern: /loading=["']lazy["']/, reason: 'GlidingAdsAndEvents images must use loading="eager"' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/CategoryMegaMenu.tsx',
+          banned: [
+            { pattern: /loading=["']lazy["']/, reason: 'CategoryMegaMenu images must use loading="eager"' },
+          ],
+        },
+        {
+          relPath: 'src/components/marketplace/CustomerReviews.tsx',
+          banned: [
+            { pattern: /loading=["']lazy["']/, reason: 'CustomerReviews images must use loading="eager"' },
+          ],
+        },
+      ];
+
+      for (const check of checks) {
+        const abs = path.resolve(__dirname, check.relPath);
+        if (!fs.existsSync(abs)) continue;
+        const src = fs.readFileSync(abs, 'utf8');
+        for (const rule of check.banned) {
+          if (rule.pattern.test(src)) {
+            this.error(`[oneShotHomepageGuard] ${check.relPath}: ${rule.reason}`);
+          }
+        }
+      }
+    },
+    generateBundle(_options, bundle) {
+      const oversized: string[] = [];
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type === 'asset' && /\.(?:png|jpe?g|webp|gif)$/i.test(fileName)) {
+          const byteLen =
+            typeof output.source === 'string'
+              ? Buffer.byteLength(output.source)
+              : output.source.byteLength;
+          if (byteLen > 350 * 1024) {
+            oversized.push(`${fileName} (${Math.round(byteLen / 1024)}KB)`);
+          }
+        }
+      }
+      if (oversized.length > 0) {
+        this.error(
+          `[oneShotHomepageGuard] Oversized raster image(s) >350KB detected in bundle: ${oversized.join(', ')}. Compress to WebP before building.`
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), heroLcpPreloadPlugin()],
+    plugins: [react(), tailwindcss(), heroLcpPreloadPlugin(), oneShotHomepageGuardPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

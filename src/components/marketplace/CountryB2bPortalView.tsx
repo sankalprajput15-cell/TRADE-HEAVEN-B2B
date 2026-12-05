@@ -24,10 +24,10 @@ import {
   CountryPortalCmsManager,
   CountryCmsSectionTab
 } from '../admin/CountryPortalCmsManager';
-import europeHeroImg from '../../assets/images/country_hero_europe_trade_1795254805670.jpg';
-import asiaPacificHeroImg from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.jpg';
-import americasHeroImg from '../../assets/images/country_hero_americas_trade_1795254805062.jpg';
-import menaHeroImg from '../../assets/images/country_hero_mena_trade_1795254794155.jpg';
+import europeHeroImg from '../../assets/images/country_hero_europe_trade_1795254805670.webp';
+import asiaPacificHeroImg from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.webp';
+import americasHeroImg from '../../assets/images/country_hero_americas_trade_1795254805062.webp';
+import menaHeroImg from '../../assets/images/country_hero_mena_trade_1795254794155.webp';
 import {
   Building2,
   Package,

@@ -458,7 +458,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                         category={rfq.category}
                         type="rfq"
                         isThumbnail={true}
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
@@ -581,7 +581,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                   <img
                     src={sectorCityBg}
                     alt={`${sector.title} Global Trade Hub City`}
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
                     referrerPolicy="no-referrer"
                     className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
@@ -654,7 +654,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                                 category={prod.category}
                                 type="product"
                                 isThumbnail={true}
-                                loading="lazy"
+                                loading="eager"
                                 decoding="async"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               />
@@ -710,7 +710,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
           <img
             src={inlineRfqPortBg}
             alt="Global Container Shipping & Port Logistics"
-            loading="lazy"
+            loading="eager"
             decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
           />
@@ -948,7 +948,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                       category={media.productOfSupplyCategory || comp.businessType}
                       type="product"
                       isThumbnail={true}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
@@ -1001,7 +1001,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
               data-cms-key="homepage.onboardingBannerImage"
               src={siteContent.homepage.onboardingBannerImage}
               alt="Partner Onboarding"
-              loading="lazy"
+              loading="eager"
               className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
             />
           )}
