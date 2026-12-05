@@ -102,7 +102,7 @@
         "name": "Electronics & Semiconductors",
         "description": "SMD microcontrollers, OLED display panels, power transformers, sensors.",
         "iconName": "Radio",
-        "image": "/assets/uploads/trade-heaven-electronics-semiconductors-6eba064d5152.webp",
+        "image": "/assets/uploads/category-electronics-semiconductors.jpg",
         "badge": "Verified OEM",
         "productCount": "64,100+ Products"
       },
@@ -111,7 +111,7 @@
         "name": "Chemicals & Raw Polymers",
         "description": "Industrial solvents, HDPE resins, specialty pigments, organic additives.",
         "iconName": "FlaskConical",
-        "image": "/assets/uploads/auto-chemicals-raw-polymers-a7f050a9b406-1795418422774.webp",
+        "image": "/assets/uploads/trade-heaven-chemicals-raw-polymers-1796051057669.jpg",
         "badge": "REACH Compliant",
         "productCount": "28,500+ Products"
       },
@@ -335,10 +335,28 @@
   },
   "homepageDisplayConfig": {
     "featuredProductsMode": "PINNED_FIRST",
-    "pinnedProductIds": [],
+    "pinnedProductIds": [
+      "prod-cat-1008",
+      "th-rh-prod-04",
+      "th-rh-prod-02",
+      "prod-jet-36"
+    ],
     "hiddenProductIds": [],
     "featuredRfqsMode": "PINNED_FIRST",
-    "pinnedRfqIds": [],
+    "pinnedRfqIds": [
+      "rfq-100",
+      "rfq-rice-01",
+      "RFQ-METRIC-50-01",
+      "RFQ-METRIC-50-02",
+      "RFQ-2026-SUGAR-05",
+      "RFQ-METRIC-280-02",
+      "TH-RFQ-2026-1025",
+      "RFQ-2026-0840",
+      "RFQ-2026-0839",
+      "RFQ-2026-0836",
+      "RFQ-2026-0835",
+      "rfq-fuel-en590-2026"
+    ],
     "hiddenRfqIds": [],
     "pinnedSupplierIds": [],
     "hiddenSupplierIds": [],
@@ -426,9 +444,9 @@
       },
       "sectorShowcases": {
         "layoutMode": "GRID",
-        "columns": 4,
-        "rows": 1,
-        "itemCount": 4,
+        "columns": 6,
+        "rows": 10,
+        "itemCount": 60,
         "autoSyncCount": true,
         "autoSlide": true,
         "autoSlideIntervalMs": 4500
@@ -472,9 +490,29 @@
       "quickRfq": true
     },
     "sectionStyles": {},
-    "customBlocks": []
+    "customBlocks": [],
+    "sectorShowcasesConfig": {
+      "sector-agriculture": {
+        "supplierCount": 8
+      },
+      "sector-machinery": {
+        "supplierCount": 8
+      },
+      "sector-apparel": {
+        "supplierCount": 8
+      },
+      "sector-beauty": {
+        "supplierCount": 8
+      },
+      "sector-packaging": {
+        "supplierCount": 8
+      },
+      "sector-home-garden": {
+        "supplierCount": 8
+      }
+    }
   },
-  "siteContentUpdatedAt": 1796020231360,
+  "siteContentUpdatedAt": 1796383916183,
   "escrow": {
     "bannerImage": "/assets/uploads/category-automotive-ev.jpg"
   },

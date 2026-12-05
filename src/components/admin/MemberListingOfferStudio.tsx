@@ -13,7 +13,6 @@ import {
   CreditCard,
   ShieldCheck,
   Send,
-  Sparkles,
   Image as ImageIcon,
   X
 } from 'lucide-react';
@@ -236,7 +235,6 @@ export const MemberListingOfferStudio: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-bold mb-2">
-              <Sparkles className="w-3.5 h-3.5" />
               <span>SELF-SERVICE ADMIN STUDIO • ZERO CODE NEEDED</span>
             </div>
             <h2 className="text-xl font-black tracking-tight">

@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   Clock,
   AlertCircle,
-  Sparkles,
   Server
 } from 'lucide-react';
 
@@ -358,7 +357,6 @@ export const SiteSpeedOptimizerPanel: React.FC<SiteSpeedOptimizerPanelProps> = (
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 shrink-0" />
                   <span>Optimize Site &amp; Images Now</span>
                 </>
               )}

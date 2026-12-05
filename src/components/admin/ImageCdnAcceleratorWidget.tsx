@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { imageCdnService, ImageCdnConfig, ImageCdnProvider, IMAGE_CDN_UPDATED_EVENT } from '../../services/imageCdnService';
-import { Sparkles, Globe, Zap, CheckCircle2, ShieldCheck, Layers, Sliders, RefreshCw, Eye } from 'lucide-react';
+import { Globe, Zap, CheckCircle2, ShieldCheck, Layers, Sliders, RefreshCw, Eye } from 'lucide-react';
 
 export const ImageCdnAcceleratorWidget: React.FC = () => {
   const [config, setConfig] = useState<ImageCdnConfig>(imageCdnService.getConfig());
@@ -287,7 +287,7 @@ export const ImageCdnAcceleratorWidget: React.FC = () => {
               type="submit"
               className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-md transition-all flex items-center gap-2"
             >
-              <Sparkles className="w-4 h-4" /> Save CDN Configuration
+              Save CDN Configuration
             </button>
           </div>
         </div>

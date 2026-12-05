@@ -7,7 +7,6 @@ import {
   RotateCcw,
   Copy,
   CheckCircle2,
-  Sparkles,
   UserCheck,
   CreditCard,
   Building2,
@@ -1487,7 +1486,6 @@ export const RenewalOfferEmailHtmlManager: React.FC<RenewalOfferEmailHtmlManager
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>
                   Dynamic Placeholders (Click to Insert into{' '}
                   {lastFocusedField === 'SUBJECT' ? 'Subject' : 'HTML Editor'})

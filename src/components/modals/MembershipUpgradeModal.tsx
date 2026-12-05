@@ -12,7 +12,6 @@ import {
   Phone,
   Building2,
   MapPin,
-  Sparkles
 } from 'lucide-react';
 import { Currency, PaymentCheckoutData, RfqRequirement } from '../../types';
 import { CURRENCY_RATES } from '../../data/mockData';
@@ -292,7 +291,6 @@ export const MembershipUpgradeModal: React.FC<Props> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                      <Sparkles className="w-3 h-3" />
                       <span>Premium Seller Plan</span>
                     </span>
                     <h3 className="text-lg font-black text-white mt-2">{premiumPlan.name}</h3>

@@ -7,7 +7,6 @@ import {
   ArrowRight,
   CheckCircle2,
   XCircle,
-  Sparkles,
   Building2,
   Wallet,
   MessageCircle
@@ -180,7 +179,6 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
           {/* Unlocked Benefits Summary */}
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px] text-slate-600">
             <div className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span>Included with VIP Plan ($6,100/yr):</span>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">

@@ -4,7 +4,7 @@ import {
   Calendar, User, Tag, ArrowRight, PlayCircle, Share2, TrendingUp, X, 
   ExternalLink, Linkedin, Twitter, MessageCircle, Copy, Check, ShieldAlert, 
   FileCheck, Anchor, AlertTriangle, CheckCircle2, Building2, Youtube, Globe,
-  Upload, Sparkles, Search, Plus
+  Upload, Search, Plus
 } from 'lucide-react';
 import { autoSeoEngine, UploadedB2BArticle } from '../../services/autoSeoEngine';
 import { productImageManagerService } from '../../services/productImageManagerService';
@@ -381,7 +381,6 @@ export const InsightsBlog: React.FC<InsightsBlogProps> = ({ onNavigate, currentU
       <div className="bg-slate-900 py-14 border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold mb-4">
-            <Sparkles className="w-3.5 h-3.5" />
             <span>AUTOMATED B2B PORTAL &amp; EXPORT SEO ENGINE ACTIVE</span>
           </div>
           <h1 className="text-4xl md:text-5xl font-extrabold text-white mb-4 font-display tracking-tight">
@@ -427,7 +426,6 @@ export const InsightsBlog: React.FC<InsightsBlogProps> = ({ onNavigate, currentU
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-8">
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-emerald-400" />
                 <div>
                   <h3 className="text-base font-bold">Upload B2B Export Article (Automatic SEO Engine)</h3>
                   <p className="text-xs text-slate-400">
@@ -579,7 +577,6 @@ export const InsightsBlog: React.FC<InsightsBlogProps> = ({ onNavigate, currentU
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-4 h-4" />
                   <span>Publish &amp; Auto-SEO Rank #1</span>
                 </button>
               </div>
@@ -595,7 +592,6 @@ export const InsightsBlog: React.FC<InsightsBlogProps> = ({ onNavigate, currentU
           <div className="mb-12 space-y-6">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-emerald-600" />
                 <h2 className="text-lg font-extrabold text-slate-900">
                   Auto-SEO Indexed B2B &amp; Export Articles (Top Search Ranked)
                 </h2>

@@ -1,32 +1,74 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Product, Currency, RfqRequirement, ActiveView, AuthUser } from '../../types';
-import { CURRENCY_RATES } from '../../data/mockData';
+import { Product, Currency, RfqRequirement, ActiveView, AuthUser, CompanyProfile } from '../../types';
+import { CURRENCY_RATES, CATEGORIES_TREE } from '../../data/mockData';
 import { getCatalogCompanies, getCatalogRfqs } from '../../data/catalogLoader';
 import { useSiteContent } from '../../context/SiteContentContext';
-import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../../utils/b2bTradeSanitizer';
+import {
+  DEFAULT_SECTOR_SHOWCASES,
+  DEFAULT_SITE_SECTION_LAYOUTS
+} from '../../data/defaultSiteContent';
+import {
+  mergeHomepageDisplayConfig,
+  getResponsiveGridColsClass,
+  clampGridInt
+} from '../../utils/gridLayoutUtils';
+import {
+  sanitizeProductForB2B,
+  sanitizeRfqForB2B,
+  resolveRealisticB2bMoq
+} from '../../utils/b2bTradeSanitizer';
 import { sortRfqsRealFirst } from '../../services/rfqMarketDemandService';
+import { productImageManagerService } from '../../services/productImageManagerService';
+import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { PlatformAnnouncementBanner } from './PlatformAnnouncementBanner';
-import { FeaturedProductsCarousel } from './FeaturedProductsCarousel';
+import { FeaturedProductsCarousel, sortTopRatedProducts } from './FeaturedProductsCarousel';
 import { SlidingCompanyAdsSection, GlidingTradeEventsSection } from './GlidingAdsAndEvents';
-import { Go4WorldBuyOrdersShowcase } from './Go4WorldBuyOrdersShowcase';
+import { CategoryMegaMenu } from './CategoryMegaMenu';
 import { SuppliersByRegionBar } from './SuppliersByRegionBar';
 import { CustomerReviews } from './CustomerReviews';
 import { CountryFlag } from '../common/CountryFlag';
-import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
+import { SafeImage } from '../common/SafeImage';
+import inlineRfqPortBg from '../../assets/images/country_hero_americas_trade_1795254805062.jpg';
+import asiaCityBg from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.jpg';
+import europeCityBg from '../../assets/images/country_hero_europe_trade_1795254805670.jpg';
+import menaCityBg from '../../assets/images/country_hero_mena_trade_1795254794155.jpg';
+import mumbaiCityBg from '../../assets/images/mumbai_city_skyline_1796468787789.jpg';
+import tokyoCityBg from '../../assets/images/tokyo_city_skyline_1796468788365.jpg';
+
+const SECTOR_CITY_BG_MAP: Record<string, string> = {
+  'sector-agriculture': mumbaiCityBg,
+  'sector-machinery': asiaCityBg,
+  'sector-apparel': europeCityBg,
+  'sector-beauty': tokyoCityBg,
+  'sector-packaging': menaCityBg,
+  'sector-home-garden': inlineRfqPortBg
+};
+const SECTOR_CITY_BG_FALLBACKS = [
+  mumbaiCityBg,
+  asiaCityBg,
+  europeCityBg,
+  tokyoCityBg,
+  menaCityBg,
+  inlineRfqPortBg
+];
 import {
   ArrowRight,
-  Award,
   Building2,
   CheckCircle2,
+  ChevronDown,
   Clock,
   FileText,
   Globe2,
+  HelpCircle,
   Lock,
+  Mail,
   MapPin,
-  MessageCircle,
+  Package,
+  Send,
   ShieldCheck,
-  TrendingUp
+  TrendingUp,
+  UserPlus
 } from 'lucide-react';
 
 export interface TradeWheelHomePageBelowFoldProps {
@@ -67,13 +109,24 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
   onSelectCountry
 }) => {
   const { siteContent } = useSiteContent();
-  const displayCfg = siteContent.homepageDisplayConfig;
-  const vis = displayCfg?.sectionVisibility;
+  const displayCfg = useMemo(
+    () => mergeHomepageDisplayConfig(siteContent?.homepageDisplayConfig),
+    [siteContent?.homepageDisplayConfig]
+  );
+  const vis = displayCfg.sectionVisibility;
+  const layouts = displayCfg.sectionLayouts || DEFAULT_SITE_SECTION_LAYOUTS;
+  const sectionStyles = displayCfg.sectionStyles || {};
+
   const [liveFeedRfqs, setLiveFeedRfqs] = useState<RfqRequirement[]>([]);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [quickRfqProduct, setQuickRfqProduct] = useState('');
+  const [quickRfqQty, setQuickRfqQty] = useState('');
+  const [quickRfqUnit, setQuickRfqUnit] = useState('Metric Tons');
+  const [quickRfqCategory, setQuickRfqCategory] = useState('');
 
   useEffect(() => {
     let active = true;
-    fetch('/api/v1/rfqs/live-feed?limit=8', { headers: { Accept: 'application/json' } })
+    fetch('/api/v1/rfqs/live-feed?limit=20', { headers: { Accept: 'application/json' } })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (!active || !data || !Array.isArray(data.rfqs)) return;
@@ -102,75 +155,279 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
     [curr]
   );
 
-  const sanitizedProducts = useMemo(() => {
-    const hidden = new Set(displayCfg?.hiddenProductIds || []);
-    return (products || [])
+  // Full sanitized product pool (with latest image overrides applied)
+  const sanitizedProductsPool = useMemo(() => {
+    const hidden = new Set(displayCfg.hiddenProductIds || []);
+    const base = productImageManagerService.applyOverridesToProductList(products || []);
+    return base
       .filter(p => p && p.id && !hidden.has(p.id))
       .map(p => sanitizeProductForB2B(p));
-  }, [products, displayCfg?.hiddenProductIds]);
+  }, [products, displayCfg.hiddenProductIds]);
+
+  // Strictly bounded Featured Wholesale Products respecting CMS pinned/mode/grid layout
+  const featuredProductsLayout = layouts.featuredProducts || DEFAULT_SITE_SECTION_LAYOUTS.featuredProducts;
+  const featuredProductsLimit = useMemo(() => {
+    const rawLimit =
+      featuredProductsLayout.autoSyncCount && featuredProductsLayout.layoutMode === 'GRID'
+        ? featuredProductsLayout.columns * featuredProductsLayout.rows
+        : featuredProductsLayout.itemCount;
+    return clampGridInt(rawLimit, 4, 24, 12);
+  }, [featuredProductsLayout]);
+
+  const featuredProductsList = useMemo(() => {
+    const ranked = productImageManagerService.sortProductsLatestUploadedFirst(
+      sortTopRatedProducts(sanitizedProductsPool)
+    );
+    const pinnedIds = displayCfg.pinnedProductIds || [];
+    const mode = displayCfg.featuredProductsMode || 'PINNED_FIRST';
+
+    if (mode !== 'AUTO_LATEST' && pinnedIds.length > 0) {
+      const byId = new Map(ranked.map(p => [p.id, p]));
+      const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean) as Product[];
+      if (mode === 'PINNED_ONLY' && pinned.length > 0) {
+        return pinned.slice(0, featuredProductsLimit);
+      }
+      const pinnedSet = new Set(pinned.map(p => p.id));
+      return [...pinned, ...ranked.filter(p => !pinnedSet.has(p.id))].slice(0, featuredProductsLimit);
+    }
+    return ranked.slice(0, featuredProductsLimit);
+  }, [
+    sanitizedProductsPool,
+    displayCfg.pinnedProductIds,
+    displayCfg.featuredProductsMode,
+    featuredProductsLimit
+  ]);
+
+  // Strictly bounded Latest Buy Offers (RFQs) respecting CMS pinned/mode/grid layout + big orders first
+  const recentRfqsLayout = layouts.recentRfqs || DEFAULT_SITE_SECTION_LAYOUTS.recentRfqs;
+  const recentRfqsLimit = useMemo(() => {
+    const rawLimit =
+      recentRfqsLayout.autoSyncCount && recentRfqsLayout.layoutMode === 'GRID'
+        ? recentRfqsLayout.columns * recentRfqsLayout.rows
+        : recentRfqsLayout.itemCount;
+    return clampGridInt(rawLimit, 4, 20, 12);
+  }, [recentRfqsLayout]);
 
   const sanitizedRfqs = useMemo(() => {
     const base = rfqs && rfqs.length > 0 ? rfqs : getCatalogRfqs();
-    const hidden = new Set(displayCfg?.hiddenRfqIds || []);
+    const hidden = new Set(displayCfg.hiddenRfqIds || []);
     const mergedMap = new Map<string, RfqRequirement>();
     [...liveFeedRfqs, ...base].forEach(item => {
       if (item && item.id && !hidden.has(item.id) && !mergedMap.has(item.id)) {
         mergedMap.set(item.id, sanitizeRfqForB2B(item));
       }
     });
-    return sortRfqsRealFirst(Array.from(mergedMap.values())).slice(0, 8);
-  }, [rfqs, liveFeedRfqs, displayCfg?.hiddenRfqIds]);
+    const sorted = sortRfqsRealFirst(Array.from(mergedMap.values()));
+    const pinnedIds = displayCfg.pinnedRfqIds || [];
+    const mode = displayCfg.featuredRfqsMode || 'PINNED_FIRST';
 
-  const verifiedSuppliers = useMemo(() => {
-    const hidden = new Set(displayCfg?.hiddenSupplierIds || []);
-    return getCatalogCompanies()
-      .filter(c => c && c.id && !hidden.has(c.id))
-      .slice(0, 6);
-  }, [displayCfg?.hiddenSupplierIds]);
+    if (mode !== 'AUTO_LATEST' && pinnedIds.length > 0) {
+      const byId = new Map(sorted.map(r => [r.id, r]));
+      const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean) as RfqRequirement[];
+      if (mode === 'PINNED_ONLY' && pinned.length > 0) {
+        return pinned.slice(0, recentRfqsLimit);
+      }
+      const pinnedSet = new Set(pinned.map(r => r.id));
+      return [...pinned, ...sorted.filter(r => !pinnedSet.has(r.id))].slice(0, recentRfqsLimit);
+    }
+    return sorted.slice(0, recentRfqsLimit);
+  }, [
+    rfqs,
+    liveFeedRfqs,
+    displayCfg.hiddenRfqIds,
+    displayCfg.pinnedRfqIds,
+    displayCfg.featuredRfqsMode,
+    recentRfqsLimit
+  ]);
+
+  // Full supplier pool
+  const allVisibleSuppliers = useMemo(() => {
+    const hidden = new Set(displayCfg.hiddenSupplierIds || []);
+    return getCatalogCompanies().filter(c => c && c.id && !hidden.has(c.id));
+  }, [displayCfg.hiddenSupplierIds]);
+
+  // Audited Global Manufacturers & Suppliers (strictly bounded, unique product-of-supply media)
+  const verifiedSuppliersLayout = layouts.verifiedSuppliers || DEFAULT_SITE_SECTION_LAYOUTS.verifiedSuppliers;
+  const verifiedSuppliersLimit = useMemo(() => {
+    const rawLimit =
+      verifiedSuppliersLayout.autoSyncCount && verifiedSuppliersLayout.layoutMode === 'GRID'
+        ? verifiedSuppliersLayout.columns * verifiedSuppliersLayout.rows
+        : verifiedSuppliersLayout.itemCount;
+    return clampGridInt(rawLimit, 3, 12, 8);
+  }, [verifiedSuppliersLayout]);
+
+  const verifiedSuppliersWithMedia = useMemo(() => {
+    const pinnedIds = displayCfg.pinnedSupplierIds || [];
+    let ordered: CompanyProfile[] = allVisibleSuppliers;
+    if (pinnedIds.length > 0) {
+      const byId = new Map(allVisibleSuppliers.map(c => [c.id, c]));
+      const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean) as CompanyProfile[];
+      const pinnedSet = new Set(pinned.map(c => c.id));
+      ordered = [...pinned, ...allVisibleSuppliers.filter(c => !pinnedSet.has(c.id))];
+    }
+    const sliced = ordered.slice(0, verifiedSuppliersLimit);
+    const usedThumbs = new Set<string>();
+    return sliced.map(comp => ({
+      company: comp,
+      media: resolveSupplierProductMedia(comp, sanitizedProductsPool, usedThumbs)
+    }));
+  }, [allVisibleSuppliers, displayCfg.pinnedSupplierIds, verifiedSuppliersLimit, sanitizedProductsPool]);
+
+  // Latest Registered Companies (strictly bounded to 8)
+  const newlyRegisteredLayout =
+    layouts.newlyRegisteredCompanies || DEFAULT_SITE_SECTION_LAYOUTS.newlyRegisteredCompanies!;
+  const newlyRegisteredLimit = clampGridInt(newlyRegisteredLayout.itemCount, 4, 8, 8);
+  const newlyRegisteredCompanies = useMemo(() => {
+    const startIdx = Math.min(verifiedSuppliersLimit, Math.max(0, allVisibleSuppliers.length - newlyRegisteredLimit));
+    const tail = allVisibleSuppliers.slice(startIdx, startIdx + newlyRegisteredLimit);
+    return tail.length >= 4 ? tail : allVisibleSuppliers.slice(0, newlyRegisteredLimit);
+  }, [allVisibleSuppliers, verifiedSuppliersLimit, newlyRegisteredLimit]);
+
+  // 6 Industry Sector Showcases (strictly compact: 4 products + up to 5 verified suppliers per sector)
+  const sectorShowcasesData = useMemo(() => {
+    const usedProductIds = new Set<string>();
+    return DEFAULT_SECTOR_SHOWCASES.map(sec => {
+      const cfg = displayCfg.sectorShowcasesConfig?.[sec.id] || {};
+      const productCap = clampGridInt(cfg.productCount, 2, 6, 4);
+      const supplierCap = clampGridInt(cfg.supplierCount, 2, 6, 5);
+      const hiddenProds = new Set(cfg.hiddenProductIds || []);
+      const hiddenSups = new Set(cfg.hiddenSupplierIds || []);
+
+      const matchingProds = sanitizedProductsPool.filter(p => {
+        if (hiddenProds.has(p.id)) return false;
+        const hay = `${p.title || ''} ${p.category || ''} ${p.description || ''}`.toLowerCase();
+        return sec.keywords.some(kw => hay.includes(kw));
+      });
+
+      const byProdId = new Map(sanitizedProductsPool.map(p => [p.id, p]));
+      const pinnedProds = (cfg.pinnedProductIds || [])
+        .map(id => byProdId.get(id))
+        .filter((p): p is Product => Boolean(p && !hiddenProds.has(p.id)));
+      const pinnedProdIds = new Set(pinnedProds.map(p => p.id));
+
+      const freshProds = matchingProds.filter(p => !pinnedProdIds.has(p.id) && !usedProductIds.has(p.id));
+      const fallbackProds = matchingProds.filter(p => !pinnedProdIds.has(p.id));
+      const chosenProds = [...pinnedProds, ...freshProds, ...fallbackProds]
+        .filter((p, idx, arr) => arr.findIndex(x => x.id === p.id) === idx)
+        .slice(0, productCap);
+      chosenProds.forEach(p => usedProductIds.add(p.id));
+
+      const matchingSups = allVisibleSuppliers.filter(c => {
+        if (hiddenSups.has(c.id)) return false;
+        const hay = `${c.companyName || ''} ${c.businessType || ''} ${c.description || ''}`.toLowerCase();
+        return sec.keywords.some(kw => hay.includes(kw));
+      });
+      const bySupId = new Map(allVisibleSuppliers.map(c => [c.id, c]));
+      const pinnedSups = (cfg.pinnedSupplierIds || [])
+        .map(id => bySupId.get(id))
+        .filter((c): c is CompanyProfile => Boolean(c && !hiddenSups.has(c.id)));
+      const pinnedSupIds = new Set(pinnedSups.map(c => c.id));
+      const chosenSups = [...pinnedSups, ...matchingSups.filter(c => !pinnedSupIds.has(c.id))]
+        .slice(0, supplierCap);
+
+      return {
+        ...sec,
+        products: chosenProds,
+        suppliers: chosenSups.length > 0 ? chosenSups : allVisibleSuppliers.slice(0, Math.min(4, supplierCap))
+      };
+    }).filter(sec => sec.products.length > 0);
+  }, [sanitizedProductsPool, allVisibleSuppliers, displayCfg.sectorShowcasesConfig]);
+
+  const faqItems = useMemo(() => {
+    const cmsFaqs = siteContent?.premiumPlansPage?.faqs;
+    if (Array.isArray(cmsFaqs) && cmsFaqs.length > 0) return cmsFaqs;
+    return [
+      {
+        q: 'How does Trade Heaven verify global buyers and factories?',
+        a: 'Every verified supplier undergoes corporate registry validation, export license checks, and optional third-party SGS/TÜV pre-shipment inspections before receiving a verified badge.'
+      },
+      {
+        q: 'How do bulk RFQ inquiries and quotation matching work?',
+        a: 'Post your target product specifications, container quantity, and preferred Incoterms (FOB/CIF) once to receive competing direct factory quotations within 24 hours.'
+      },
+      {
+        q: 'What payment and trade protection options are supported?',
+        a: 'Buyers and exporters can settle transactions via institutional L/C, international wire transfer (T/T), and milestone-based Trade Assurance custody tied to Bill of Lading verification.'
+      }
+    ];
+  }, [siteContent?.premiumPlansPage?.faqs]);
 
   const getOrder = (sectionId: string, fallback: number): number => {
-    const list = displayCfg?.sectionOrder || [];
+    const list = displayCfg.sectionOrder || [];
     const idx = list.indexOf(sectionId);
     return idx >= 0 ? idx : fallback;
   };
 
+  const handleQuickRfqSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      sessionStorage.setItem(
+        'trade_heaven_quick_rfq_prefill',
+        JSON.stringify({
+          productName: quickRfqProduct.trim(),
+          quantity: quickRfqQty.trim(),
+          unit: quickRfqUnit,
+          category: quickRfqCategory
+        })
+      );
+    } catch {}
+    onOpenCreateRfq();
+  };
+
+  const rfqGridColsClass = getResponsiveGridColsClass(
+    clampGridInt(recentRfqsLayout.columns, 2, 5, 4),
+    false,
+    true
+  );
+  const suppliersGridColsClass = getResponsiveGridColsClass(
+    clampGridInt(verifiedSuppliersLayout.columns, 2, 4, 4),
+    false,
+    false
+  );
+  const newlyRegGridColsClass = getResponsiveGridColsClass(
+    clampGridInt(newlyRegisteredLayout.columns, 2, 4, 4),
+    false,
+    false
+  );
+
   return (
     <div className="flex flex-col gap-6 sm:gap-8">
-      {/* Platform Announcement Banner */}
-      {vis?.announcementBanner !== false && (
+      {/* 1. Platform Announcement Banner */}
+      {vis.announcementBanner !== false && (
         <div style={{ order: getOrder('announcementBanner', 1) }}>
           <PlatformAnnouncementBanner onNavigate={onNavigate} variant="hero-banner" />
         </div>
       )}
 
-      {/* Live Verified Buyer RFQs (Alibaba Sourcing + Go4WorldBusiness + Direct Buyers) */}
-      {vis?.recentRfqs !== false && sanitizedRfqs.length > 0 && (
+      {/* 2. Latest Verified Buyer RFQs (Big Orders & Pinned RFQs First, Strictly Bounded) */}
+      {vis.recentRfqs !== false && sanitizedRfqs.length > 0 && (
         <section
+          id="homepage-recent-rfqs-section"
           style={{ order: getOrder('recentRfqs', 2) }}
-          className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5"
+          className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-2xs space-y-4 sm:space-y-5"
         >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-200 pb-3.5 sm:pb-4">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                 <TrendingUp className="w-3.5 h-3.5" />
-                <span>Live Verified Global Buyer RFQs</span>
+                <span>{sectionStyles.recentRfqs?.customEyebrow || 'Live Verified Global Buyer RFQs'}</span>
               </div>
-              <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
-                Active International Purchase Requirements
+              <h2 className="text-lg sm:text-xl font-black text-[#0F294D] tracking-tight">
+                {sectionStyles.recentRfqs?.customHeading || 'Active International Purchase Requirements'}
               </h2>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onOpenCreateRfq}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-[#EA580C] hover:bg-orange-700 text-white font-bold text-xs transition-colors cursor-pointer"
               >
                 Post Buying Requirement
               </button>
               <button
                 type="button"
                 onClick={() => (onNavigateToRfqs ? onNavigateToRfqs('') : onNavigate('BUY_LEADS'))}
-                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>All RFQs</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -178,56 +435,78 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className={`grid ${rfqGridColsClass} gap-3 sm:gap-4`}>
             {sanitizedRfqs.map(rfq => {
               const safeQty = Math.max(1, Number(rfq.targetQuantity || 20));
               const safeBids = Math.max(1, Number(rfq.quotesCount || 2));
               const safePrice = Number(rfq.targetPriceUsd || 0) > 0 ? Number(rfq.targetPriceUsd) : 120;
+              const rawPhoto =
+                (rfq as any).image_url || (rfq as any).image || (rfq as any).images?.[0] || '';
               return (
                 <article
                   key={rfq.id}
                   onClick={() => (onSelectRfq ? onSelectRfq(rfq) : onNavigate('BUY_LEADS'))}
-                  className="bg-slate-50/70 hover:bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all hover:shadow-md cursor-pointer group"
+                  className="bg-white border border-slate-200 hover:border-[#0F294D] rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-md cursor-pointer group"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full truncate">
-                        <Globe2 className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{rfq.category || 'Verified Buyer RFQ'}</span>
-                      </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {safeBids} Bids
-                      </span>
+                  <div>
+                    <div className="relative aspect-4/3 bg-slate-50 border-b border-slate-100 overflow-hidden">
+                      <SafeImage
+                        src={rawPhoto}
+                        alt={rfq.productName || rfq.title || 'Buyer Requirement'}
+                        productId={rfq.id}
+                        productTitle={rfq.productName || rfq.title}
+                        category={rfq.category}
+                        type="rfq"
+                        isThumbnail={true}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
                     </div>
 
-                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-700 line-clamp-2 leading-snug">
-                      {rfq.productName || rfq.title}
-                    </h3>
-
-                    <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                      <div className="bg-white rounded-lg p-2 border border-slate-200/80">
-                        <span className="block text-[10px] text-slate-500">Order Volume</span>
-                        <strong className="font-mono text-slate-900 block truncate">
-                          {safeQty.toLocaleString()} {rfq.quantityUnit}
-                        </strong>
+                    <div className="p-2.5 sm:p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                        <span className="inline-flex items-center gap-1 font-bold text-blue-700 truncate">
+                          <Globe2 className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{rfq.category || 'Bulk Sourcing'}</span>
+                        </span>
+                        <span className="font-bold text-emerald-700 shrink-0 tabular-nums">
+                          {safeBids} Quotes
+                        </span>
                       </div>
-                      <div className="bg-white rounded-lg p-2 border border-slate-200/80">
-                        <span className="block text-[10px] text-slate-500">Target Rate</span>
-                        <strong className="font-mono text-emerald-700 block truncate">
-                          {formatPrice(safePrice)}
-                        </strong>
+
+                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#0F294D] line-clamp-2 leading-snug min-h-[2.25rem]">
+                        {rfq.productName || rfq.title}
+                      </h3>
+
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10px] sm:text-[11px]">
+                        <div className="bg-slate-50 rounded-lg px-2 py-1.5 border border-slate-100">
+                          <span className="block text-[9px] text-slate-500 uppercase">Volume</span>
+                          <strong className="font-mono text-slate-900 block truncate">
+                            {safeQty.toLocaleString()} {rfq.quantityUnit}
+                          </strong>
+                        </div>
+                        <div className="bg-slate-50 rounded-lg px-2 py-1.5 border border-slate-100">
+                          <span className="block text-[9px] text-slate-500 uppercase">Target</span>
+                          <strong className="font-mono text-emerald-700 block truncate">
+                            {formatPrice(safePrice)}
+                          </strong>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                    <span className="inline-flex items-center gap-1 min-w-0 truncate font-medium">
+                  <div className="px-2.5 sm:px-3.5 py-2 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-between gap-1.5 text-[10px] sm:text-[11px] text-slate-600">
+                    <span className="inline-flex items-center gap-1 min-w-0 truncate font-semibold">
                       <CountryFlag country={rfq.buyerCountry} size="xs" />
                       <span className="truncate">{rfq.buyerCountry}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 shrink-0">
-                      <Clock className="w-3 h-3" />
-                      <span>{rfq.postedLabel || getFreshRfqDate(rfq)}</span>
+                    <span className="inline-flex items-center gap-1 font-bold text-[#EA580C] shrink-0">
+                      <Clock className="w-3 h-3 text-slate-400 hidden sm:inline" />
+                      <span className="hidden sm:inline text-[10px] text-slate-500 font-normal">
+                        {rfq.postedLabel || getFreshRfqDate(rfq)}
+                      </span>
+                      <span>Quote →</span>
                     </span>
                   </div>
                 </article>
@@ -237,11 +516,11 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         </section>
       )}
 
-      {/* Featured Wholesale Products Carousel */}
-      {vis?.featuredProducts !== false && (
+      {/* 3. Featured Wholesale Products (Strictly Bounded — Never Endless) */}
+      {vis.featuredProducts !== false && (
         <div style={{ order: getOrder('featuredProducts', 3) }}>
           <FeaturedProductsCarousel
-            products={sanitizedProducts}
+            products={featuredProductsList}
             selectedCategory={null}
             onSelectProduct={onSelectProduct}
             onContactSupplier={onContactSupplier}
@@ -250,15 +529,20 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
             }
             formatPrice={formatPrice}
             isLoading={isLoadingProducts}
-            layoutMode={displayCfg?.sectionLayouts?.featuredProducts?.layoutMode || 'CAROUSEL'}
-            desktopColumns={displayCfg?.sectionLayouts?.featuredProducts?.columns || 5}
-            rows={displayCfg?.sectionLayouts?.featuredProducts?.rows || 2}
+            layoutMode={featuredProductsLayout.layoutMode || 'GRID'}
+            desktopColumns={featuredProductsLayout.columns || 6}
+            rows={featuredProductsLayout.rows || 4}
+            autoSlide={featuredProductsLayout.autoSlide !== false}
+            autoSlideIntervalMs={featuredProductsLayout.autoSlideIntervalMs || 4500}
+            customEyebrow={sectionStyles.featuredProducts?.customEyebrow}
+            customHeading={sectionStyles.featuredProducts?.customHeading}
+            customSubheading={sectionStyles.featuredProducts?.customSubheading}
           />
         </div>
       )}
 
-      {/* Featured Exporter Banners */}
-      {vis?.companyAds !== false && (
+      {/* 4. Auto-Sliding Company Advertisements */}
+      {vis.companyAds !== false && (
         <div style={{ order: getOrder('companyAds', 4) }}>
           <SlidingCompanyAdsSection
             onOpenStorefront={onOpenStorefront}
@@ -268,66 +552,435 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         </div>
       )}
 
+      {/* 5. International Trade Events */}
+      {vis.tradeEvents !== false && (
+        <div style={{ order: getOrder('tradeEvents', 5) }}>
+          <GlidingTradeEventsSection onNavigate={onNavigate} onOpenCreateRfq={onOpenCreateRfq} />
+        </div>
+      )}
 
-
-      {/* Verified Global Suppliers */}
-      {vis?.verifiedSuppliers !== false && verifiedSuppliers.length > 0 && (
+      {/* 6. Industry Sector Showcases (6 Compact Commodity Sectors) */}
+      {vis.sectorShowcases !== false && sectorShowcasesData.length > 0 && (
         <section
-          style={{ order: getOrder('verifiedSuppliers', 6) }}
-          className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5"
+          id="homepage-sector-showcases"
+          style={{ order: getOrder('sectorShowcases', 6) }}
+          className="space-y-4 sm:space-y-5"
         >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-100 pb-4">
+          {sectorShowcasesData.map((sector, sectorIdx) => {
+            const sectorCityBg =
+              SECTOR_CITY_BG_MAP[sector.id] ||
+              SECTOR_CITY_BG_FALLBACKS[sectorIdx % SECTOR_CITY_BG_FALLBACKS.length];
+            return (
+            <div
+              key={sector.id}
+              className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs"
+            >
+              <div className="grid grid-cols-1 lg:grid-cols-12">
+                {/* Left Sector Summary & Featured Exporters with Real City Skyline Background */}
+                <div className="lg:col-span-3 relative overflow-hidden bg-[#0F294D] text-white p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <img
+                    src={sectorCityBg}
+                    alt={`${sector.title} Global Trade Hub City`}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#0F294D]/82 via-[#0F294D]/75 to-[#0F294D]/90 pointer-events-none" />
+                  <div className="relative z-10 space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Industry Sector Hub
+                    </div>
+                    <h3 className="text-base sm:text-lg font-black leading-tight tracking-tight">
+                      {sector.title}
+                    </h3>
+                    <div className="pt-2 space-y-1.5 border-t border-white/20">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-200">
+                        Verified Sector Exporters
+                      </div>
+                      {sector.suppliers.map(sup => (
+                        <button
+                          key={sup.id}
+                          type="button"
+                          onClick={() => onOpenStorefront(sup.id)}
+                          className="w-full text-left flex items-center justify-between gap-2 py-1 px-2 rounded-lg bg-slate-950/35 hover:bg-white/15 backdrop-blur-2xs transition-colors cursor-pointer group"
+                        >
+                          <span className="inline-flex items-center gap-1.5 min-w-0 text-xs text-white group-hover:text-amber-300">
+                            <CountryFlag country={sup.country} size="xs" />
+                            <span className="truncate font-medium">{sup.companyName}</span>
+                          </span>
+                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-amber-300 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigateToCategory
+                        ? onNavigateToCategory(sector.title)
+                        : onNavigate('PRODUCT_DIRECTORY')
+                    }
+                    className="relative z-10 w-full py-2 px-3 rounded-lg bg-[#EA580C] hover:bg-orange-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                  >
+                    <span>Explore Sector</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Right Compact 4-Column Product Grid */}
+                <div className="lg:col-span-9 p-3.5 sm:p-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                    {sector.products.map(prod => {
+                      const spec = resolveRealisticB2bMoq(prod);
+                      const unitPrice =
+                        Number(prod.fobPriceUsd || 0) > 0
+                          ? Number(prod.fobPriceUsd)
+                          : spec.benchmarkUnitPriceUsd;
+                      return (
+                        <article
+                          key={prod.id}
+                          onClick={() => onSelectProduct(prod)}
+                          className="rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden group bg-white"
+                        >
+                          <div>
+                            <div className="aspect-4/3 bg-slate-50 border-b border-slate-100 overflow-hidden">
+                              <SafeImage
+                                src={prod.images?.[0] || ''}
+                                alt={prod.title}
+                                productId={prod.id}
+                                productTitle={prod.title}
+                                category={prod.category}
+                                type="product"
+                                isThumbnail={true}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                            </div>
+                            <div className="p-2.5 space-y-1">
+                              <h4 className="text-xs font-bold text-slate-900 group-hover:text-[#0F294D] line-clamp-2 leading-snug min-h-[2rem]">
+                                {prod.title}
+                              </h4>
+                              <div className="text-xs font-black text-[#0F294D] tabular-nums truncate">
+                                {formatPrice(unitPrice)}
+                                <span className="text-[10px] font-medium text-slate-500"> / {spec.unit}</span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                MOQ: <strong className="text-slate-700">{spec.moq.toLocaleString()} {spec.unit}</strong>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="px-2.5 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-1 text-[10px] text-slate-600">
+                            <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                              <CountryFlag country={prod.supplierCountry} size="xs" />
+                              <span className="truncate">{prod.supplierCountry}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onContactSupplier(prod);
+                              }}
+                              className="text-[#EA580C] font-bold hover:underline shrink-0 cursor-pointer"
+                            >
+                              Inquire
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+            );
+          })}
+        </section>
+      )}
+
+      {/* 7. Inline "Let The Right Supplier Find You" Quick RFQ Form */}
+      {vis.inlineRfqForm !== false && (
+        <section
+          id="homepage-inline-rfq-section"
+          style={{ order: getOrder('inlineRfqForm', 7) }}
+          className="relative overflow-hidden bg-[#0F294D] text-white rounded-2xl p-5 sm:p-7 shadow-sm border border-blue-900/40"
+        >
+          <img
+            src={inlineRfqPortBg}
+            alt="Global Container Shipping & Port Logistics"
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0F294D]/88 via-[#0F294D]/75 to-[#0F294D]/65 pointer-events-none" />
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-5 space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                <span>One Request · Multiple Verified Quotes</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight leading-tight">
+                Let The Right Supplier Find You
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                Tell audited global manufacturers your exact target product, volume, and delivery terms. Compare direct FOB/CIF factory proposals with zero broker markup.
+              </p>
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-200 font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Verified Exporters Only</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="w-4 h-4 text-amber-300" />
+                  <span>Buyer Privacy Protected</span>
+                </span>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleQuickRfqSubmit}
+              className="lg:col-span-7 bg-white text-slate-900 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 shadow-lg"
+            >
+              <div className="sm:col-span-6">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Product Name / Specification
+                </label>
+                <input
+                  type="text"
+                  value={quickRfqProduct}
+                  onChange={e => setQuickRfqProduct(e.target.value)}
+                  placeholder="e.g. Refined ICUMSA 45 Sugar, EN590 Diesel"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0F294D]"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Order Quantity
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={quickRfqQty}
+                  onChange={e => setQuickRfqQty(e.target.value)}
+                  placeholder="e.g. 500"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0F294D]"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Unit
+                </label>
+                <select
+                  value={quickRfqUnit}
+                  onChange={e => setQuickRfqUnit(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#0F294D]"
+                >
+                  <option value="Metric Tons">Metric Tons</option>
+                  <option value="Containers (40HQ)">Containers (40HQ)</option>
+                  <option value="Pieces">Pieces</option>
+                  <option value="Barrels">Barrels</option>
+                  <option value="Kilograms">Kilograms</option>
+                </select>
+              </div>
+              <div className="sm:col-span-7">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Industry Category
+                </label>
+                <select
+                  value={quickRfqCategory}
+                  onChange={e => setQuickRfqCategory(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#0F294D]"
+                >
+                  <option value="">Select Industry Sector (Optional)</option>
+                  {(CATEGORIES_TREE || []).slice(0, 20).map(cat => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-5 flex items-end">
+                <button
+                  type="submit"
+                  className="w-full py-2 px-4 rounded-lg bg-[#EA580C] hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Post Buy Requirement</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {/* 8. Verified B2B Industries & Category Mega Showcase */}
+      {vis.categoryShowcase !== false && (
+        <div style={{ order: getOrder('categoryShowcase', 8) }}>
+          <CategoryMegaMenu
+            selectedCategory={null}
+            onSelectCategory={catName =>
+              onNavigateToCategory ? onNavigateToCategory(catName) : onNavigate('PRODUCT_DIRECTORY')
+            }
+            onNavigateToCategory={onNavigateToCategory}
+            onNavigateToSuppliers={onNavigateToSuppliers}
+            onNavigateToRfqs={onNavigateToRfqs}
+            onNavigate={onNavigate}
+            onOpenCreateRfq={onOpenCreateRfq}
+          />
+        </div>
+      )}
+
+      {/* 9. Latest Registered Companies */}
+      {vis.newlyRegistered !== false && newlyRegisteredCompanies.length > 0 && (
+        <section
+          id="homepage-newly-registered-section"
+          style={{ order: getOrder('newlyRegistered', 9) }}
+          className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-2xs space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-200 pb-3.5">
+            <div className="space-y-0.5">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Fresh Export Members</span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-black text-[#0F294D] tracking-tight">
+                Latest Registered Companies
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenRegisterFree && (
+                <button
+                  type="button"
+                  onClick={onOpenRegisterFree}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                >
+                  List Your Company Free
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => (onNavigateToSuppliers ? onNavigateToSuppliers('') : onNavigate('SUPPLIERS_DIRECTORY'))}
+                className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>All Companies</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className={`grid ${newlyRegGridColsClass} gap-3`}>
+            {newlyRegisteredCompanies.map(comp => (
+              <button
+                key={comp.id}
+                type="button"
+                onClick={() => onOpenStorefront(comp.id)}
+                className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-sm bg-slate-50/50 hover:bg-white transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                      <CountryFlag country={comp.country} size="xs" />
+                      <span className="truncate">{comp.country}</span>
+                    </span>
+                    <span className="text-[10px] font-bold text-emerald-700">
+                      {comp.tier === 'FREE' ? 'New Member' : `${comp.tier} Verified`}
+                    </span>
+                  </div>
+                  <div className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-1">
+                    {comp.companyName}
+                  </div>
+                  <div className="text-[11px] text-slate-500 line-clamp-1">
+                    {comp.businessType || comp.city || 'Verified Exporter'}
+                  </div>
+                </div>
+                <div className="text-[11px] font-bold text-[#0F294D] inline-flex items-center gap-1">
+                  <span>View Storefront</span>
+                  <ArrowRight className="w-3 h-3" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 10. Verified Global Suppliers (Product-of-Supply Thumbnails, Strictly Bounded) */}
+      {vis.verifiedSuppliers !== false && verifiedSuppliersWithMedia.length > 0 && (
+        <section
+          id="homepage-verified-suppliers-section"
+          style={{ order: getOrder('verifiedSuppliers', 10) }}
+          className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-2xs space-y-4 sm:space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-200 pb-3.5 sm:pb-4">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>KYC Audited Manufacturers &amp; Exporters</span>
               </div>
-              <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg sm:text-xl font-black text-[#0F294D] tracking-tight">
                 Verified Global Suppliers
               </h2>
             </div>
             <button
               type="button"
               onClick={() => (onNavigateToSuppliers ? onNavigateToSuppliers('') : onNavigate('SUPPLIERS_DIRECTORY'))}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-blue-600 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+              className="px-3.5 py-2 rounded-lg bg-[#0F294D] hover:bg-blue-900 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
             >
               <span>Browse All Suppliers</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {verifiedSuppliers.map(comp => (
+          <div className={`grid ${suppliersGridColsClass} gap-3.5 sm:gap-4`}>
+            {verifiedSuppliersWithMedia.map(({ company: comp, media }) => (
               <div
                 key={comp.id}
                 onClick={() => onOpenStorefront(comp.id)}
-                className="p-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md bg-slate-50/50 hover:bg-white transition-all cursor-pointer flex flex-col justify-between gap-3"
+                className="rounded-xl border border-slate-200 hover:border-[#0F294D] hover:shadow-md bg-white transition-all cursor-pointer flex flex-col justify-between overflow-hidden group"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                      <CountryFlag country={comp.country} size="xs" />
-                      <span>{comp.country}</span>
-                    </span>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                      {comp.tier} VERIFIED
-                    </span>
+                <div>
+                  <div className="relative aspect-16/10 bg-slate-100 border-b border-slate-100 overflow-hidden">
+                    <SafeImage
+                      src={media.productOfSupplyImage}
+                      alt={media.productOfSupplyTitle || comp.companyName}
+                      productId={media.productOfSupplyId || comp.id}
+                      productTitle={media.productOfSupplyTitle || comp.companyName}
+                      category={media.productOfSupplyCategory || comp.businessType}
+                      type="product"
+                      isThumbnail={true}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
                   </div>
-                  <h3 className="font-bold text-sm text-slate-900 line-clamp-1 flex items-center gap-1.5">
-                    <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span className="truncate">{comp.companyName}</span>
-                  </h3>
-                  <p className="text-xs text-slate-600 line-clamp-2">{comp.description}</p>
+                  <div className="p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 truncate">
+                        <CountryFlag country={comp.country} size="xs" />
+                        <span className="truncate">{comp.country}</span>
+                      </span>
+                      <span className="text-[10px] font-extrabold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded shrink-0">
+                        {comp.tier || 'VERIFIED'}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0F294D] line-clamp-1 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate">{comp.companyName}</span>
+                    </h3>
+                    <p className="text-xs text-slate-600 line-clamp-2 min-h-[2rem]">
+                      {comp.description}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-600">
+                <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Trust {Math.max(85, Number(comp.trustScore || 95))}%</span>
                   </span>
                   <span className="inline-flex items-center gap-1 text-slate-500">
                     <MapPin className="w-3 h-3" />
-                    <span className="truncate max-w-[130px]">{comp.city || comp.country}</span>
+                    <span className="truncate max-w-[110px]">{comp.city || comp.country}</span>
                   </span>
                 </div>
               </div>
@@ -336,61 +989,113 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         </section>
       )}
 
-      {/* International Trade Events */}
-      {vis?.tradeEvents !== false && (
-        <div style={{ order: getOrder('tradeEvents', 7) }}>
-          <GlidingTradeEventsSection onNavigate={onNavigate} onOpenCreateRfq={onOpenCreateRfq} />
-        </div>
-      )}
-
-
-
-      {/* Verified Customer Reviews */}
-      {vis?.faqSection !== false && (
-        <div style={{ order: getOrder('faqSection', 9) }}>
-          <CustomerReviews />
-        </div>
-      )}
-
-      {/* Onboarding CTA */}
-      {vis?.onboardingBanner !== false && (
+      {/* 11. Partner Onboarding Banner (with CMS editable image) */}
+      {vis.onboardingBanner !== false && (
         <section
-          style={{ order: getOrder('onboardingBanner', 10) }}
-          className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+          id="homepage-onboarding-banner"
+          style={{ order: getOrder('onboardingBanner', 11) }}
+          className="relative overflow-hidden bg-[#0F294D] text-white rounded-2xl p-6 sm:p-8 border border-slate-800"
         >
-          <div className="space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-              Ready to Connect With Direct Global Buyers &amp; Refineries?
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-              List your factory catalog, respond to live verified global buyer leads, and transact securely under verified FOB/CIF LC &amp; TT procedures.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {onOpenRegisterFree && (
+          {siteContent?.homepage?.onboardingBannerImage && (
+            <img
+              data-cms-key="homepage.onboardingBannerImage"
+              src={siteContent.homepage.onboardingBannerImage}
+              alt="Partner Onboarding"
+              loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
+            />
+          )}
+          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight">
+                {siteContent?.homepage?.onboardingBannerTitle || 'Ready to Connect With'}{' '}
+                <span className="text-amber-300">
+                  {siteContent?.homepage?.onboardingBannerHighlight ||
+                    'Direct Global Buyers & Audited Factories?'}
+                </span>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                {siteContent?.homepage?.onboardingBannerDesc ||
+                  'List your factory catalog, respond to live verified global buyer leads, and transact securely under verified FOB/CIF LC & TT procedures.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onOpenRegisterFree && (
+                <button
+                  type="button"
+                  onClick={onOpenRegisterFree}
+                  className="px-5 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition-colors"
+                >
+                  Join Free Today
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onOpenRegisterFree}
-                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition-colors"
+                onClick={onOpenCreateRfq}
+                className="px-5 py-2.5 rounded-lg bg-[#EA580C] hover:bg-orange-600 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                Join Free Today
+                <FileText className="w-3.5 h-3.5" />
+                <span>Submit Buyer RFQ</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenCreateRfq}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Submit Buyer RFQ</span>
-            </button>
+            </div>
           </div>
         </section>
       )}
 
-      {/* Suppliers by Region Bar */}
-      {vis?.regionBar !== false && (
-        <div style={{ order: getOrder('regionBar', 11) }}>
+      {/* 12. Verified Customer Reviews & Dynamic B2B FAQs */}
+      {vis.faqSection !== false && (
+        <div style={{ order: getOrder('faqSection', 12) }} className="space-y-6">
+          <CustomerReviews />
+
+          <section
+            id="homepage-faq-section"
+            className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-2xs space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>Trade Assurance &amp; Sourcing Help</span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-black text-[#0F294D] tracking-tight mt-0.5">
+                  Frequently Asked Questions
+                </h2>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+              {faqItems.map((item, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div key={idx} className="bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <span className="text-xs sm:text-sm font-bold text-slate-900">{item.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-4 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed bg-slate-50/50">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 13. Suppliers by Region Bar */}
+      {vis.regionBar !== false && (
+        <div style={{ order: getOrder('regionBar', 13) }}>
           <SuppliersByRegionBar
             onSelectCountry={countryId => {
               if (onSelectCountry) onSelectCountry(countryId);

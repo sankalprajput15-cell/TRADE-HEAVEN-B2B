@@ -5,7 +5,6 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   TrendingUp,
   MousePointerClick,
   Eye,
@@ -1477,7 +1476,6 @@ export const AutomatedEmailMarketingSuite: React.FC<AutomatedEmailMarketingSuite
               : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
           }`}
         >
-          <Sparkles className="w-4 h-4 text-amber-500" />
           <span>2. Pre-Built Diwali &amp; Upsell Templates ({templates.length})</span>
         </button>
 

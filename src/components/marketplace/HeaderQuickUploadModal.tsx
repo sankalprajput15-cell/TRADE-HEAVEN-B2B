@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Image as ImageIcon, Sparkles, Upload, X } from 'lucide-react';
+import { CheckCircle2, Image as ImageIcon, Upload, X } from 'lucide-react';
 import { ActiveView, Product } from '../../types';
 import { productImageManagerService } from '../../services/productImageManagerService';
 import { getCatalogProducts } from '../../data/catalogLoader';
@@ -169,7 +169,6 @@ export const HeaderQuickUploadModal: React.FC<HeaderQuickUploadModalProps> = ({
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
           <div className="min-w-0 pr-4">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
-              <Sparkles className="w-3.5 h-3.5" />
               <span>Top Admin Bar · Real-Time Image Upload &amp; Before / After Controller</span>
             </div>
             <h3 className="text-sm sm:text-base font-black mt-0.5">

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   XCircle,
   MessageCircle,
-  Sparkles,
   ExternalLink,
   Building2,
   Wallet

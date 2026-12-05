@@ -7,7 +7,6 @@ import {
   Search,
   Image as ImageIcon,
   Copy,
-  Sparkles,
   ChevronDown,
   ChevronUp,
   ArrowRight,
@@ -1782,7 +1781,6 @@ export const CatalogImageAuditorWidget: React.FC<CatalogImageAuditorWidgetProps>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" />
                 <span>Auto-Fix All Flagged Images</span>
               </>
             )}

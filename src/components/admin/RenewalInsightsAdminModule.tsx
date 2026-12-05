@@ -13,7 +13,6 @@ import {
   CreditCard,
   Eye,
   Send,
-  Sparkles,
   Building2,
   BarChart3,
   ShieldCheck,
@@ -782,7 +781,6 @@ export const RenewalInsightsAdminModule: React.FC<RenewalInsightsAdminModuleProp
         <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
               <span>Performance by Subscription Plan Offer</span>
             </h3>
             <p className="text-[11px] text-slate-500 mt-0.5">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { User, Building2, Package, Upload, X, CheckCircle2, Sparkles } from 'lucide-react';
+import { User, Building2, Package, Upload, X, CheckCircle2 } from 'lucide-react';
 import { getAutoAltText } from '../../utils/imageSeo';
 import {
   productImageManagerService,
@@ -915,7 +915,6 @@ export const SafeImage: React.FC<SafeImageProps> = ({
               <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800">
                 <div className="min-w-0 pr-3">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                    <Sparkles className="w-3.5 h-3.5" />
                     <span>Real-Time Image Upload &amp; Before / After Comparison</span>
                   </div>
                   <h3 className="text-sm sm:text-base font-black truncate mt-0.5">

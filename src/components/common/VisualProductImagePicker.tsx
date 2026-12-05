@@ -4,7 +4,6 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   Image as ImageIcon,
   Loader2,
   Check
@@ -247,7 +246,6 @@ export const VisualProductImagePicker: React.FC<VisualProductImagePickerProps> =
 
         {isAutoMatched && selectedImages.length > 0 && !hasManualImage && (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-bold">
-            <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
             <span>Auto-matched via Visual Product Search</span>
           </span>
         )}

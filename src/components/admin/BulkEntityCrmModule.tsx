@@ -25,7 +25,6 @@ import {
   Bookmark,
   Edit3,
   Eye,
-  Sparkles,
   Save,
   Tag,
   Paperclip,
@@ -3636,7 +3635,6 @@ export const BulkEntityCrmModule: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-blue-600" />
                     <h3 className="text-sm font-black text-slate-900">
                       {isCreatingNewTemplate ? 'Create New Reusable Email Template' : 'Edit Reusable Email Template'}
                     </h3>

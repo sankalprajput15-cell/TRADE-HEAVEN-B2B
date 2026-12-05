@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe2, TrendingUp, Package, DollarSign, ExternalLink, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Globe2, TrendingUp, Package, DollarSign, ExternalLink, CheckCircle2 } from 'lucide-react';
 import { MarketDemandInsight } from '../../types';
 
 interface Props {
@@ -82,7 +82,6 @@ export const LiveMarketDemandBanner: React.FC<Props> = ({ insight, searchedProdu
       {publicSources.length > 0 && (
         <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
           <span className="inline-flex items-center gap-1 font-semibold text-blue-300">
-            <Sparkles className="w-3 h-3" />
             <span>Market Sources:</span>
           </span>
           {publicSources.slice(0, 4).map((src, idx) => (

@@ -634,7 +634,7 @@ export const FeaturedProductsCarousel: React.FC<FeaturedProductsCarouselProps> =
         </div>
       ) : effectiveLayoutMode === 'GRID' ? (
         <div className={`grid ${gridColsClass} gap-2.5 sm:gap-4`}>
-          {products.map(prod => (
+          {products.slice(0, Math.max(1, safeDesktopColumns * safeRows)).map(prod => (
             <div key={prod.id} className="min-w-0">
               {renderProductCard(prod)}
             </div>

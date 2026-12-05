@@ -13,7 +13,6 @@ import {
   Eye, 
   Edit3, 
   FileText, 
-  Sparkles, 
   ShieldCheck, 
   Building2, 
   User, 
@@ -3985,7 +3984,6 @@ export const CustomEmailDispatcherAdminModule: React.FC<CustomEmailDispatcherPro
                         onClick={handleGeneratePassword}
                         className="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer"
                       >
-                        <Sparkles className="w-3 h-3" />
                         <span>Generate Random</span>
                       </button>
                     </div>
@@ -4432,7 +4430,6 @@ export const CustomEmailDispatcherAdminModule: React.FC<CustomEmailDispatcherPro
                     onClick={handleTriggerRenewNowPayment}
                     className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black tracking-wide transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
                     <span>Renew Now (Open Payment Flow)</span>
                   </button>
                 </div>

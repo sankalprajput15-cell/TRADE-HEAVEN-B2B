@@ -27,7 +27,6 @@ import {
   Plus, 
   Grid, 
   List, 
-  Sparkles,
   Layers,
   ArrowUpDown
 } from 'lucide-react';

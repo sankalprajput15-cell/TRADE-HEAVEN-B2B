@@ -7,7 +7,6 @@ import {
   EyeOff,
   LayoutGrid,
   Columns,
-  Sparkles,
   Upload,
   Pin,
   PinOff,
@@ -1499,7 +1498,6 @@ export const DragAndDropPageBuilder: React.FC<DragAndDropPageBuilderProps> = ({
                           className="px-1.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                           title="Auto-fix with unique unused image"
                         >
-                          <Sparkles className="w-3 h-3" />
                           <span>{fixingIds[id] ? '...' : 'Fix'}</span>
                         </button>
                         <button

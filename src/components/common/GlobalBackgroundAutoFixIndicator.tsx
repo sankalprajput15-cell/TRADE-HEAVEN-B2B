@@ -9,7 +9,6 @@ import {
   ChevronUp,
   ChevronDown,
   Trash2,
-  Sparkles,
   Loader2
 } from 'lucide-react';
 import {

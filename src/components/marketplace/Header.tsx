@@ -107,7 +107,6 @@ import {
   Landmark,
   Activity,
   Upload,
-  Sparkles,
   CheckCircle2,
   RefreshCw,
   Eye,

@@ -13,7 +13,6 @@ import {
   Lock, 
   TrendingUp, 
   FileCheck, 
-  Sparkles,
   Award,
   DollarSign
 } from 'lucide-react';
@@ -138,7 +137,6 @@ export const LeadAccessValueModal: React.FC<Props> = ({
           {/* Core Value Pillars of Lead Access */}
           <div className="space-y-3">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               <span>Full Lead Access Capabilities Unlocked with Premium Services</span>
             </h3>
 

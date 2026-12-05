@@ -14,7 +14,6 @@ import {
   Building2,
   FileText,
   ShieldCheck,
-  Sparkles,
   Eye,
   MousePointerClick,
   Check,
@@ -843,7 +842,6 @@ export const CompanyEmailHistorySection: React.FC<CompanyEmailHistorySectionProp
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-black uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
               <span>Quick Manual Email Dispatch to {contactName} ({contactEmail})</span>
             </span>
             <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">

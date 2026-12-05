@@ -12,7 +12,6 @@ import {
   FileText,
   Check,
   HelpCircle,
-  Sparkles
 } from 'lucide-react';
 import {
   ensureUniqueVerifiedProductImageForUpload,
@@ -393,7 +392,6 @@ export const BulkCsvProductImporter: React.FC<{
                       <div className="truncate">{p.title}</div>
                       {!p.imageUrl && p.status === 'valid' && (
                         <span className="inline-flex items-center gap-1 text-[10px] text-indigo-600 font-semibold">
-                          <Sparkles className="w-3 h-3" />
                           <span>Auto-Visual Search on import</span>
                         </span>
                       )}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteContent } from '../context/SiteContentContext';
-import { ImagePlus, Upload, Link, Check, X, RefreshCw, Sparkles, AlertCircle } from 'lucide-react';
+import { ImagePlus, Upload, Link, Check, X, RefreshCw, AlertCircle } from 'lucide-react';
 import {
   productImageManagerService,
   PRODUCT_IMAGE_SAVED_EVENT,
@@ -486,7 +486,6 @@ export const EditableImage: React.FC<EditableImageProps> = ({
                     </>
                   ) : (
                     <>
-                      <Sparkles size={14} />
                       <span>Save &amp; Broadcast</span>
                     </>
                   )}
