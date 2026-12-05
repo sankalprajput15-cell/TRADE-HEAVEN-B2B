@@ -29,12 +29,12 @@ import { SuppliersByRegionBar } from './SuppliersByRegionBar';
 import { CustomerReviews } from './CustomerReviews';
 import { CountryFlag } from '../common/CountryFlag';
 import { SafeImage } from '../common/SafeImage';
-import inlineRfqPortBg from '../../assets/images/country_hero_americas_trade_1795254805062.jpg';
-import asiaCityBg from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.jpg';
-import europeCityBg from '../../assets/images/country_hero_europe_trade_1795254805670.jpg';
-import menaCityBg from '../../assets/images/country_hero_mena_trade_1795254794155.jpg';
-import mumbaiCityBg from '../../assets/images/mumbai_city_skyline_1796468787789.jpg';
-import tokyoCityBg from '../../assets/images/tokyo_city_skyline_1796468788365.jpg';
+import inlineRfqPortBg from '../../assets/images/country_hero_americas_trade_1795254805062.webp';
+import asiaCityBg from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.webp';
+import europeCityBg from '../../assets/images/country_hero_europe_trade_1795254805670.webp';
+import menaCityBg from '../../assets/images/country_hero_mena_trade_1795254794155.webp';
+import mumbaiCityBg from '../../assets/images/mumbai_city_skyline_1796468787789.webp';
+import tokyoCityBg from '../../assets/images/tokyo_city_skyline_1796468788365.webp';
 
 const SECTOR_CITY_BG_MAP: Record<string, string> = {
   'sector-agriculture': mumbaiCityBg,

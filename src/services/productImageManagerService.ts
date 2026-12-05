@@ -354,44 +354,8 @@ class ProductImageManagerService {
     this.rebuildUrlVersionMap();
     activeProductImageManagerInstance = this;
     if (typeof window !== 'undefined') {
-      const bootData = (window as any).__TH_BOOT__;
-      const hasBootCriticalOverrides = Boolean(
-        bootData &&
-          bootData.criticalOverrides &&
-          typeof bootData.criticalOverrides === 'object' &&
-          Object.keys(bootData.criticalOverrides).length > 0
-      );
-      const isInitialHomepageRoute =
-        (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
-        !window.location.search;
-
-      if (isInitialHomepageRoute) {
-        // Homepage initial render uses seed/local overrides; defer heavy IndexedDB & full server sync
-        // until first user interaction or idle so initial paint, LCP & TBT stay optimal even on static nginx hosting.
-        this.hydrationPromise = Promise.resolve(this.state);
-        let deferredSyncTriggered = false;
-        const triggerDeferredFullSync = () => {
-          if (deferredSyncTriggered) return;
-          deferredSyncTriggered = true;
-          this.hydrateFromIndexedDb();
-          this.hydrationPromise = this.syncFromServer(true);
-        };
-        const onInteract = () => triggerDeferredFullSync();
-        window.addEventListener('scroll', onInteract, { once: true, passive: true });
-        window.addEventListener('pointerdown', onInteract, { once: true, passive: true });
-        window.addEventListener('touchstart', onInteract, { once: true, passive: true });
-        window.addEventListener('keydown', onInteract, { once: true, passive: true });
-        window.setTimeout(() => {
-          if ('requestIdleCallback' in window) {
-            (window as any).requestIdleCallback(() => triggerDeferredFullSync(), { timeout: 2500 });
-          } else {
-            triggerDeferredFullSync();
-          }
-        }, hasBootCriticalOverrides ? 4800 : 4200);
-      } else {
-        this.hydrateFromIndexedDb();
-        this.hydrationPromise = this.syncFromServer(true);
-      }
+      this.hydrateFromIndexedDb();
+      this.hydrationPromise = this.syncFromServer(true);
 
       if (typeof BroadcastChannel !== 'undefined') {
         try {

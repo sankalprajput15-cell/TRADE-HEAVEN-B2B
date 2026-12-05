@@ -20,10 +20,10 @@ import {
 import bulkTradeBanner from '../../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 import factoryMachineryBanner from '../../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
 import globalLogisticsBanner from '../../assets/images/b2b_global_logistics_hero_1795156803921.webp';
-import asiaTradeBanner from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.jpg';
-import europeTradeBanner from '../../assets/images/country_hero_europe_trade_1795254805670.jpg';
-import menaTradeBanner from '../../assets/images/country_hero_mena_trade_1795254794155.jpg';
-import americasTradeBanner from '../../assets/images/country_hero_americas_trade_1795254805062.jpg';
+import asiaTradeBanner from '../../assets/images/country_hero_asia_pacific_trade_1795254797932.webp';
+import europeTradeBanner from '../../assets/images/country_hero_europe_trade_1795254805670.webp';
+import menaTradeBanner from '../../assets/images/country_hero_mena_trade_1795254794155.webp';
+import americasTradeBanner from '../../assets/images/country_hero_americas_trade_1795254805062.webp';
 
 interface SlidingCompanyAdsProps {
   onOpenStorefront: (companyId: string) => void;

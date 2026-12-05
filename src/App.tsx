@@ -736,28 +736,10 @@ const MainApp: React.FC = () => {
   // Static category and country lists available immediately in memory without JSON serialization overhead
   const [prefetchedCategories] = useState<any[]>(CATEGORIES_TREE || []);
   const [prefetchedCountryLists] = useState<any[]>(() => getLiteCountriesList());
-  const [isPostPaintReady, setIsPostPaintReady] = useState<boolean>(false);
+  const [isPostPaintReady, setIsPostPaintReady] = useState<boolean>(true);
 
   useEffect(() => {
-    let done = false;
-    const activate = () => {
-      if (done) return;
-      done = true;
-      setIsPostPaintReady(true);
-    };
-    const onFirstInteract = () => activate();
-    window.addEventListener('scroll', onFirstInteract, { passive: true, once: true });
-    window.addEventListener('pointerdown', onFirstInteract, { passive: true, once: true });
-    window.addEventListener('touchstart', onFirstInteract, { passive: true, once: true });
-    window.addEventListener('keydown', onFirstInteract, { passive: true, once: true });
-    const timer = window.setTimeout(activate, 3500);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('scroll', onFirstInteract);
-      window.removeEventListener('pointerdown', onFirstInteract);
-      window.removeEventListener('touchstart', onFirstInteract);
-      window.removeEventListener('keydown', onFirstInteract);
-    };
+    setIsPostPaintReady(true);
   }, []);
 
   // Modals & Deep-Linked Entities state initialized directly from URL
@@ -1602,53 +1584,21 @@ const MainApp: React.FC = () => {
         }
       });
 
-    const isCleanHomepageBoot =
-      typeof window !== 'undefined' &&
-      (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
-      !window.location.search;
+    const hydrationPromise = runImageHydration();
+    const loadingFailsafeTimer = window.setTimeout(() => {
+      if (isMounted) {
+        setIsLoadingInitialData(false);
+        setIsAppInitialized(true);
+      }
+    }, 1500);
 
-    let deferredBgTimer: number | null = null;
-    let deferredTriggered = false;
-    const runBgInit = () => {
-      if (deferredTriggered || !isMounted) return;
-      deferredTriggered = true;
-      void runImageHydration();
-      void initializeData();
-    };
-
-    if (isCleanHomepageBoot) {
-      // Homepage 59KB seed already provides above-the-fold products & overrides;
-      // defer heavy full catalog & live API hydration until idle/first interaction for 99+ PageSpeed score.
-      window.addEventListener('scroll', runBgInit, { once: true, passive: true });
-      window.addEventListener('pointerdown', runBgInit, { once: true, passive: true });
-      window.addEventListener('touchstart', runBgInit, { once: true, passive: true });
-      window.addEventListener('keydown', runBgInit, { once: true, passive: true });
-      deferredBgTimer = window.setTimeout(() => {
-        if ('requestIdleCallback' in window) {
-          (window as any).requestIdleCallback(() => runBgInit(), { timeout: 2000 });
-        } else {
-          runBgInit();
-        }
-      }, 4200);
-      setIsLoadingInitialData(false);
-      setIsAppInitialized(true);
-    } else {
-      const hydrationPromise = runImageHydration();
-      const loadingFailsafeTimer = window.setTimeout(() => {
-        if (isMounted) {
-          setIsLoadingInitialData(false);
-          setIsAppInitialized(true);
-        }
-      }, 3500);
-
-      Promise.allSettled([initializeData(), hydrationPromise]).finally(() => {
-        window.clearTimeout(loadingFailsafeTimer);
-        if (isMounted) {
-          setIsLoadingInitialData(false);
-          setIsAppInitialized(true);
-        }
-      });
-    }
+    Promise.allSettled([initializeData(), hydrationPromise]).finally(() => {
+      window.clearTimeout(loadingFailsafeTimer);
+      if (isMounted) {
+        setIsLoadingInitialData(false);
+        setIsAppInitialized(true);
+      }
+    });
 
     const handleRfqRefresh = () => {
       fetchRFQs();
@@ -1699,9 +1649,6 @@ const MainApp: React.FC = () => {
 
     return () => {
       isMounted = false;
-      if (deferredBgTimer !== null) window.clearTimeout(deferredBgTimer);
-      window.removeEventListener('pointerdown', runBgInit);
-      window.removeEventListener('keydown', runBgInit);
       window.removeEventListener('tradeheaven_rfq_created', handleRfqRefresh);
       window.removeEventListener('tradeheaven_rfqs_updated', handleRfqRefresh);
       window.removeEventListener('tradeheaven_product_image_saved', handleProductImagesUpdated);
