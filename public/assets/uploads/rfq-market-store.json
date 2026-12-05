@@ -6408,13 +6408,15 @@
       "marketInsight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
       "market_insight": "Live buyer demand synced from Alibaba Sourcing and global trade directories for copper cathode. Active wholesale importers in Pakistan, Nigeria, Cyprus are requesting verified supplier quotations under FOB/CIF LC & TT terms.",
       "marketDemandVerified": true,
-      "image": "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp",
-      "image_url": "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp",
+      "image": "/assets/uploads/trade-heaven-electrolytic-copper-cathode-lme-grad-2d63988597b9.webp",
+      "image_url": "/assets/uploads/trade-heaven-electrolytic-copper-cathode-lme-grad-2d63988597b9.webp",
       "images": [
-        "/assets/uploads/auto-electrolytic-copper-powder-purity-e78c285ba11-1795596862378.webp"
+        "/assets/uploads/trade-heaven-electrolytic-copper-cathode-lme-grad-2d63988597b9.webp"
       ],
       "persisted": true,
-      "created_at": "2026-12-04T12:09:26.894Z"
+      "created_at": "2026-12-04T12:09:26.894Z",
+      "updatedAt": 1796460075882,
+      "imageUpdatedAt": 1796460075882
     },
     {
       "id": "rfq-ali-1847965325",
