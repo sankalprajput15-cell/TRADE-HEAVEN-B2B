@@ -166,23 +166,64 @@ export const HeaderLiveSearchPopover: React.FC<HeaderLiveSearchPopoverProps> = (
     };
   }, [searchTerm, headerSearchResultSignature, currentUser]);
 
+  const popoverWrapRef = useRef<HTMLDivElement>(null);
+  const [popoverGeom, setPopoverGeom] = useState<{ left: number; width: number } | null>(null);
+
+  useEffect(() => {
+    const updateGeom = () => {
+      const el = popoverWrapRef.current?.parentElement;
+      if (!el || typeof window === 'undefined') return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const desiredW = Math.min(640, vw - 24);
+      let viewportLeft = rect.left;
+      if (viewportLeft + desiredW > vw - 12) {
+        viewportLeft = vw - 12 - desiredW;
+      }
+      if (viewportLeft < 12) {
+        viewportLeft = 12;
+      }
+      setPopoverGeom({
+        left: Math.round(viewportLeft - rect.left),
+        width: Math.round(desiredW)
+      });
+    };
+
+    updateGeom();
+    window.addEventListener('resize', updateGeom);
+    return () => window.removeEventListener('resize', updateGeom);
+  }, [searchTerm]);
+
   return (
-    <SearchAutoSuggestDropdown
-      query={searchTerm}
-      suggestions={autoSuggestions}
-      activeIndex={activeSuggestIndex}
-      quickFilter={dropdownQuickFilter}
-      onQuickFilterChange={onQuickFilterChange}
-      onSelectCategory={onSelectCategory}
-      onSelectSupplier={onSelectSupplier}
-      onSelectProduct={onSelectProduct}
-      onSelectRfq={onSelectRfq}
-      onViewAllResults={onViewAllResults}
-      onNavigateToBuyLeads={onNavigateToBuyLeads}
-      onOpenUpgradeModal={onOpenUpgradeModal}
-      isScanningRfqs={isScanningRfqs}
-      marketInsight={headerMarketInsight}
-      className="absolute left-0 right-0 sm:left-0 sm:right-auto sm:w-[560px] md:w-[640px] mt-2 z-50 shadow-2xl max-h-[80vh] overflow-hidden"
-    />
+    <div
+      ref={popoverWrapRef}
+      style={
+        popoverGeom
+          ? {
+              left: `${popoverGeom.left}px`,
+              width: `${popoverGeom.width}px`
+            }
+          : undefined
+      }
+      className="absolute top-full mt-2 z-50 max-w-[calc(100vw-24px)]"
+    >
+      <SearchAutoSuggestDropdown
+        query={searchTerm}
+        suggestions={autoSuggestions}
+        activeIndex={activeSuggestIndex}
+        quickFilter={dropdownQuickFilter}
+        onQuickFilterChange={onQuickFilterChange}
+        onSelectCategory={onSelectCategory}
+        onSelectSupplier={onSelectSupplier}
+        onSelectProduct={onSelectProduct}
+        onSelectRfq={onSelectRfq}
+        onViewAllResults={onViewAllResults}
+        onNavigateToBuyLeads={onNavigateToBuyLeads}
+        onOpenUpgradeModal={onOpenUpgradeModal}
+        isScanningRfqs={isScanningRfqs}
+        marketInsight={headerMarketInsight}
+        className="w-full shadow-2xl max-h-[80vh] overflow-hidden"
+      />
+    </div>
   );
 };

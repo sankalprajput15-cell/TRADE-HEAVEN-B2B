@@ -2,28 +2,70 @@ import { CompanyProfile, Incoterm, Product, SupplierTier } from '../types';
 import { resolveRealisticB2bMoq } from '../utils/b2bTradeSanitizer';
 import { MOCK_PRODUCTS } from '../data/mockData';
 import { productImageManagerService } from './productImageManagerService';
+import bulkTradeHeroImg from '../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
+import factoryMachineryHeroImg from '../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
+import globalLogisticsHeroImg from '../assets/images/b2b_global_logistics_hero_1795156803921.webp';
+import defaultCatalogImg from '../assets/images/regenerated_image_1794231796775.jpg';
+
+const BUNDLED_CATALOG_FALLBACKS = [
+  bulkTradeHeroImg,
+  factoryMachineryHeroImg,
+  globalLogisticsHeroImg,
+  defaultCatalogImg
+];
+
+function isReliableCatalogImgUrl(url?: string | null): boolean {
+  const s = String(url || '').trim();
+  if (!s) return false;
+  if (/unsplash\.com/i.test(s) || /^\/assets\/images\//i.test(s)) return false;
+  return s.startsWith('/assets/uploads/') || s.startsWith('data:image/') || s.startsWith('/assets/');
+}
+
+function sanitizeLiveProductTitle(rawTitle?: string | null): string {
+  const s = String(rawTitle || '')
+    .replace(/\s*[|\-–—]\s*(?:Alibaba(?:\s+(?:Wholesale|Sourcing)|\.com)?|Go4WorldBusiness|Made-in-China|GlobalSources|TradeKey|IndiaMART).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s || /(?:top\s+chinese\s+wholesale|wholesale\s+websites|blog|guide|review)/i.test(s)) {
+    return '';
+  }
+  return s;
+}
 
 function pickFallbackCatalogImage(hint: string, index: number): string {
   const lower = String(hint || '').toLowerCase();
   const tokens = lower.split(/[^a-z0-9]+/).filter(t => t.length >= 3);
   const pool = Array.isArray(MOCK_PRODUCTS) ? MOCK_PRODUCTS : [];
-  if (pool.length === 0) return '/assets/images/regenerated_image_1794231796775.jpg';
 
   for (const p of pool) {
     const img = p?.images?.[0];
-    if (!img) continue;
+    if (!isReliableCatalogImgUrl(img)) continue;
     const text = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
     if (tokens.some(tok => text.includes(tok))) {
-      return img;
+      return img!;
     }
   }
-  const fallbackProd = pool[Math.abs(index) % pool.length];
-  return fallbackProd?.images?.[0] || '/assets/images/regenerated_image_1794231796775.jpg';
+
+  if (/(machin|cnc|excavator|factory|equipment|generator|welder|tractor|solar|motor)/i.test(lower)) {
+    return factoryMachineryHeroImg;
+  }
+  if (/(logistics|shipping|freight|cargo|container|port|fuel|diesel|crude|vessel)/i.test(lower)) {
+    return globalLogisticsHeroImg;
+  }
+  if (/(rice|sugar|wheat|corn|food|agro|coffee|oil|grain|metal|copper|steel|bulk)/i.test(lower)) {
+    return bulkTradeHeroImg;
+  }
+
+  const verifiedUploads = pool.map(p => p?.images?.[0]).filter((u): u is string => isReliableCatalogImgUrl(u));
+  if (verifiedUploads.length > 0) {
+    return verifiedUploads[Math.abs(index) % verifiedUploads.length];
+  }
+  return BUNDLED_CATALOG_FALLBACKS[Math.abs(index) % BUNDLED_CATALOG_FALLBACKS.length];
 }
 
-const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v2';
-const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v1';
-const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v1';
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v3';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v2';
+const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v2';
 
 export interface SavedSearchBundle {
   keyword: string;
@@ -327,18 +369,25 @@ export function buildInstantSearchBundleForKeyword(
     const tier2Price = Math.max(1, Math.round(unitPrice * 0.94 * 100) / 100);
     const tier3Price = Math.max(1, Math.round(unitPrice * 0.88 * 100) / 100);
 
+    const cleanedCandTitle = sanitizeLiveProductTitle(liveCand?.title);
     const resolvedTitle =
-      liveCand?.title && liveCand.title.length >= 8
-        ? liveCand.title
+      cleanedCandTitle.length >= 8
+        ? cleanedCandTitle
         : `${displayKw} (${variant.grade})`;
 
     const existingOverride =
       productImageManagerService.getProductImage(prodId) ||
       productImageManagerService.getProductImage(resolvedTitle);
 
+    const candImgUrl = liveCand?.imageUrl && liveCand.imageUrl.trim();
+    const safeCandImgUrl =
+      candImgUrl && !/owlsourcing|wp-content|alibaba\.com|\/assets\/images\//i.test(candImgUrl)
+        ? candImgUrl
+        : '';
+
     const primaryImage =
       existingOverride ||
-      (liveCand?.imageUrl && liveCand.imageUrl.trim()) ||
+      safeCandImgUrl ||
       pickFallbackCatalogImage(`${resolvedTitle} ${category}`, i);
 
     const isFree = hub.isFreeMember;

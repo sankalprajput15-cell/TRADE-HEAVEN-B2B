@@ -4,6 +4,7 @@ import { CURRENCY_RATES } from '../../data/mockData';
 import { getCatalogCompanies, getCatalogRfqs } from '../../data/catalogLoader';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../../utils/b2bTradeSanitizer';
+import { sortRfqsRealFirst } from '../../services/rfqMarketDemandService';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { PlatformAnnouncementBanner } from './PlatformAnnouncementBanner';
 import { FeaturedProductsCarousel } from './FeaturedProductsCarousel';
@@ -11,16 +12,19 @@ import { SlidingCompanyAdsSection, GlidingTradeEventsSection } from './GlidingAd
 import { Go4WorldBuyOrdersShowcase } from './Go4WorldBuyOrdersShowcase';
 import { SuppliersByRegionBar } from './SuppliersByRegionBar';
 import { CustomerReviews } from './CustomerReviews';
-import { TrustAndSafety } from './TrustAndSafety';
 import { CountryFlag } from '../common/CountryFlag';
+import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
 import {
   ArrowRight,
+  Award,
   Building2,
   CheckCircle2,
   Clock,
   FileText,
   Globe2,
+  Lock,
   MapPin,
+  MessageCircle,
   ShieldCheck,
   TrendingUp
 } from 'lucide-react';
@@ -114,7 +118,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         mergedMap.set(item.id, sanitizeRfqForB2B(item));
       }
     });
-    return Array.from(mergedMap.values()).slice(0, 8);
+    return sortRfqsRealFirst(Array.from(mergedMap.values())).slice(0, 8);
   }, [rfqs, liveFeedRfqs, displayCfg?.hiddenRfqIds]);
 
   const verifiedSuppliers = useMemo(() => {
@@ -349,11 +353,85 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         </div>
       )}
 
-      {/* Trust & Safety */}
+      {/* Why Enterprise Importers Choose Trade Heaven (3-Pillar Showcase + Direct WhatsApp Trade Desk) */}
       {vis?.whyChooseSection !== false && (
-        <div style={{ order: getOrder('whyChooseSection', 8) }}>
-          <TrustAndSafety />
-        </div>
+        <section
+          id="homepage-why-choose-section"
+          style={{ order: getOrder('whyChooseSection', 8) }}
+          className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Trade Assurance &amp; Direct Export Desk</span>
+              </div>
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
+                Why Enterprise Importers Choose Trade Heaven
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('TRUST_SAFETY')}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <span>Trust &amp; Safety Center</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                <Award className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-900">KYC &amp; Factory Audited Suppliers</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Verified manufacturing credentials, corporate registries, and SGS/ISO export inspection reports before dispatch.
+              </p>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-900">Protected FOB / CIF Trade Settlement</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Milestone-verified Trade Assurance, Irrevocable L/C, and T/T oversight backed by Bill of Lading verification.
+              </p>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <Globe2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-900">Dedicated Export Manager Support</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Direct human-to-human coordination for bulk container quotes, customs documentation, and port clearance.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-emerald-950 text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-emerald-800">
+            <div className="space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Direct Trade Desk · 24/7 Sourcing Assistance
+              </div>
+              <p className="text-xs sm:text-sm text-emerald-100">
+                Need immediate supplier verification, procedure updates, or bulk quotation support? Connect directly with our Export Desk on WhatsApp.
+              </p>
+            </div>
+            <a
+              href={siteContent?.brand?.whatsappUrl || OFFICIAL_WHATSAPP_DATA.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-2 transition-colors shrink-0"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>WhatsApp Trade Desk</span>
+            </a>
+          </div>
+        </section>
       )}
 
       {/* Verified Customer Reviews */}

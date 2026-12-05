@@ -912,31 +912,32 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
     <div
       role="listbox"
       aria-label="Real-time search suggestions for categories, products, suppliers, and RFQ leads"
-      className={`bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-1 duration-150 ${className}`}
+      className={`bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl overflow-hidden overflow-x-hidden z-50 animate-in fade-in slide-in-from-top-1 duration-150 ${className}`}
     >
       {/* Top Status Bar */}
-      <div className="px-3.5 py-2 bg-slate-900 text-white flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-1.5 min-w-0 truncate">
+      <div className="px-3.5 py-2 bg-slate-900 text-white flex items-center justify-between gap-2 text-[11px] min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <Search className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span className="text-slate-300 truncate">
             Auto-suggest for <strong className="text-white font-bold">"{trimmed}"</strong>
           </span>
         </div>
-        <span className="text-emerald-400 font-semibold text-[10px] shrink-0 flex items-center gap-1">
+        <span className="text-emerald-400 font-semibold text-[10px] shrink-0 flex items-center gap-1 whitespace-nowrap">
           {isScanningRfqs && <Loader2 className="w-3 h-3 animate-spin text-amber-400" />}
-          <span>Live Verified B2B Directory</span>
+          <span className="hidden sm:inline">Live Verified B2B Directory</span>
+          <span className="sm:hidden">Live Index</span>
         </span>
       </div>
 
       {/* Quick Filter Row: Toggle between 'Products', 'Suppliers', and 'RFQ Leads' */}
       <div
         data-testid="autosuggest-quick-filter-row"
-        className="px-3 py-2 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-2 overflow-x-auto"
+        className="px-3 py-2 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2"
       >
         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
           Quick Filter:
         </span>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="quick-filter-all"
@@ -1049,7 +1050,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
               )}
             </div>
           ) : (
-        <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+        <div className="max-h-96 overflow-y-auto overflow-x-hidden divide-y divide-slate-100">
           {/* Section 1 (TOP PRIORITY): Auto-SEO Ranked B2B & Export Products */}
           {visibleProducts.length > 0 && (
             <div className="p-2 bg-gradient-to-b from-emerald-50/40 to-transparent">
@@ -1065,7 +1066,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
                   const isTopSeoBoosted = autoSeoEngine.isProductTopSeoBoosted(prod.id) || idx === 0;
-                  const thumb = (Array.isArray(prod.images) && prod.images[0]) || (prod as any).imageUrl;
+                  const thumb = (Array.isArray(prod.images) && prod.images[0]) || (prod as any).imageUrl || '';
 
                   return (
                     <button
@@ -1081,48 +1082,45 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                           triggerProductDirectoryRedirect(prod.title);
                         }
                       }}
-                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group ${
+                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer group min-w-0 ${
                         isHighlighted ? 'bg-blue-50/80 text-slate-950' : 'hover:bg-slate-50 text-slate-800'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={prod.title}
-                            className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors">
-                            <CategoryIcon
-                              categoryName={prod.category}
-                              className="w-4 h-4"
-                            />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs text-slate-900 truncate group-hover:text-sky-700 flex items-center gap-1.5">
-                            <span className="truncate">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <SafeImage
+                          src={thumb}
+                          alt={prod.title}
+                          productTitle={prod.title}
+                          category={prod.category}
+                          productId={prod.id}
+                          supplierName={prod.supplierName}
+                          type="product"
+                          isThumbnail={true}
+                          className="w-9 h-9 rounded-lg border border-slate-200 shrink-0 bg-slate-100"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs text-slate-900 truncate group-hover:text-sky-700 flex items-center gap-1.5 min-w-0">
+                            <span className="truncate min-w-0">
                               <HighlightedMatch text={prod.title} query={trimmed} />
                             </span>
                             {isTopSeoBoosted && (
                               <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono font-bold text-[9px] uppercase tracking-wider shrink-0">
-                                TOP SEO · B2B EXPORT
+                                TOP SEO
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-                            <span>
+                          <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">
                               <HighlightedMatch text={prod.category} query={trimmed} />
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span>
+                            <span className="truncate">
                               <HighlightedMatch text={prod.supplierName} query={trimmed} />
                             </span>
                             {prod.supplierCountry && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-emerald-700 font-semibold">
+                                <span className="text-emerald-700 font-semibold shrink-0">
                                   {prod.supplierCountry}
                                 </span>
                               </>
@@ -1146,7 +1144,6 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                   <FileText className="w-3 h-3 text-indigo-600" />
                   <span>B2B Export Articles &amp; Trade Heaven SEO Insights</span>
                 </span>
-                <span className="font-mono">{visibleArticles.length}</span>
               </div>
               <div className="mt-0.5 space-y-0.5">
                 {visibleArticles.map((art) => (
@@ -1158,17 +1155,21 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                       window.dispatchEvent(new CustomEvent('tradeheaven_navigate_view', { detail: { view: 'INSIGHTS', articleId: art.id } }));
                       triggerProductDirectoryRedirect(art.title);
                     }}
-                    className="w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-3 hover:bg-indigo-50/60 text-slate-800 transition-colors cursor-pointer group"
+                    className="w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 hover:bg-indigo-50/60 text-slate-800 transition-colors cursor-pointer group min-w-0"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <SafeImage
                         src={art.imageUrl}
                         alt={art.title}
-                        className="w-8 h-8 rounded-lg object-cover border border-indigo-200 shrink-0"
+                        productTitle={art.title}
+                        category={art.category}
+                        type="product"
+                        isThumbnail={true}
+                        className="w-8 h-8 rounded-lg border border-indigo-200 shrink-0 bg-slate-100"
                       />
-                      <div className="min-w-0">
-                        <div className="text-xs text-slate-900 truncate group-hover:text-indigo-700 flex items-center gap-1.5">
-                          <span className="truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs text-slate-900 truncate group-hover:text-indigo-700 flex items-center gap-1.5 min-w-0">
+                          <span className="truncate min-w-0">
                             <HighlightedMatch text={art.title} query={trimmed} />
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-mono font-bold text-[9px] uppercase shrink-0">
@@ -1212,11 +1213,11 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                         e.preventDefault();
                         onSelectCategory(cat);
                       }}
-                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group ${
+                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer group min-w-0 ${
                         isHighlighted ? 'bg-blue-50 text-blue-950' : 'hover:bg-slate-50 text-slate-800'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors">
                           <CategoryIcon
                             icon={cat.icon}
@@ -1224,7 +1225,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                             className="w-4 h-4"
                           />
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="text-xs text-slate-900 truncate group-hover:text-blue-700">
                             <HighlightedMatch text={cat.name} query={trimmed} />
                           </div>
@@ -1242,11 +1243,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
-                            <span>
-                              {cat.productCount > 0
-                                ? `${cat.productCount} active listings`
-                                : cat.supplierCountLabel || 'Verified sector'}
-                            </span>
+                            <span>Verified sector</span>
                           </div>
                         </div>
                       </div>
@@ -1286,11 +1283,11 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                         e.preventDefault();
                         onSelectSupplier(supp);
                       }}
-                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group ${
+                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer group min-w-0 ${
                         isHighlighted ? 'bg-amber-50/80 text-slate-950' : 'hover:bg-slate-50 text-slate-800'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <SafeImage
                           src={suppMedia.productOfSupplyImage}
                           fallbackSrc={suppMedia.productOfSupplyImage}
@@ -1303,25 +1300,25 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                           isThumbnail={true}
                           className="w-8 h-8 rounded-lg border border-amber-200/80 bg-slate-100 shrink-0"
                         />
-                        <div className="min-w-0">
-                          <div className="text-xs text-slate-900 truncate group-hover:text-amber-800 flex items-center gap-1.5">
-                            <span className="truncate">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs text-slate-900 truncate group-hover:text-amber-800 flex items-center gap-1.5 min-w-0">
+                            <span className="truncate min-w-0">
                               <HighlightedMatch text={supp.companyName} query={trimmed} />
                             </span>
                             <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
+                          <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5 min-w-0">
                             {isPaidMemberUser(currentUser) && supp.contactPerson && (
                               <>
-                                <span className="text-slate-700">
+                                <span className="text-slate-700 truncate">
                                   <HighlightedMatch text={supp.contactPerson} query={trimmed} />
                                 </span>
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
-                            <span>{supp.country}</span>
+                            <span className="truncate">{supp.country}</span>
                             <span aria-hidden="true">·</span>
-                            <span className={`font-semibold ${isFreeMember ? 'text-slate-600' : 'text-amber-700'}`}>
+                            <span className={`font-semibold shrink-0 ${isFreeMember ? 'text-slate-600' : 'text-amber-700'}`}>
                               {tierBadgeText}
                             </span>
                           </div>
