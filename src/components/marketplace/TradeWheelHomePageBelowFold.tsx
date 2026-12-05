@@ -268,17 +268,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
         </div>
       )}
 
-      {/* Global Buy Orders by Country Flag (Alibaba Sourcing + Go4WorldBusiness) */}
-      {vis?.categoryShowcase !== false && (
-        <div style={{ order: getOrder('categoryShowcase', 5) }}>
-          <Go4WorldBuyOrdersShowcase
-            onSelectRfq={onSelectRfq}
-            onNavigate={onNavigate}
-            onSelectCountryPortal={onSelectCountry}
-            compact
-          />
-        </div>
-      )}
+
 
       {/* Verified Global Suppliers */}
       {vis?.verifiedSuppliers !== false && verifiedSuppliers.length > 0 && (
