@@ -6,20 +6,23 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
-  Database,
   Globe,
-  RefreshCw,
   Search,
-  Settings2,
   ShieldCheck,
   Tag,
 } from 'lucide-react';
 import {
-  B2BBlogFaq,
   B2BBlogPost,
   BlogTargetRegion,
   DEMO_B2B_BLOG_POSTS,
 } from '../../data/b2bBlogDemoData';
+import {
+  BLOG_CONFIG_UPDATED_EVENT,
+  BlogDataSourceMode,
+  fetchBlogPostsFromPhpApi,
+  getSavedBlogApiBase,
+  getSavedBlogDataSourceMode,
+} from '../../utils/blogConfigService';
 
 interface TradeHeavenBlogPortalProps {
   initialSlug?: string | null;
@@ -28,10 +31,8 @@ interface TradeHeavenBlogPortalProps {
 }
 
 type RegionFilter = 'All' | BlogTargetRegion;
-type DataSourceMode = 'DEMO' | 'LIVE_PHP';
 
 const REGION_TABS: RegionFilter[] = ['All', 'USA', 'Canada', 'Europe', 'Global'];
-const DEFAULT_API_BASE = 'https://tradeheaven.net/api';
 
 function formatPublishedDate(rawDate: string): string {
   try {
@@ -45,48 +46,6 @@ function formatPublishedDate(rawDate: string): string {
   } catch {
     return rawDate;
   }
-}
-
-function normalizeBlogPost(raw: any, fallbackIndex: number): B2BBlogPost | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const slug = String(raw.slug || '').trim();
-  const title = String(raw.title || '').trim();
-  if (!slug || !title) return null;
-
-  const regionCandidate = String(raw.target_region || 'Global').trim();
-  const validRegions: BlogTargetRegion[] = ['USA', 'Canada', 'Europe', 'Global'];
-  const target_region: BlogTargetRegion = validRegions.includes(regionCandidate as BlogTargetRegion)
-    ? (regionCandidate as BlogTargetRegion)
-    : 'Global';
-
-  let parsedFaqs: B2BBlogFaq[] = [];
-  try {
-    const rawFaq = typeof raw.faq_json === 'string' ? JSON.parse(raw.faq_json) : raw.faq_json;
-    if (Array.isArray(rawFaq)) {
-      parsedFaqs = rawFaq
-        .filter((item) => item && typeof item.question === 'string' && typeof item.answer === 'string')
-        .map((item) => ({
-          question: item.question.trim(),
-          answer: item.answer.trim(),
-        }));
-    }
-  } catch {
-    parsedFaqs = [];
-  }
-
-  return {
-    id: Number(raw.id) || 1000 + fallbackIndex,
-    slug,
-    title,
-    meta_description: String(raw.meta_description || '').trim(),
-    target_region,
-    primary_keyword: String(raw.primary_keyword || 'Global Wholesale Sourcing').trim(),
-    content_html: String(raw.content_html || ''),
-    faq_json: parsedFaqs,
-    schema_json_ld: typeof raw.schema_json_ld === 'string' ? raw.schema_json_ld : '',
-    status: raw.status === 'draft' ? 'draft' : 'published',
-    published_at: String(raw.published_at || new Date().toISOString()),
-  };
 }
 
 function sanitizeHref(rawHref: string | null): string | null {
@@ -155,12 +114,12 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
   onOpenBuyOrders,
 }) => {
   // All useState hooks declared first at the top of the component
-  const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>('DEMO');
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE);
-  const [showApiConfig, setShowApiConfig] = useState<boolean>(false);
+  const [dataSourceMode, setDataSourceMode] = useState<BlogDataSourceMode>(() =>
+    getSavedBlogDataSourceMode()
+  );
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(() => getSavedBlogApiBase());
   const [livePosts, setLivePosts] = useState<B2BBlogPost[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
-  const [liveError, setLiveError] = useState<string | null>(null);
   const [activeRegion, setActiveRegion] = useState<RegionFilter>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedSlug, setSelectedSlug] = useState<string | null>(initialSlug || null);
@@ -171,9 +130,20 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     setSelectedSlug(initialSlug || null);
   }, [initialSlug]);
 
-  // Derived active dataset
+  // Sync automatically if Admin updates the Blog API configuration
+  useEffect(() => {
+    const handleConfigUpdate = () => {
+      setDataSourceMode(getSavedBlogDataSourceMode());
+      setApiBaseUrl(getSavedBlogApiBase());
+    };
+    window.addEventListener(BLOG_CONFIG_UPDATED_EVENT, handleConfigUpdate);
+    return () => window.removeEventListener(BLOG_CONFIG_UPDATED_EVENT, handleConfigUpdate);
+  }, []);
+
+  // Derived active dataset (falls back silently to demo guides if live feed is empty/unreachable)
   const allPosts = useMemo(() => {
-    const source = dataSourceMode === 'LIVE_PHP' ? livePosts : DEMO_B2B_BLOG_POSTS;
+    const source =
+      dataSourceMode === 'LIVE_PHP' && livePosts.length > 0 ? livePosts : DEMO_B2B_BLOG_POSTS;
     return source.filter((p) => p.status === 'published');
   }, [dataSourceMode, livePosts]);
 
@@ -214,52 +184,25 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     return counts;
   }, [allPosts]);
 
-  // Fetch live posts from PHP API when LIVE_PHP mode is active
-  const fetchLiveBlogPosts = async (baseOverride?: string) => {
-    const cleanBase = (baseOverride || apiBaseUrl || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
-    setIsLoadingLive(true);
-    setLiveError(null);
-    try {
-      const endpoint = selectedSlug
-        ? `${cleanBase}/get_blogs.php?slug=${encodeURIComponent(selectedSlug)}`
-        : `${cleanBase}/get_blogs.php`;
-      const response = await fetch(endpoint, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) {
-        throw new Error(`API returned HTTP ${response.status}`);
-      }
-      const payload = await response.json();
-      if (!payload || payload.success === false) {
-        throw new Error(payload?.error || 'Failed to load articles from PHP API.');
-      }
-      const rawItems = Array.isArray(payload.posts)
-        ? payload.posts
-        : payload.post
-          ? [payload.post]
-          : Array.isArray(payload)
-            ? payload
-            : [];
-      const normalized = rawItems
-        .map((item: any, idx: number) => normalizeBlogPost(item, idx))
-        .filter((item: B2BBlogPost | null): item is B2BBlogPost => Boolean(item));
-      setLivePosts(normalized);
-    } catch (err: any) {
-      setLiveError(
-        err?.message ||
-          'Unable to reach the live PHP API endpoint from this origin. Verify CORS headers and get_blogs.php deployment.'
-      );
-    } finally {
-      setIsLoadingLive(false);
-    }
-  };
-
+  // Fetch live posts silently when Admin enabled LIVE_PHP mode
   useEffect(() => {
-    if (dataSourceMode === 'LIVE_PHP') {
-      void fetchLiveBlogPosts();
-    }
-  }, [dataSourceMode]);
+    if (dataSourceMode !== 'LIVE_PHP') return;
+    let cancelled = false;
+    setIsLoadingLive(true);
+    fetchBlogPostsFromPhpApi(apiBaseUrl)
+      .then((posts) => {
+        if (!cancelled) setLivePosts(posts);
+      })
+      .catch(() => {
+        // Silent fallback to built-in published guides for public visitors
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingLive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dataSourceMode, apiBaseUrl]);
 
   // Reset first FAQ item open whenever article changes
   useEffect(() => {
@@ -509,7 +452,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
 
   return (
     <div id="tradeheaven-seo-blog-portal" className="min-h-screen bg-white text-slate-900">
-      {/* Top Enterprise Controls Bar */}
+      {/* Top Enterprise Context Strip (Public View — Admin API controls hidden) */}
       <div className="bg-[#F8FAFC] border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
@@ -520,95 +463,8 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
               USA • Canada • Europe Import Guides
             </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex border border-slate-200 rounded-md bg-white overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('DEMO')}
-                className={`px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  dataSourceMode === 'DEMO'
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Demo Guides
-              </button>
-              <button
-                type="button"
-                onClick={() => setDataSourceMode('LIVE_PHP')}
-                className={`px-3 py-1.5 text-xs font-semibold border-l border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  dataSourceMode === 'LIVE_PHP'
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <Database className="w-3.5 h-3.5" />
-                Live PHP API
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowApiConfig((prev) => !prev)}
-              className="px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <Settings2 className="w-3.5 h-3.5 text-slate-500" />
-              API Config
-            </button>
-          </div>
         </div>
-
-        {showApiConfig && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-3 pt-1">
-            <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
-              <label
-                htmlFor="th-blog-api-url"
-                className="text-xs font-semibold text-slate-700 shrink-0"
-              >
-                PHP API Base URL:
-              </label>
-              <input
-                id="th-blog-api-url"
-                type="url"
-                value={apiBaseUrl}
-                onChange={(e) => setApiBaseUrl(e.target.value)}
-                placeholder="https://tradeheaven.net/api"
-                className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900 focus:outline-none focus:border-[#2563EB]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setDataSourceMode('LIVE_PHP');
-                  void fetchLiveBlogPosts(apiBaseUrl);
-                }}
-                className="px-3.5 py-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLive ? 'animate-spin' : ''}`} />
-                Fetch get_blogs.php
-              </button>
-            </div>
-          </div>
-        )}
       </div>
-
-      {/* Live API status banner if loading or error */}
-      {dataSourceMode === 'LIVE_PHP' && liveError && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="bg-[#F8FAFC] border border-amber-300 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs sm:text-sm text-slate-700">
-              <strong className="text-slate-900">Live PHP API Notice:</strong> {liveError}
-            </div>
-            <button
-              type="button"
-              onClick={() => setDataSourceMode('DEMO')}
-              className="px-3 py-1.5 rounded-md bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-xs font-semibold shrink-0 cursor-pointer"
-            >
-              Switch to Demo Guides
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* SINGLE ARTICLE READER VIEW (/blog/:slug) */}
       {selectedSlug ? (
