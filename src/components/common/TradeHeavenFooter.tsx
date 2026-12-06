@@ -27,7 +27,7 @@ import { isStrictVerifiedRootAdmin } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface Props {
-  onNavigate: (view: ActiveView | string) => void;
+  onNavigate: (view: ActiveView | string, options?: { slug?: string; [key: string]: any }) => void;
   onOpenBackendModal?: () => void;
   totalProductsCount?: number;
   totalRfqsCount?: number;
@@ -201,6 +201,11 @@ export const TradeHeavenFooter: React.FC<Props> = ({
                 </button>
               </li>
               <li>
+                <button onClick={() => onNavigate('OPEN_BUY_ORDERS')} className="hover:text-blue-600 transition-colors text-left font-semibold text-blue-700 cursor-pointer">
+                  Open Buy Orders
+                </button>
+              </li>
+              <li>
                 <button onClick={() => onNavigate('TRADE_TOOLS')} className="hover:text-blue-600 transition-colors text-left cursor-pointer">
                   {t('incotermsNav')}
                 </button>
@@ -246,6 +251,11 @@ export const TradeHeavenFooter: React.FC<Props> = ({
               <li>
                 <button onClick={() => onNavigate('ABOUT_US')} className="hover:text-blue-600 transition-colors text-left cursor-pointer">
                   {t('aboutUs')}
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('SEO_BLOG')} className="hover:text-blue-600 transition-colors text-left font-semibold text-blue-700 cursor-pointer">
+                  Trade Blog &amp; Sourcing Guides
                 </button>
               </li>
               <li>
@@ -377,6 +387,17 @@ export const TradeHeavenFooter: React.FC<Props> = ({
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-600">
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate('SEO_BLOG');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-blue-700 transition-colors text-blue-700 font-bold underline decoration-blue-300 underline-offset-4 cursor-pointer"
+            >
+              Trade Blog
+            </button>
+            <span className="text-slate-300">•</span>
             <button onClick={() => onNavigate('TERMS_OF_USE')} className="hover:text-slate-950 transition-colors text-slate-700 font-semibold underline decoration-slate-300 underline-offset-4 cursor-pointer">
               Terms of Use
             </button>

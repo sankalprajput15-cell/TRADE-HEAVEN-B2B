@@ -493,7 +493,6 @@ export const Header: React.FC<Props> = ({
     { label: 'Suppliers', view: 'SUPPLIERS_DIRECTORY', activeMatch: ['SUPPLIERS_DIRECTORY', 'VENDOR_PROFILE'] },
     { label: 'Buy Leads', view: 'BUY_LEADS', activeMatch: ['BUY_LEADS', 'RFQ_HUB'] },
     { label: 'Open Buy Orders', view: 'OPEN_BUY_ORDERS', activeMatch: ['OPEN_BUY_ORDERS'] },
-    { label: 'Trade Blog', view: 'SEO_BLOG', activeMatch: ['SEO_BLOG'] },
     { label: 'Services', view: 'PREMIUM_SERVICES', activeMatch: ['PREMIUM_SERVICES', 'PREMIUM_MEMBERSHIP'] }
   ];
 
@@ -1316,7 +1315,6 @@ export const Header: React.FC<Props> = ({
           { label: 'Suppliers', view: 'SUPPLIERS_DIRECTORY' as ActiveView, activeMatch: ['SUPPLIERS_DIRECTORY', 'VENDOR_PROFILE'] as ActiveView[] },
           { label: 'Buy Leads', view: 'BUY_LEADS' as ActiveView, activeMatch: ['BUY_LEADS', 'RFQ_HUB'] as ActiveView[] },
           { label: 'Open Buy Orders', view: 'OPEN_BUY_ORDERS' as ActiveView, activeMatch: ['OPEN_BUY_ORDERS'] as ActiveView[] },
-          { label: 'Trade Blog', view: 'SEO_BLOG' as ActiveView, activeMatch: ['SEO_BLOG'] as ActiveView[] },
           ...(currentUser
             ? [{ label: 'Dashboard', view: 'DASHBOARD' as ActiveView, activeMatch: ['DASHBOARD'] as ActiveView[] }]
             : []),
