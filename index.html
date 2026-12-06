@@ -427,80 +427,42 @@
       });
     </script>
 
-    <!-- Critical Above-the-Fold Static Shell CSS: Instant FCP & LCP with zero layout shift -->
+    <!-- Official Trade Heaven Central Glowing TH Hologram Initial Loader -->
     <style id="trade-heaven-initial-loader-css">
-      html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;background:#f1f5f9;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+      html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;background:#f8fafc;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
       #root{margin:0;padding:0;width:100%;min-height:100vh;overflow-x:hidden}
-      #th-ssr-shell{min-height:100vh;background:#f1f5f9;display:flex;flex-direction:column}
-      #th-ssr-header{height:56px;background:#ffffff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;box-sizing:border-box}
-      #th-ssr-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#0f172a}
-      #th-ssr-logo{width:34px;height:34px;border-radius:8px;border:1.5px solid #0f172a;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-      #th-ssr-main{width:100%;max-width:1440px;margin:0 auto;padding:12px 12px 24px;box-sizing:border-box}
-      #th-ssr-hero{position:relative;min-height:315px;border-radius:12px;overflow:hidden;background:#0F294D;border:1px solid #e2e8f0;display:flex;align-items:stretch}
-      @media(min-width:640px){#th-ssr-main{padding:12px 24px 24px}#th-ssr-hero{min-height:315px}}
-      #th-ssr-hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
-      #th-ssr-hero-grad{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,31,58,0.92) 0%,rgba(11,31,58,0.72) 55%,rgba(11,31,58,0.2) 100%)}
-      #th-ssr-hero-copy{position:relative;z-index:2;padding:20px 24px;max-width:576px;display:flex;flex-direction:column;justify-content:space-between;gap:14px}
-      #th-ssr-eyebrow{display:inline-flex;align-items:center;width:fit-content;padding:3px 10px;border-radius:6px;background:rgba(251,191,36,0.16);border:1px solid rgba(252,211,77,0.32);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase}
-      #th-ssr-h1{margin:0;color:#ffffff;font-size:24px;line-height:1.15;font-weight:900;letter-spacing:-0.02em}
-      @media(min-width:640px){#th-ssr-h1{font-size:30px}}
-      #th-ssr-sub{margin:0;color:#e2e8f0;font-size:13px;line-height:1.5;max-width:480px}
-      #th-ssr-ctas{display:flex;flex-wrap:wrap;gap:10px;padding-top:6px}
-      #th-ssr-btn1{padding:10px 16px;border-radius:8px;background:#EA580C;color:#ffffff;font-size:12px;font-weight:700;border:0}
-      #th-ssr-btn2{padding:10px 16px;border-radius:8px;background:#ffffff;color:#0F294D;font-size:12px;font-weight:700;border:0}
+      #trade-heaven-initial-loader{position:fixed;inset:0;width:100%;height:100%;min-height:100vh;background:#f8fafc;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;user-select:none;z-index:9999}
+      .th-init-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+      .th-init-halo-outer{position:absolute;inset:-16px;border-radius:24px;background:rgba(59,130,246,0.28);filter:blur(24px);pointer-events:none;animation:thInitHaloPulse 2s ease-in-out infinite}
+      .th-init-halo-inner{position:absolute;inset:-8px;border-radius:16px;background:rgba(56,189,248,0.22);filter:blur(12px);pointer-events:none;animation:thInitHaloPulse 2s ease-in-out infinite}
+      .th-init-logo-box{position:relative;width:80px;height:80px;background:#ffffff;border:2px solid #0f172a;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;animation:thInitLogoGlow 2s ease-in-out infinite}
+      @keyframes thInitLogoGlow{
+        0%,100%{transform:scale(0.98);box-shadow:0 0 22px 4px rgba(37,99,235,0.28),0 0 48px 12px rgba(56,189,248,0.18)}
+        50%{transform:scale(1.04);box-shadow:0 0 36px 10px rgba(37,99,235,0.52),0 0 72px 24px rgba(56,189,248,0.32)}
+      }
+      @keyframes thInitHaloPulse{
+        0%,100%{opacity:0.55;transform:scale(0.95)}
+        50%{opacity:0.95;transform:scale(1.18)}
+      }
     </style>
   </head>
   <body class="overflow-x-hidden max-w-full bg-slate-50 text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
     <div id="google_translate_element"></div>
     <div id="root">
-      <div id="th-ssr-shell">
-        <header id="th-ssr-header">
-          <div id="th-ssr-brand">
-            <div id="th-ssr-logo">
-              <svg viewBox="0 0 512 512" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <rect width="512" height="512" fill="#FFFFFF" />
-                <g fill="#000000">
-                  <path d="M 66 136 H 246 V 186 H 181 V 376 H 131 V 186 H 66 Z" />
-                  <path d="M 266 136 H 316 V 231 H 396 V 136 H 446 V 376 H 396 V 281 H 316 V 376 H 266 Z" />
-                </g>
-              </svg>
-            </div>
-            <div>
-              <div style="font-weight:900;font-size:15px;letter-spacing:-0.02em;line-height:1.1">TRADE HEAVEN</div>
-              <div style="font-size:10px;color:#64748b;font-weight:600">Global B2B Wholesale Marketplace</div>
-            </div>
+      <div id="trade-heaven-initial-loader" role="status" aria-label="Loading Trade Heaven">
+        <div class="th-init-wrap">
+          <div class="th-init-halo-outer"></div>
+          <div class="th-init-halo-inner"></div>
+          <div class="th-init-logo-box">
+            <svg viewBox="0 0 512 512" width="64" height="64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="512" height="512" fill="#FFFFFF" />
+              <g fill="#000000">
+                <path d="M 66 136 H 246 V 186 H 181 V 376 H 131 V 186 H 66 Z" />
+                <path d="M 266 136 H 316 V 231 H 396 V 136 H 446 V 376 H 396 V 281 H 316 V 376 H 266 Z" />
+              </g>
+            </svg>
           </div>
-          <div style="font-size:11px;font-weight:700;color:#0F294D;background:#f8fafc;border:1px solid #cbd5e1;padding:6px 12px;border-radius:8px">Verified B2B Hub</div>
-        </header>
-        <main id="th-ssr-main">
-          <section id="th-ssr-hero" aria-label="Trade Heaven Global B2B Sourcing">
-            <img
-              id="th-ssr-hero-img"
-              src="__TH_HERO_DESKTOP_WEBP__"
-              srcset="__TH_HERO_SRCSET__"
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              width="960"
-              height="540"
-              alt="Trade Heaven Global B2B Wholesale Marketplace & Container Logistics"
-              loading="eager"
-              decoding="sync"
-              fetchpriority="high"
-              onerror="this.style.display='none'"
-            />
-            <div id="th-ssr-hero-grad"></div>
-            <div id="th-ssr-hero-copy">
-              <div style="display:flex;flex-direction:column;gap:10px">
-                <span id="th-ssr-eyebrow">Global B2B Wholesale Portal</span>
-                <h1 id="th-ssr-h1">Source Wholesale Products from <span style="color:#fbbf24">Verified Global</span> Suppliers</h1>
-                <p id="th-ssr-sub">Connect directly with audited manufacturers, exporters, and international buyers across 190+ countries with Trade Assurance.</p>
-              </div>
-              <div id="th-ssr-ctas">
-                <span id="th-ssr-btn1">Explore Products</span>
-                <span id="th-ssr-btn2">Post Buy Requirement</span>
-              </div>
-            </div>
-          </section>
-        </main>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

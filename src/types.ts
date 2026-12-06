@@ -555,7 +555,9 @@ export type ActiveView =
   | 'RENEWAL_INSIGHTS'
   | 'RENEWAL_EMAIL_EDITOR'
   | 'MAIL_DELIVERY_HISTORY'
-  | 'SUPPLIER_MESSAGES';
+  | 'SUPPLIER_MESSAGES'
+  | 'OPEN_BUY_ORDERS'
+  | 'SEO_BLOG';
 
 export * from './types/planPricingTypes';
 

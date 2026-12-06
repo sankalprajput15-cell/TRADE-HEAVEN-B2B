@@ -5,9 +5,8 @@ import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * Automatically injects exact hashed responsive Hero LCP WebP <link rel="preload">
- * and populates the static above-the-fold Hero LCP shell inside dist/index.html
- * so BOTH static nginx hosting (www.tradeheaven.net) and Node/Express achieve instant LCP.
+ * Automatically injects exact hashed Hero LCP WebP <link rel="preload">
+ * inside dist/index.html so the hero banner image is ready immediately on paint.
  */
 function heroLcpPreloadPlugin(): Plugin {
   return {
@@ -18,37 +17,26 @@ function heroLcpPreloadPlugin(): Plugin {
       handler(html, ctx) {
         const bundle = ctx.bundle;
         if (!bundle) return html;
-        let mobileHeroUrl = '';
-        let desktopHeroUrl = '';
+        let heroUrl = '';
         for (const fileName of Object.keys(bundle)) {
-          if (fileName.includes('b2b_global_logistics_hero_640w') && fileName.endsWith('.webp')) {
-            mobileHeroUrl = '/' + fileName.replace(/^\/+/, '');
-          } else if (fileName.includes('b2b_global_logistics_hero_960w') && fileName.endsWith('.webp')) {
-            desktopHeroUrl = '/' + fileName.replace(/^\/+/, '');
+          if (fileName.includes('b2b_global_logistics_hero_') && fileName.endsWith('.webp')) {
+            heroUrl = '/' + fileName.replace(/^\/+/, '');
+            break;
           }
         }
-        if (!mobileHeroUrl && !desktopHeroUrl) return html;
-        const primaryHref = desktopHeroUrl || mobileHeroUrl;
-        const srcSetAttr =
-          mobileHeroUrl && desktopHeroUrl
-            ? `${mobileHeroUrl} 640w, ${desktopHeroUrl} 960w`
-            : primaryHref;
-        const preloadTag = `<link rel="preload" as="image" type="image/webp" href="${primaryHref}" imagesrcset="${srcSetAttr}" imagesizes="(max-width: 1024px) 100vw, 50vw" fetchpriority="high" />`;
-        let out = html.replace('</head>', `    ${preloadTag}\n  </head>`);
-        out = out
-          .replace(/__TH_HERO_MOBILE_WEBP__/g, mobileHeroUrl || primaryHref)
-          .replace(/__TH_HERO_DESKTOP_WEBP__/g, primaryHref)
-          .replace(/__TH_HERO_SRCSET__/g, srcSetAttr);
-        return out;
+        if (!heroUrl) return html;
+        const preloadTag = `<link rel="preload" as="image" type="image/webp" href="${heroUrl}" fetchpriority="high" />`;
+        return html.replace('</head>', `    ${preloadTag}\n  </head>`);
       },
     },
   };
 }
 
 /**
- * Build-time automated performance guardrail:
+ * Build-time automated performance & loader guardrail:
  * Fails compilation automatically if any artificial homepage boot delay,
- * lazy homepage shell/below-fold split, or lazy homepage images are introduced,
+ * lazy homepage shell/below-fold split, lazy homepage images, or fake #th-ssr-shell
+ * replacing the Trade Heaven glowing TH hologram loader are introduced,
  * and flags any oversized (>350KB) emitted raster image asset.
  */
 function oneShotHomepageGuardPlugin(): Plugin {
@@ -58,10 +46,16 @@ function oneShotHomepageGuardPlugin(): Plugin {
     buildStart() {
       const checks: Array<{ relPath: string; banned: Array<{ pattern: RegExp; reason: string }> }> = [
         {
+          relPath: 'index.html',
+          banned: [
+            { pattern: /\bth-ssr-shell\b/, reason: 'index.html must show the Trade Heaven glowing TH hologram loader (#trade-heaven-initial-loader), not #th-ssr-shell' },
+          ],
+        },
+        {
           relPath: 'src/App.tsx',
           banned: [
             { pattern: /\bisCleanHomepageBoot\b/, reason: 'Deferred homepage boot gate breaks one-shot loading' },
-            { pattern: /\b(?:TradeHeavenFooter|TradeHeavenSocialBar|PlatformAnnouncementBanner|CustomerReviews|SEOManager)\s*=\s*(?:React\.)?lazy(?:WithRetry)?\s*\(/, reason: 'Homepage shell/footer components must be synchronously imported' },
+            { pattern: /\b(?:TradeHeavenFooter|TradeHeavenSocialBar|PlatformAnnouncementBanner|CustomerReviews|SEOManager|TradeHeavenDataLoader)\s*=\s*(?:React\.)?lazy(?:WithRetry)?\s*\(/, reason: 'Homepage shell/footer/loader components must be synchronously imported' },
           ],
         },
         {
@@ -108,6 +102,14 @@ function oneShotHomepageGuardPlugin(): Plugin {
           ],
         },
       ];
+
+      const indexAbs = path.resolve(__dirname, 'index.html');
+      if (fs.existsSync(indexAbs)) {
+        const indexHtml = fs.readFileSync(indexAbs, 'utf8');
+        if (!indexHtml.includes('id="trade-heaven-initial-loader"')) {
+          this.error('[oneShotHomepageGuard] index.html must contain #trade-heaven-initial-loader (Trade Heaven glowing TH hologram)');
+        }
+      }
 
       for (const check of checks) {
         const abs = path.resolve(__dirname, check.relPath);

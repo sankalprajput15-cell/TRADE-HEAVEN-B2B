@@ -1,0 +1,39 @@
+name: Trade Heaven Automated B2B SEO Blogger
+
+on:
+  schedule:
+    # Publishes 3 high-quality guides/day (every 8 hours) to stay safe from Google spam filters.
+    # Change to "0 * * * *" if you want hourly publishing.
+    - cron: "0 */8 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: tradeheaven-automated-seo-blogger
+  cancel-in-progress: false
+
+jobs:
+  publish-b2b-guide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: blog_bot/requirements.txt
+
+      - name: Install Auto-Blogger Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r blog_bot/requirements.txt
+
+      - name: Generate & Publish 1 B2B SEO Trade Guide
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PHP_API_KEY: ${{ secrets.PHP_API_KEY }}
+        run: python blog_bot/auto_blogger.py

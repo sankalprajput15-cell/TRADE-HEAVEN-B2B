@@ -188,6 +188,14 @@ export const SEOManager: React.FC<SEOManagerProps> = ({
         keywords="B2B escrow protection, secure cross border payments, factory audit verification, fraud prevention in international trade, dispute resolution for exporters, supplier credit background check, trade assurance guarantee, secure letter of credit handling, cargo inspection SGS compliance, safe international trade, Trade Heaven trust safety"
         canonicalUrl="https://tradeheaven.net/?view=TRUST_SAFETY"
       />;
+    case 'SEO_BLOG':
+      return <SEO 
+        title="Trade Heaven Global Trade Intelligence | B2B Sourcing Guides"
+        description="Verified B2B sourcing, customs compliance, FDA Prior Notice, CBSA CARM, and EU CBAM guides for wholesale buyers and importers in the USA, Canada, and Europe."
+        keywords="Trade Heaven blog, B2B sourcing guides USA Canada Europe, USA FDA Prior Notice wholesale, Canada CARM import duties, EU CBAM compliance, Incoterms 2020 wholesale buyers, Trade Heaven"
+        canonicalUrl="https://tradeheaven.net/blog"
+        ogType="website"
+      />;
     case 'INSIGHTS':
       return <SEO 
         title="Trade Finance & MT700 DLC Risk Insights | Trade Heaven"
