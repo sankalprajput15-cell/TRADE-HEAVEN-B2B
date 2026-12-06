@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
   ShieldCheck,
@@ -12,6 +12,7 @@ import {
   X,
   Package,
   Building2,
+  Users,
   FileText,
   Wrench,
   Award,
@@ -37,19 +38,13 @@ import {
 } from '../../utils/heroSlidesUtils';
 import { DEFAULT_HERO_BANNER_SLIDES } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig } from '../../utils/gridLayoutUtils';
-import { CATEGORIES_TREE, CURRENCY_RATES } from '../../data/coreLightData';
-import { loadFullCatalogData } from '../../data/catalogLoader';
+import { CATEGORIES_TREE } from '../../data/coreLightData';
 import { Product, Currency, ActiveView, RfqRequirement } from '../../types';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { EditableText } from '../EditableText';
 import { optimizeImageUrl } from '../../services/productImageManagerService';
-import type { SearchFilterType } from './HeroSearchPopover';
-
-const HeroSearchPopover = React.lazy(() =>
-  import('./HeroSearchPopover').then(m => ({ default: m.HeroSearchPopover }))
-);
 
 const triggerRegistrationModal = () => {
   if (typeof window !== 'undefined') {
@@ -90,7 +85,7 @@ const CategoryIcon: React.FC<{ icon?: string; categoryName?: string; className?:
 };
 
 interface Props {
-  onSearch: (query: string, category: string, targetMode?: 'PRODUCTS' | 'RFQS' | 'SUPPLIERS') => void;
+  onSearch: (query: string, category: string, targetMode?: 'PRODUCTS' | 'RFQS' | 'SUPPLIERS' | 'BUYERS') => void;
   onOpenCreateRfq: () => void;
   onOpenLiveTool: (tool: 'incoterms' | 'rfq_checker' | 'api_sandbox') => void;
   products?: Product[];
@@ -128,20 +123,15 @@ export const HeroSection: React.FC<Props> = ({
 }) => {
   const { siteContent, isLiveEditMode, openQuickEdit, currentUser, isUserAuthorized } = useSiteContent();
   const { currentUser: authUser } = useAuth();
-  const [previewUnlocked, setPreviewUnlocked] = useState(false);
-  const isRegistered = Boolean(authUser || currentUser || previewUnlocked || true);
   const { t, tText, languageCode } = useLanguage();
   const auth = isUserAuthorized(currentUser);
   const isAdmin = auth.isAuthorized;
   const [searchQuery, setSearchQuery] = useState('');
-  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCat, setSelectedCat] = useState('All Categories');
-  const [searchTargetMode, setSearchTargetMode] = useState<'PRODUCTS' | 'RFQS' | 'SUPPLIERS'>('PRODUCTS');
+  const [searchTargetMode, setSearchTargetMode] = useState<'PRODUCTS' | 'SUPPLIERS' | 'BUYERS' | 'RFQS'>('PRODUCTS');
   
-  // Downward dropdown states
+  // Category menu dropdown state
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
-  const [isSearchPopoverOpen, setIsSearchPopoverOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<SearchFilterType>('PRODUCTS');
 
   // TradeWheel 3-column portal states (carousel, category flyout, quick RFQ mini-form)
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
@@ -192,90 +182,50 @@ export const HeroSection: React.FC<Props> = ({
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsCategoryMenuOpen(false);
-        setIsSearchPopoverOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const curr = useMemo(() => {
-    return (CURRENCY_RATES || []).find(c => c && c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
-  }, [selectedCurrency]);
-
-  const formatPrice = (usd: number) => {
-    const safeUsd = Number(usd);
-    const converted = (Number.isFinite(safeUsd) ? safeUsd : 0) * (curr?.rateToUSD || 1);
-    return `${curr?.symbol || '$'}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
-
-  // Popover search matching and auto-RFQ discovery are code-split into HeroSearchPopover.tsx
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSearchPopoverOpen(false);
+  const submitSearchForQuery = (queryValue: string, modeOverride?: 'PRODUCTS' | 'SUPPLIERS' | 'BUYERS' | 'RFQS') => {
     setIsCategoryMenuOpen(false);
-    // Strictly respect the user's selected search target (Products -> Products, Suppliers -> Suppliers, RFQs -> Buy Leads)
-    const effectiveMode = searchTargetMode;
-    onSearch(searchQuery, selectedCat === 'All Categories' ? '' : selectedCat, effectiveMode);
+    const effectiveMode = modeOverride || searchTargetMode;
+    const trimmed = queryValue.trim();
+    onSearch(trimmed, selectedCat === 'All Categories' ? '' : selectedCat, effectiveMode);
     if (onNavigate) {
       if (effectiveMode === 'RFQS') {
         onNavigate('BUY_LEADS');
       } else if (effectiveMode === 'SUPPLIERS') {
         onNavigate('SUPPLIERS_DIRECTORY');
+      } else if (effectiveMode === 'BUYERS') {
+        onNavigate('BUYERS_DIRECTORY');
       } else {
         onNavigate('PRODUCT_DIRECTORY');
       }
     }
   };
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitSearchForQuery(searchQuery);
+  };
+
   const handleSelectCategory = (catName: string) => {
     setSelectedCat(catName);
     setIsCategoryMenuOpen(false);
     if (searchQuery.trim()) {
-      onSearch(searchQuery, catName === 'All Categories' ? '' : catName);
-    }
-  };
-
-  const handleProductClick = (product: Product) => {
-    setIsSearchPopoverOpen(false);
-    if (onSelectProduct) {
-      onSelectProduct(product);
-    } else if (onNavigate) {
-      onNavigate('PRODUCT_DIRECTORY');
-    }
-  };
-
-  const handleSupplierClick = (companyId: string) => {
-    setIsSearchPopoverOpen(false);
-    if (onOpenStorefront) {
-      onOpenStorefront(companyId);
-    } else if (onNavigate) {
-      onNavigate('SUPPLIERS_DIRECTORY');
-    }
-  };
-
-  const handleRfqClick = (rfq: RfqRequirement) => {
-    setIsSearchPopoverOpen(false);
-    if (onSelectRfq) {
-      onSelectRfq(rfq);
-    }
-    if (onNavigate) {
-      onNavigate('RFQ_HUB');
+      onSearch(searchQuery, catName === 'All Categories' ? '' : catName, searchTargetMode);
     }
   };
 
   const handleChipClick = (term: string) => {
     setSearchQuery(term);
-    setIsSearchPopoverOpen(true);
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
+    submitSearchForQuery(term, term === 'Active Buy Leads' ? 'RFQS' : searchTargetMode);
   };
 
   const clearSearch = () => {
     setSearchQuery('');
-    setIsSearchPopoverOpen(false);
     if (searchInputRef.current) {
       searchInputRef.current.focus();
     }
@@ -394,10 +344,7 @@ export const HeroSection: React.FC<Props> = ({
                   role="tab"
                   aria-selected={searchTargetMode === 'PRODUCTS'}
                   type="button"
-                  onClick={() => {
-                    setSearchTargetMode('PRODUCTS');
-                    setActiveFilter('PRODUCTS');
-                  }}
+                  onClick={() => setSearchTargetMode('PRODUCTS')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                     searchTargetMode === 'PRODUCTS'
                       ? 'bg-[#0F294D] text-white shadow-2xs'
@@ -410,31 +357,9 @@ export const HeroSection: React.FC<Props> = ({
 
                 <button
                   role="tab"
-                  aria-selected={searchTargetMode === 'RFQS'}
-                  type="button"
-                  onClick={() => {
-                    setSearchTargetMode('RFQS');
-                    setActiveFilter('RFQS');
-                    setIsSearchPopoverOpen(true);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                    searchTargetMode === 'RFQS'
-                      ? 'bg-[#0F294D] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-[#0F294D] hover:bg-white/80'
-                  }`}
-                >
-                  <FileText className={`w-3.5 h-3.5 shrink-0 ${searchTargetMode === 'RFQS' ? 'text-emerald-400' : 'text-slate-500'}`} />
-                  <span>{t('searchRfqsTab')}</span>
-                </button>
-
-                <button
-                  role="tab"
                   aria-selected={searchTargetMode === 'SUPPLIERS'}
                   type="button"
-                  onClick={() => {
-                    setSearchTargetMode('SUPPLIERS');
-                    setActiveFilter('SUPPLIERS');
-                  }}
+                  onClick={() => setSearchTargetMode('SUPPLIERS')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                     searchTargetMode === 'SUPPLIERS'
                       ? 'bg-[#0F294D] text-white shadow-2xs'
@@ -444,28 +369,37 @@ export const HeroSection: React.FC<Props> = ({
                   <Building2 className={`w-3.5 h-3.5 shrink-0 ${searchTargetMode === 'SUPPLIERS' ? 'text-amber-400' : 'text-slate-500'}`} />
                   <span>{t('searchSuppliersTab')}</span>
                 </button>
+
+                <button
+                  role="tab"
+                  aria-selected={searchTargetMode === 'BUYERS'}
+                  type="button"
+                  onClick={() => setSearchTargetMode('BUYERS')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    searchTargetMode === 'BUYERS'
+                      ? 'bg-[#0F294D] text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-[#0F294D] hover:bg-white/80'
+                  }`}
+                >
+                  <Users className={`w-3.5 h-3.5 shrink-0 ${searchTargetMode === 'BUYERS' ? 'text-sky-400' : 'text-slate-500'}`} />
+                  <span>Buyers</span>
+                </button>
+
+                <button
+                  role="tab"
+                  aria-selected={searchTargetMode === 'RFQS'}
+                  type="button"
+                  onClick={() => setSearchTargetMode('RFQS')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    searchTargetMode === 'RFQS'
+                      ? 'bg-[#0F294D] text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-[#0F294D] hover:bg-white/80'
+                  }`}
+                >
+                  <FileText className={`w-3.5 h-3.5 shrink-0 ${searchTargetMode === 'RFQS' ? 'text-emerald-400' : 'text-slate-500'}`} />
+                  <span>{t('searchRfqsTab')}</span>
+                </button>
               </div>
-
-              <span className="hidden sm:inline-block h-4 w-px bg-slate-200" aria-hidden="true" />
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTargetMode('RFQS');
-                  setActiveFilter('RFQS');
-                  setIsSearchPopoverOpen(false);
-                  if (onNavigate) {
-                    onNavigate('RFQ_HUB');
-                  } else {
-                    onOpenCreateRfq();
-                  }
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 text-emerald-800 bg-emerald-50/80 hover:bg-emerald-700 hover:text-white border border-emerald-200/80"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Verified Buyers</span>
-                <ArrowRight className="w-3 h-3 shrink-0" />
-              </button>
             </div>
 
             <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-600 min-w-0">
@@ -498,7 +432,6 @@ export const HeroSection: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     setIsCategoryMenuOpen(!isCategoryMenuOpen);
-                    setIsSearchPopoverOpen(false);
                   }}
                   className={`w-full h-10 sm:h-11 flex items-center justify-between gap-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     isCategoryMenuOpen 
@@ -583,7 +516,7 @@ export const HeroSection: React.FC<Props> = ({
 
               <div className="hidden sm:block w-px my-2 mx-1 bg-slate-200 shrink-0" aria-hidden="true" />
 
-              {/* 2. Omnibar Search Input */}
+              {/* 2. Omnibar Search Input (Direct Submit — No Auto-Suggest) */}
               <div className="relative flex-1 min-w-0 flex items-center">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                 <input
@@ -591,22 +524,15 @@ export const HeroSection: React.FC<Props> = ({
                   id="hero-search-input"
                   type="text"
                   value={searchQuery}
-                  onFocus={() => {
-                    void loadFullCatalogData();
-                    setIsCategoryMenuOpen(false);
-                    setIsSearchPopoverOpen(true);
-                  }}
-                  onChange={e => {
-                    void loadFullCatalogData();
-                    const val = e.target.value;
-                    setSearchQuery(val);
-                    setIsSearchPopoverOpen(true);
-                  }}
+                  onFocus={() => setIsCategoryMenuOpen(false)}
+                  onChange={e => setSearchQuery(e.target.value)}
                   placeholder={
                     searchTargetMode === 'RFQS'
                       ? t('searchRfqPlaceholder')
                       : searchTargetMode === 'SUPPLIERS'
                       ? t('searchSupplierPlaceholder')
+                      : searchTargetMode === 'BUYERS'
+                      ? 'Search verified global buyers, importers, or countries...'
                       : t('searchOmniPlaceholder')
                   }
                   className="w-full h-10 sm:h-11 bg-transparent pl-9 pr-9 text-xs sm:text-sm text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none"
@@ -633,6 +559,8 @@ export const HeroSection: React.FC<Props> = ({
                     ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
                     : searchTargetMode === 'SUPPLIERS'
                     ? 'bg-[#0F294D] hover:bg-[#163A6B] text-white'
+                    : searchTargetMode === 'BUYERS'
+                    ? 'bg-blue-700 hover:bg-blue-800 text-white'
                     : 'bg-[#EA580C] hover:bg-[#C2410C] text-white'
                 }`}
               >
@@ -642,53 +570,13 @@ export const HeroSection: React.FC<Props> = ({
                     ? t('searchRfqsTab')
                     : searchTargetMode === 'SUPPLIERS'
                     ? t('searchSuppliersTab')
+                    : searchTargetMode === 'BUYERS'
+                    ? 'Search Buyers'
                     : t('heroSearchBtn')}
                 </span>
               </button>
             </div>
           </form>
-
-          {/* ------------------------------------------------------------- */}
-          {/* FULL-SITE LIVE SEARCH RESULTS POPOVER (LAZY-LOADED ON FOCUS) */}
-          {/* ------------------------------------------------------------- */}
-          {isSearchPopoverOpen && (
-            <React.Suspense
-              fallback={
-                <div
-                  id="hero-omnibar-results-popover"
-                  className="absolute top-full left-0 right-0 mt-2.5 z-40 bg-white text-slate-900 border border-slate-200 rounded-3xl shadow-2xl p-6 text-center text-xs font-semibold text-slate-500"
-                >
-                  Loading live marketplace search...
-                </div>
-              }
-            >
-              <HeroSearchPopover
-                searchQuery={searchQuery}
-                selectedCat={selectedCat}
-                activeFilter={activeFilter}
-                setActiveFilter={setActiveFilter}
-                setSelectedCat={setSelectedCat}
-                setSearchQuery={setSearchQuery}
-                setIsSearchPopoverOpen={setIsSearchPopoverOpen}
-                setIsCategoryMenuOpen={setIsCategoryMenuOpen}
-                products={products}
-                rfqs={rfqs}
-                currentUser={effectiveUser}
-                isRegistered={isRegistered}
-                onUnlockPreview={() => setPreviewUnlocked(true)}
-                formatPrice={formatPrice}
-                onSearch={onSearch}
-                onSearchSubmit={handleSearchSubmit}
-                onSelectProduct={handleProductClick}
-                onOpenStorefront={handleSupplierClick}
-                onSelectRfq={handleRfqClick}
-                onOpenCreateRfq={onOpenCreateRfq}
-                onOpenLiveTool={onOpenLiveTool}
-                onNavigate={onNavigate}
-                onOpenRegisterFree={onOpenRegisterFree}
-              />
-            </React.Suspense>
-          )}
         </div>
       </div>
 

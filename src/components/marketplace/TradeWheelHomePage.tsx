@@ -18,6 +18,7 @@ interface Props {
   onSelectRfq?: (rfq: RfqRequirement) => void;
   onNavigateToCategory?: (catName: string, subcategory?: string) => void;
   onNavigateToSuppliers?: (sectorName?: string) => void;
+  onNavigateToBuyers?: (query?: string) => void;
   onNavigateToRfqs?: (categoryName?: string) => void;
   isLoadingProducts?: boolean;
   currentUser?: AuthUser | null;
@@ -38,6 +39,7 @@ export const TradeWheelHomePage: React.FC<Props> = (props) => {
     onSelectRfq,
     onNavigateToCategory,
     onNavigateToSuppliers,
+    onNavigateToBuyers,
     onNavigateToRfqs,
     onOpenRegisterFree
   } = props;
@@ -58,16 +60,18 @@ export const TradeWheelHomePage: React.FC<Props> = (props) => {
   );
 
   const handleHeroSearch = React.useCallback(
-    (query: string, category: string, targetMode?: 'PRODUCTS' | 'RFQS' | 'SUPPLIERS') => {
+    (query: string, category: string, targetMode?: 'PRODUCTS' | 'RFQS' | 'SUPPLIERS' | 'BUYERS') => {
       if (targetMode === 'SUPPLIERS' && onNavigateToSuppliers) {
         onNavigateToSuppliers(query);
+      } else if (targetMode === 'BUYERS' && onNavigateToBuyers) {
+        onNavigateToBuyers(query);
       } else if (targetMode === 'RFQS' && onNavigateToRfqs) {
         onNavigateToRfqs(query);
       } else if (onNavigateToCategory) {
         onNavigateToCategory(category || 'ALL', query);
       }
     },
-    [onNavigateToCategory, onNavigateToRfqs, onNavigateToSuppliers]
+    [onNavigateToCategory, onNavigateToRfqs, onNavigateToSuppliers, onNavigateToBuyers]
   );
 
   return (

@@ -33,10 +33,12 @@ export const TradeHeavenDataLoader: React.FC<Props> = ({
         <div className="absolute -inset-2 rounded-2xl bg-sky-400/20 blur-md th-glow-halo pointer-events-none" />
 
         {/* Central Glowing TH Monogram Logo Only */}
-        <div className="relative w-20 h-20 bg-white border-2 border-slate-900 rounded-2xl overflow-hidden flex items-center justify-center p-2 th-glow-logo-box">
+        <div className="relative w-20 h-20 bg-white border-2 border-slate-900 rounded-2xl overflow-hidden flex items-center justify-center p-2 th-glow-logo-box shrink-0">
           <svg
             viewBox="0 0 512 512"
-            className="w-full h-full"
+            width={64}
+            height={64}
+            className="block w-full h-full shrink-0"
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
           >
@@ -60,7 +62,7 @@ export const TradeHeavenInlineLoader: React.FC<{ label?: string; className?: str
 }) => (
   <div className={`inline-flex items-center justify-center ${className}`} role="status" aria-label="Loading">
     <div className="w-7 h-7 bg-white border border-slate-900 rounded-lg overflow-hidden flex items-center justify-center p-0.5 th-glow-logo-box shrink-0">
-      <svg viewBox="0 0 512 512" className="w-full h-full" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <svg viewBox="0 0 512 512" width={24} height={24} className="block w-full h-full shrink-0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="512" height="512" fill="#FFFFFF" />
         <g fill="#000000">
           <path d="M 66 136 H 246 V 186 H 181 V 376 H 131 V 186 H 66 Z" />

@@ -45,6 +45,7 @@ interface Props {
   onOpenCreateRfq?: () => void;
   currentUser?: AuthUser | null;
   onOpenUpgradeModal?: () => void;
+  initialSearch?: string;
 }
 
 export const BuyersDirectoryView: React.FC<Props> = ({
@@ -52,15 +53,41 @@ export const BuyersDirectoryView: React.FC<Props> = ({
   onOpenBuyerProfile,
   onOpenCreateRfq,
   currentUser = null,
-  onOpenUpgradeModal
+  onOpenUpgradeModal,
+  initialSearch = ''
 }) => {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(() => {
+    if (initialSearch) return initialSearch.trim();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q') || params.get('search') || params.get('query') || params.get('keyword');
+      if (q) return decodeURIComponent(q).trim();
+    }
+    return '';
+  });
   const [selectedTier, setSelectedTier] = useState('ALL');
   const [selectedCountry, setSelectedCountry] = useState('ALL');
   const [buyers, setBuyers] = useState<DetailedBuyerProfile[]>(() => MOCK_BUYER_PROFILES || []);
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(50);
+
+  useEffect(() => {
+    if (initialSearch !== undefined) {
+      setSearchTerm(initialSearch.trim());
+    }
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const handleSearchSubmitted = (e: Event) => {
+      const q = (e as CustomEvent<{ query?: string }>)?.detail?.query;
+      if (typeof q === 'string') {
+        setSearchTerm(q.trim());
+      }
+    };
+    window.addEventListener('tradeheaven_search_submitted', handleSearchSubmitted);
+    return () => window.removeEventListener('tradeheaven_search_submitted', handleSearchSubmitted);
+  }, []);
 
   const curr = (CURRENCY_RATES || []).find(c => c && c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
 

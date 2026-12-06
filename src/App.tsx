@@ -3180,6 +3180,13 @@ const MainApp: React.FC = () => {
                 setActiveView('SUPPLIERS_DIRECTORY');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onNavigateToBuyers={(query) => {
+                if (query !== undefined) {
+                  setCatalogSearch(query);
+                }
+                setActiveView('BUYERS_DIRECTORY');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onNavigateToRfqs={(query) => {
                 if (query !== undefined) {
                   setCatalogSearch(query);
@@ -3223,6 +3230,13 @@ const MainApp: React.FC = () => {
                         setCatalogSearch(sector);
                       }
                       setActiveView('SUPPLIERS_DIRECTORY');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onNavigateToBuyers={(query) => {
+                      if (query !== undefined) {
+                        setCatalogSearch(query);
+                      }
+                      setActiveView('BUYERS_DIRECTORY');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     onNavigateToRfqs={(query) => {
@@ -3467,6 +3481,7 @@ const MainApp: React.FC = () => {
                     onOpenCreateRfq={handleOpenCreateRfq}
                     currentUser={currentUser}
                     onOpenUpgradeModal={() => setActiveView('PREMIUM_MEMBERSHIP')}
+                    initialSearch={catalogSearch}
                   />
                 );
 

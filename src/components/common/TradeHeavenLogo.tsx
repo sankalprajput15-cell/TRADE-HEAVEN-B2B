@@ -27,11 +27,11 @@ export const TradeHeavenLogo: React.FC<Props> = ({
 }) => {
   // Dimensions
   const sizeMap = {
-    xs: { box: 'w-6 h-6', title: 'text-xs', sub: 'text-[8px]' },
-    sm: { box: 'w-8 h-8', title: 'text-sm', sub: 'text-[9px]' },
-    md: { box: 'w-9 h-9', title: 'text-base', sub: 'text-[10px]' },
-    lg: { box: 'w-12 h-12', title: 'text-xl', sub: 'text-xs' },
-    xl: { box: 'w-16 h-16', title: 'text-2xl', sub: 'text-sm' }
+    xs: { box: 'w-6 h-6', px: 20, title: 'text-xs', sub: 'text-[8px]' },
+    sm: { box: 'w-8 h-8', px: 28, title: 'text-sm', sub: 'text-[9px]' },
+    md: { box: 'w-9 h-9', px: 32, title: 'text-base', sub: 'text-[10px]' },
+    lg: { box: 'w-12 h-12', px: 42, title: 'text-xl', sub: 'text-xs' },
+    xl: { box: 'w-16 h-16', px: 56, title: 'text-2xl', sub: 'text-sm' }
   };
 
   const currentSize = sizeMap[size];
@@ -59,15 +59,17 @@ export const TradeHeavenLogo: React.FC<Props> = ({
   const logoAlt = generateLogoAlt('Trade Heaven');
 
   return (
-    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+    <div className={`inline-flex items-center gap-2.5 select-none shrink-0 ${className}`}>
       {/* Official "TH" Square Monogram matching tradeheavenbg1 */}
       <div 
-        className={`${currentSize.box} shrink-0 bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden flex items-center justify-center p-0.5 transition-transform duration-200 group-hover:scale-105`}
+        className={`${currentSize.box} shrink-0 bg-white border border-slate-300 rounded-lg shadow-xs overflow-hidden flex items-center justify-center p-0.5 transition-transform duration-200 group-hover:scale-105`}
         title={logoAlt}
       >
         <svg 
           viewBox="0 0 512 512" 
-          className="w-full h-full" 
+          width={currentSize.px}
+          height={currentSize.px}
+          className="block w-full h-full shrink-0" 
           xmlns="http://www.w3.org/2000/svg"
           role="img"
           aria-label={logoAlt}

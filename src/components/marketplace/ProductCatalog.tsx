@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useDeferredValue } from 'react';
+import React, { useState, useEffect, useDeferredValue, useRef } from 'react';
 import { Product, Currency, SupplierTier, Incoterm, RfqRequirement, MarketDemandInsight } from '../../types';
 import { CURRENCY_RATES } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
@@ -28,13 +28,8 @@ import {
 } from '../../services/liveCatalogSearchService';
 import { LiveMarketDemandBanner } from './LiveMarketDemandBanner';
 import {
-  SearchAutoSuggestDropdown,
-  useSearchAutoSuggest,
-  CategorySuggestion,
-  SupplierSuggestion,
   SearchRegistrationGate,
-  triggerRegistrationModal,
-  triggerProductDirectoryRedirect
+  triggerRegistrationModal
 } from '../common/SearchAutoSuggestDropdown';
 import { 
   Search, 
@@ -119,10 +114,8 @@ export const ProductCatalog: React.FC<Props> = ({
     }
     return '';
   });
+  const [draftSearchTerm, setDraftSearchTerm] = useState<string>(searchTerm);
   const deferredSearchTerm = useDeferredValue(searchTerm);
-  const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-  const [activeSuggestIndex, setActiveSuggestIndex] = useState(-1);
-  const searchContainerRef = React.useRef<HTMLDivElement>(null);
   const [internalCategory, setInternalCategory] = useState<string>(initialCategory || propCategory || 'ALL');
   
   const [internalSupplierTiers, setInternalSupplierTiers] = useState<string[]>([]);
@@ -246,6 +239,7 @@ export const ProductCatalog: React.FC<Props> = ({
       if (cleaned !== lastDispatchedSearchRef.current) {
         lastDispatchedSearchRef.current = cleaned;
         setSearchTerm(cleaned);
+        setDraftSearchTerm(cleaned);
       }
     }
   }, [initialCategory, initialSearch]);
@@ -257,6 +251,7 @@ export const ProductCatalog: React.FC<Props> = ({
         const cleaned = sanitizeSearchKeyword(q);
         lastDispatchedSearchRef.current = cleaned;
         setSearchTerm(cleaned);
+        setDraftSearchTerm(cleaned);
       }
     };
     window.addEventListener('tradeheaven_search_submitted', handleSearchSubmitted);
@@ -314,34 +309,11 @@ export const ProductCatalog: React.FC<Props> = ({
     }
   };
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
-        setIsSuggestOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const catalogAutoSuggestions = useSearchAutoSuggest(deferredSearchTerm, cachedProducts, 5, 5, 3);
-
-  const handleSelectCatalogCategorySuggestion = (cat: CategorySuggestion) => {
-    setIsSuggestOpen(false);
-    setActiveSuggestIndex(-1);
-    if (cat.isSubcategory && cat.parentCategory) {
-      handleCategorySelect(cat.parentCategory);
-      setSearchTerm(cat.name);
-    } else {
-      handleCategorySelect(cat.name);
-      setSearchTerm('');
-    }
-  };
-
-  const handleSelectCatalogSupplierSuggestion = (supp: SupplierSuggestion) => {
-    setIsSuggestOpen(false);
-    setActiveSuggestIndex(-1);
-    setSearchTerm(supp.companyName);
+  const handleCatalogSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleaned = sanitizeSearchKeyword(draftSearchTerm);
+    setDraftSearchTerm(cleaned);
+    setSearchTerm(cleaned);
   };
 
   const curr = (CURRENCY_RATES || []).find(c => c && c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
@@ -670,6 +642,7 @@ export const ProductCatalog: React.FC<Props> = ({
               setActiveCountries([]);
               setSelectedIncoterm('ALL');
               setMaxMoq(50000);
+              setDraftSearchTerm('');
               setSearchTerm('');
               setOwnershipFilter('ALL');
             }}
@@ -898,97 +871,43 @@ export const ProductCatalog: React.FC<Props> = ({
 
       {/* Search & Top Controls */}
       <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 shadow-2xs min-w-0">
-        <div ref={searchContainerRef} className="relative flex-1 w-full min-w-0">
-          <Search className="absolute left-3 top-2.5 sm:top-3 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 pointer-events-none" />
-          <input
-            id="catalog-search-input"
-            type="text"
-            placeholder="Search product categories, supplier names (e.g. Melissa Prezios), or products..."
-            value={searchTerm}
-            onFocus={() => setIsSuggestOpen(true)}
-            onChange={e => {
-              const val = e.target.value;
-              if (/^\s*(?:search|keyword|query|filter|rfq|find)\s*:\s*/i.test(val)) {
-                setSearchTerm(sanitizeSearchKeyword(val));
-              } else {
-                setSearchTerm(val);
-              }
-              setIsSuggestOpen(true);
-              setActiveSuggestIndex(-1);
-            }}
-            onKeyDown={e => {
-              if (e.key === 'Escape') {
-                setIsSuggestOpen(false);
-                setActiveSuggestIndex(-1);
-                return;
-              }
-              const totalItems =
-                catalogAutoSuggestions.categories.length +
-                catalogAutoSuggestions.suppliers.length +
-                catalogAutoSuggestions.products.length;
-              if (!totalItems) return;
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setIsSuggestOpen(true);
-                setActiveSuggestIndex(prev => (prev + 1) % totalItems);
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setIsSuggestOpen(true);
-                setActiveSuggestIndex(prev => (prev <= 0 ? totalItems - 1 : prev - 1));
-              } else if (e.key === 'Enter' && activeSuggestIndex >= 0) {
-                e.preventDefault();
-                const catLen = catalogAutoSuggestions.categories.length;
-                const suppLen = catalogAutoSuggestions.suppliers.length;
-                if (activeSuggestIndex < catLen) {
-                  handleSelectCatalogCategorySuggestion(catalogAutoSuggestions.categories[activeSuggestIndex]);
-                } else if (activeSuggestIndex < catLen + suppLen) {
-                  handleSelectCatalogSupplierSuggestion(catalogAutoSuggestions.suppliers[activeSuggestIndex - catLen]);
-                } else {
-                  const prod = catalogAutoSuggestions.products[activeSuggestIndex - catLen - suppLen];
-                  if (prod) {
-                    setIsSuggestOpen(false);
-                    onSelectProduct(prod);
-                  }
-                }
-              }
-            }}
-            className="w-full bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl pl-9 sm:pl-10 pr-8 py-1.5 sm:py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
-            autoComplete="off"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
-                setIsSuggestOpen(false);
-                setActiveSuggestIndex(-1);
-              }}
-              className="absolute right-2.5 top-2 sm:top-2.5 p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
-              title="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {isSuggestOpen && searchTerm.trim().length > 0 && (
-            <SearchAutoSuggestDropdown
-              query={searchTerm}
-              suggestions={catalogAutoSuggestions}
-              activeIndex={activeSuggestIndex}
-              onSelectCategory={handleSelectCatalogCategorySuggestion}
-              onSelectSupplier={handleSelectCatalogSupplierSuggestion}
-              onSelectProduct={prod => {
-                setIsSuggestOpen(false);
-                onSelectProduct(prod);
-              }}
-              onViewAllResults={() => {
-                setIsSuggestOpen(false);
-                triggerProductDirectoryRedirect(searchTerm);
-              }}
-              className="absolute top-full left-0 right-0 mt-1.5"
+        <form
+          onSubmit={handleCatalogSearchSubmit}
+          className="relative flex-1 w-full min-w-0 flex items-center gap-2"
+        >
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3 top-2.5 sm:top-3 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 pointer-events-none" />
+            <input
+              id="catalog-search-input"
+              type="text"
+              placeholder="Search products, categories, or suppliers and press Search..."
+              value={draftSearchTerm}
+              onChange={e => setDraftSearchTerm(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl pl-9 sm:pl-10 pr-8 py-1.5 sm:py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
+              autoComplete="off"
             />
-          )}
-        </div>
+            {(draftSearchTerm || searchTerm) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftSearchTerm('');
+                  setSearchTerm('');
+                }}
+                className="absolute right-2.5 top-2 sm:top-2.5 p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-2xs"
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span>Search</span>
+          </button>
+        </form>
         <div className="flex items-center justify-between w-full sm:w-auto gap-2.5 shrink-0 min-w-0">
           {/* Mobile Filter Toggle Button */}
           <button
@@ -1101,7 +1020,10 @@ export const ProductCatalog: React.FC<Props> = ({
                   <span>Search: "{searchTerm}"</span>
                   <button
                     type="button"
-                    onClick={() => setSearchTerm('')}
+                    onClick={() => {
+                      setDraftSearchTerm('');
+                      setSearchTerm('');
+                    }}
                     className="hover:text-red-500 font-black cursor-pointer"
                   >
                     ×
@@ -1148,6 +1070,7 @@ export const ProductCatalog: React.FC<Props> = ({
                 type="button"
                 onClick={() => {
                   handleCategorySelect('ALL');
+                  setDraftSearchTerm('');
                   setSearchTerm('');
                   setActiveSupplierTiers([]);
                   setActiveCountries([]);
@@ -1178,6 +1101,7 @@ export const ProductCatalog: React.FC<Props> = ({
               <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center w-full max-w-md">
                 <button 
                   onClick={() => {
+                    setDraftSearchTerm('');
                     setSearchTerm('');
                     setActiveSupplierTiers([]);
                     setActiveCountries([]);
