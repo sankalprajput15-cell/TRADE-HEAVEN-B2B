@@ -74,6 +74,7 @@ import {
 } from '../../services/liveCatalogSearchService';
 import { SafeImage } from './SafeImage';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
+import { productImageManagerService } from '../../services/productImageManagerService';
 
 export type QuickFilterMode = 'ALL' | 'PRODUCTS' | 'SUPPLIERS' | 'RFQ_LEADS';
 
@@ -1061,12 +1062,80 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 space-y-0.5">
-                {visibleProducts.map((prod, idx) => {
+                {(() => {
+                  const usedThumbUrls = new Set<string>();
+                  const catalogPool = getCatalogProducts();
+                  const resolveUniqueThumb = (prod: Product, idx: number): { url: string; isAlternate: boolean } => {
+                    const ownCandidates = [
+                      ...(Array.isArray(prod.images) ? prod.images : []),
+                      (prod as any).image,
+                      (prod as any).imageUrl,
+                      (prod as any).image_url
+                    ]
+                      .map(u => String(u || '').trim())
+                      .filter(Boolean);
+
+                    for (let cIdx = 0; cIdx < ownCandidates.length; cIdx++) {
+                      const cand = ownCandidates[cIdx];
+                      const effective =
+                        productImageManagerService.resolveImageSrc({
+                          src: cand,
+                          productId: prod.id,
+                          productTitle: prod.title,
+                          category: prod.category,
+                          imageIndex: cIdx
+                        }) || cand;
+                      const normKey = effective.split('?')[0].toLowerCase();
+                      if (normKey && !usedThumbUrls.has(normKey)) {
+                        usedThumbUrls.add(normKey);
+                        return { url: effective, isAlternate: false };
+                      }
+                    }
+
+                    // If this product's image was already shown in an earlier dropdown row, pick a distinct category/keyword-matched catalog image
+                    const kwTokens = `${prod.title || ''} ${prod.category || ''} ${prod.subCategory || ''}`
+                      .toLowerCase()
+                      .split(/[^a-z0-9]+/)
+                      .filter(t => t.length >= 3);
+
+                    const matchedAlternates: string[] = [];
+                    const generalAlternates: string[] = [];
+                    for (const cp of catalogPool) {
+                      const rawCImg = String((Array.isArray(cp?.images) && cp.images[0]) || (cp as any)?.image || '').trim();
+                      if (!rawCImg) continue;
+                      const cImg =
+                        productImageManagerService.resolveImageSrc({
+                          src: rawCImg,
+                          productId: cp.id,
+                          productTitle: cp.title,
+                          category: cp.category
+                        }) || rawCImg;
+                      const normKey = cImg.split('?')[0].toLowerCase();
+                      if (usedThumbUrls.has(normKey)) continue;
+                      const cText = `${cp.title || ''} ${cp.category || ''} ${cp.subCategory || ''}`.toLowerCase();
+                      if (kwTokens.some(tok => cText.includes(tok))) {
+                        matchedAlternates.push(cImg);
+                      } else if (cImg.startsWith('/assets/uploads/')) {
+                        generalAlternates.push(cImg);
+                      }
+                    }
+
+                    const altPool = matchedAlternates.length > 0 ? matchedAlternates : generalAlternates;
+                    if (altPool.length > 0) {
+                      const chosen = altPool[idx % altPool.length];
+                      usedThumbUrls.add(chosen.split('?')[0].toLowerCase());
+                      return { url: chosen, isAlternate: true };
+                    }
+
+                    return { url: ownCandidates[0] || '', isAlternate: false };
+                  };
+
+                  return visibleProducts.map((prod, idx) => {
                   runningIndex += 1;
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
                   const isTopSeoBoosted = autoSeoEngine.isProductTopSeoBoosted(prod.id) || idx === 0;
-                  const thumb = (Array.isArray(prod.images) && prod.images[0]) || (prod as any).imageUrl || '';
+                  const { url: thumb, isAlternate } = resolveUniqueThumb(prod, idx);
 
                   return (
                     <button
@@ -1090,10 +1159,11 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                         <SafeImage
                           src={thumb}
                           alt={prod.title}
-                          productTitle={prod.title}
+                          productTitle={isAlternate ? undefined : prod.title}
                           category={prod.category}
-                          productId={prod.id}
+                          productId={isAlternate ? undefined : prod.id}
                           supplierName={prod.supplierName}
+                          imageIndex={idx}
                           type="product"
                           isThumbnail={true}
                           className="w-9 h-9 rounded-lg border border-slate-200 shrink-0 bg-slate-100"
@@ -1131,7 +1201,8 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                       <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 shrink-0" />
                     </button>
                   );
-                })}
+                });
+                })()}
               </div>
             </div>
           )}

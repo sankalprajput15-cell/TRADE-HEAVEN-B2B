@@ -23926,6 +23926,13 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     .filter(t => t.length >= 3);
 
   const localMatchedUploads: string[] = [];
+  const categoryMatchedUploads: string[] = [];
+  const diverseSafeUploads: string[] = [];
+  const categoryTokens = resolvedCategory
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length >= 4 && !['global', 'commodities', 'materials', 'products', 'industrial'].includes(t));
+
   let anySafeUploadFallback = '';
   try {
     if (fs.existsSync(UPLOADS_DIR)) {
@@ -23940,6 +23947,10 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
         }
         if (kwTokens.some(tok => low.includes(tok))) {
           localMatchedUploads.push(webUrl);
+        } else if (categoryTokens.some(tok => low.includes(tok))) {
+          categoryMatchedUploads.push(webUrl);
+        } else if (low.startsWith('auto-') || low.startsWith('trade-heaven-')) {
+          diverseSafeUploads.push(webUrl);
         }
       }
     }
@@ -23947,7 +23958,7 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     // Non-blocking
   }
 
-  let fallbackImg = localMatchedUploads[0] || anySafeUploadFallback || '/assets/uploads/auto-agriculture-agro-commodities-04cdb2b5e2f7.jpg';
+  let fallbackImg = localMatchedUploads[0] || categoryMatchedUploads[0] || anySafeUploadFallback || '/assets/uploads/auto-agriculture-agro-commodities-04cdb2b5e2f7.jpg';
   try {
     const diskMatch = findMatchingLocalMasterImageOnDisk(titleKw, resolvedCategory, new Set());
     if (diskMatch?.exactUnusedUrl) {
@@ -23981,9 +23992,28 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
         .trim()
     }));
 
+  // Deterministic offset into diverse uploads so different searches get varied images while never repeating within the same 6-item result
+  let kwHash = 0;
+  for (let i = 0; i < normKw.length; i++) {
+    kwHash = (kwHash * 31 + normKw.charCodeAt(i)) >>> 0;
+  }
+  const rotatedDiverse =
+    diverseSafeUploads.length > 0
+      ? [
+          ...diverseSafeUploads.slice(kwHash % diverseSafeUploads.length),
+          ...diverseSafeUploads.slice(0, kwHash % diverseSafeUploads.length)
+        ]
+      : [];
+
   const uniquePoolUrls: string[] = [];
   const seenPoolCanonicals = new Set<string>();
-  for (const rawPoolU of [...localMatchedUploads, ...sanitizedLiveCandidates.map(c => c.url)]) {
+  for (const rawPoolU of [
+    ...localMatchedUploads,
+    ...sanitizedLiveCandidates.map(c => c.url),
+    ...categoryMatchedUploads,
+    ...rotatedDiverse
+  ]) {
+    if (uniquePoolUrls.length >= 12) break;
     const canon = normalizeAuditImageUrl(rawPoolU);
     if (!canon || seenPoolCanonicals.has(canon)) continue;
     seenPoolCanonicals.add(canon);

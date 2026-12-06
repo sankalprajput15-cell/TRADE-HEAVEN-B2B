@@ -160,7 +160,6 @@ const DirectSiteTransferGuidePage = lazyWithRetry(() => import('./components/mar
 const ProductCatalog = lazyWithRetry(() => import('./components/marketplace/ProductCatalog'), 'ProductCatalog');
 const SuppliersDirectoryView = lazyWithRetry(() => import('./components/services/SuppliersDirectoryView'), 'SuppliersDirectoryView');
 const BuyLeadsView = lazyWithRetry(() => import('./components/services/BuyLeadsView'), 'BuyLeadsView');
-const B2BTradeLeadPortal = lazyWithRetry(() => import('./components/marketplace/B2BTradeLeadPortal'), 'B2BTradeLeadPortal');
 const TradeHeavenBlogPortal = lazyWithRetry(() => import('./components/blog/TradeHeavenBlogPortal'), 'TradeHeavenBlogPortal');
 const BuyersDirectoryView = lazyWithRetry(() => import('./components/services/BuyersDirectoryView'), 'BuyersDirectoryView');
 const PremiumServicesView = lazyWithRetry(() => import('./components/services/PremiumServicesView'), 'PremiumServicesView');
@@ -348,13 +347,6 @@ function parseIncomingEmailLinkParams(rawSearch: string): ParsedEmailLinkRoute {
       forcedView = 'REFUND_POLICY';
     } else if (upper === 'DASHBOARD' || upper === 'PORTAL' || upper === 'SUPPLIER_PORTAL' || upper === 'SUPPLIER_DASHBOARD') {
       forcedView = 'DASHBOARD';
-    } else if (
-      lower === 'open-buy-orders' ||
-      lower === 'open-orders' ||
-      lower === 'lead-portal' ||
-      upper === 'OPEN_BUY_ORDERS'
-    ) {
-      forcedView = 'OPEN_BUY_ORDERS';
     } else if (lower === 'blog' || lower === 'trade-blog' || upper === 'SEO_BLOG') {
       forcedView = 'SEO_BLOG';
     } else {
@@ -508,13 +500,6 @@ const MainApp: React.FC = () => {
       }
       const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '');
       const lowerPathSeg = pathSeg.toLowerCase();
-      if (
-        lowerPathSeg === 'open-buy-orders' ||
-        lowerPathSeg === 'open-orders' ||
-        lowerPathSeg === 'lead-portal'
-      ) {
-        return 'OPEN_BUY_ORDERS';
-      }
       if (lowerPathSeg === 'blog' || lowerPathSeg.startsWith('blog/')) {
         return 'SEO_BLOG';
       }
@@ -944,12 +929,6 @@ const MainApp: React.FC = () => {
       } else if (cleanPath === 'blog' || cleanPath.startsWith('blog/')) {
         setActiveView('SEO_BLOG');
         setSelectedBlogSlug(pathSlugMatch?.[1] ? decodeURIComponent(pathSlugMatch[1]) : null);
-      } else if (
-        cleanPath === 'open-orders' ||
-        cleanPath === 'open-buy-orders' ||
-        cleanPath === 'lead-portal'
-      ) {
-        setActiveView('OPEN_BUY_ORDERS');
       } else if (params.get('article') || params.get('post')) {
         setActiveView('INSIGHTS');
       } else if (buyerIdParam) {
@@ -1033,7 +1012,7 @@ const MainApp: React.FC = () => {
         url.searchParams.delete('slug');
       } else {
         if (url.pathname.toLowerCase().startsWith('/blog')) {
-          url.pathname = activeView === 'OPEN_BUY_ORDERS' ? '/open-orders' : '/';
+          url.pathname = '/';
         }
         if (activeView === 'HOMEPAGE') {
           url.searchParams.delete('view');
@@ -2073,12 +2052,6 @@ const MainApp: React.FC = () => {
           keywords = 'verified buy leads, urgent purchase orders, international buyer leads, active import requirements, wholesale purchase tenders, verified procurement managers, corporate purchase orders, bulk commodity buy leads, high volume sourcing inquiries, export leads for manufacturers, international buyers seeking suppliers, Trade Heaven buy leads';
           canonical = 'https://tradeheaven.net/?view=BUY_LEADS';
           break;
-        case 'OPEN_BUY_ORDERS':
-          title = 'Open Buy Orders & Lead Verification Portal | Trade Heaven';
-          description = 'Browse verified live B2B commodity buy orders, submit supplier quotes privately, and manage AI-verified trade leads on Trade Heaven.';
-          keywords = 'open buy orders, B2B trade lead portal, commodity buy inquiries, CIF FOB CFR tenders, verified international buyers, submit supplier quote, Trade Heaven';
-          canonical = 'https://tradeheaven.net/open-buy-orders';
-          break;
         case 'POST_BUY_REQUIREMENT':
           title = 'Post Buy Requirement & Source Products | Trade Heaven';
           description = 'Submit your bulk product sourcing requirements. Reach thousands of verified manufacturers and receive fast factory-direct quotes.';
@@ -2884,10 +2857,6 @@ const MainApp: React.FC = () => {
       setActiveView('BUY_LEADS');
       return;
     }
-    if (target === 'OPEN_BUY_ORDERS' || target === 'OPEN_ORDERS' || target === 'LEAD_PORTAL') {
-      setActiveView('OPEN_BUY_ORDERS');
-      return;
-    }
     if (target === 'SEO_BLOG' || target === 'BLOG' || target === 'TRADE_BLOG') {
       setSelectedBlogSlug(options?.slug || null);
       setActiveView('SEO_BLOG');
@@ -3104,13 +3073,7 @@ const MainApp: React.FC = () => {
       />
 
       {/* 3. MAIN CONTENT CONTAINER WITH ERROR BOUNDARY & VIEW DISPATCH */}
-      <main
-        className={`flex-1 w-full min-w-0 mx-auto overflow-x-clip min-h-[calc(100vh-160px)] ${
-          activeView === 'OPEN_BUY_ORDERS'
-            ? 'max-w-none px-2 sm:px-5 lg:px-8 py-2.5 sm:py-4'
-            : 'max-w-[1600px] 2xl:max-w-[1800px] px-3 sm:px-6 lg:px-8 xl:px-10 py-3 sm:py-4'
-        }`}
-      >
+      <main className="flex-1 w-full min-w-0 max-w-[1600px] 2xl:max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-3 sm:py-4 overflow-x-clip min-h-[calc(100vh-160px)]">
         {/* Shared Custom Note Banner when ?note=... is present in the URL */}
         {sharedNote && (
           <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white shadow-lg border border-blue-500/30 flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2">
@@ -3449,21 +3412,12 @@ const MainApp: React.FC = () => {
                   />
                 );
 
-              case 'OPEN_BUY_ORDERS':
-                return (
-                  <B2BTradeLeadPortal
-                    marketplaceRfqs={rfqs}
-                    isAppAdmin={isAdmin}
-                    onBackToMarketplace={() => handleNavigate('HOMEPAGE')}
-                  />
-                );
-
               case 'SEO_BLOG':
                 return (
                   <TradeHeavenBlogPortal
                     initialSlug={selectedBlogSlug}
                     onSlugChange={(slug) => setSelectedBlogSlug(slug)}
-                    onOpenBuyOrders={() => handleNavigate('OPEN_BUY_ORDERS')}
+                    onOpenBuyOrders={() => handleNavigate('BUY_LEADS')}
                   />
                 );
 

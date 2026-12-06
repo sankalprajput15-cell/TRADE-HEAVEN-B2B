@@ -117,8 +117,6 @@ export const VIEW_ALIASES: Record<string, ActiveView> = {
   insights: 'INSIGHTS',
   blog: 'SEO_BLOG',
   'trade-blog': 'SEO_BLOG',
-  'open-orders': 'OPEN_BUY_ORDERS',
-  'open-buy-orders': 'OPEN_BUY_ORDERS',
   news: 'INSIGHTS',
   refund: 'REFUND_POLICY',
   'refund-policy': 'REFUND_POLICY',

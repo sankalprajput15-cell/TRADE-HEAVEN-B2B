@@ -492,7 +492,6 @@ export const Header: React.FC<Props> = ({
     { label: 'Products', view: 'PRODUCT_DIRECTORY', activeMatch: ['PRODUCT_DIRECTORY'] },
     { label: 'Suppliers', view: 'SUPPLIERS_DIRECTORY', activeMatch: ['SUPPLIERS_DIRECTORY', 'VENDOR_PROFILE'] },
     { label: 'Buy Leads', view: 'BUY_LEADS', activeMatch: ['BUY_LEADS', 'RFQ_HUB'] },
-    { label: 'Open Buy Orders', view: 'OPEN_BUY_ORDERS', activeMatch: ['OPEN_BUY_ORDERS'] },
     { label: 'Services', view: 'PREMIUM_SERVICES', activeMatch: ['PREMIUM_SERVICES', 'PREMIUM_MEMBERSHIP'] }
   ];
 
@@ -520,8 +519,6 @@ export const Header: React.FC<Props> = ({
     { label: 'Verified Suppliers', view: 'SUPPLIERS_DIRECTORY', icon: Building2, activeMatch: ['SUPPLIERS_DIRECTORY', 'VENDOR_PROFILE'] },
     { label: 'Verified Buyers', view: 'BUYERS_DIRECTORY', icon: Users, activeMatch: ['BUYERS_DIRECTORY', 'BUYER_PROFILE'] },
     { label: 'Buy Leads', view: 'BUY_LEADS', icon: TrendingUp, activeMatch: ['BUY_LEADS'] },
-    { label: 'Open Buy Orders & Lead Portal', view: 'OPEN_BUY_ORDERS', icon: FileText, activeMatch: ['OPEN_BUY_ORDERS'] },
-    { label: 'Trade Intelligence Blog (/blog)', view: 'SEO_BLOG', icon: BookOpen, activeMatch: ['SEO_BLOG'] },
     { label: 'RFQ Hub & Tenders', view: 'RFQ_HUB', icon: FileText, activeMatch: ['RFQ_HUB'] },
     { label: 'Country Trade Hubs', view: 'COUNTRY_HUB', icon: Globe, activeMatch: ['COUNTRY_HUB'] },
     { label: 'Incoterms Calculator', view: 'INCOTERMS_CALCULATOR', icon: Calculator, activeMatch: ['INCOTERMS_CALCULATOR', 'TRADE_TOOLS'] },
@@ -1314,11 +1311,10 @@ export const Header: React.FC<Props> = ({
           { label: 'Products', view: 'PRODUCT_DIRECTORY' as ActiveView, activeMatch: ['PRODUCT_DIRECTORY'] as ActiveView[] },
           { label: 'Suppliers', view: 'SUPPLIERS_DIRECTORY' as ActiveView, activeMatch: ['SUPPLIERS_DIRECTORY', 'VENDOR_PROFILE'] as ActiveView[] },
           { label: 'Buy Leads', view: 'BUY_LEADS' as ActiveView, activeMatch: ['BUY_LEADS', 'RFQ_HUB'] as ActiveView[] },
-          { label: 'Open Buy Orders', view: 'OPEN_BUY_ORDERS' as ActiveView, activeMatch: ['OPEN_BUY_ORDERS'] as ActiveView[] },
           ...(currentUser
             ? [{ label: 'Dashboard', view: 'DASHBOARD' as ActiveView, activeMatch: ['DASHBOARD'] as ActiveView[] }]
             : []),
-          { label: 'Services', view: 'PREMIUM_SERVICES' as ActiveView, activeMatch: ['PREMIUM_SERVICES', 'PREMIUM_MEMBERSHIP'] as ActiveView[] },
+          { label: 'Services', view: 'PREMIUM_SERVICES' as ActiveView, activeMatch: ['PREMIUM_SERVICES', 'PREMIUM_MEMBERSHIP'] as ActiveView[] }
         ].map((item) => {
           const isActive = item.activeMatch.includes(activeView);
           return (

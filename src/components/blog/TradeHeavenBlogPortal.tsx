@@ -480,11 +480,11 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
             </button>
 
             <a
-              href="https://tradeheaven.net/open-orders"
+              href="https://tradeheaven.net/buy-leads"
               onClick={handleOpenOrdersClick}
               className="text-xs font-semibold text-[#1D4ED8] hover:underline"
             >
-              Open Buy Orders →
+              Browse Buy Leads →
             </a>
           </div>
 
@@ -603,11 +603,11 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
                 </div>
 
                 <a
-                  href="https://tradeheaven.net/open-orders"
+                  href="https://tradeheaven.net/buy-leads"
                   onClick={handleOpenOrdersClick}
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-bold transition-colors shrink-0"
                 >
-                  Browse Verified Live Buy Orders on Trade Heaven
+                  Browse Verified Buy Leads on Trade Heaven
                   <ArrowRight className="w-4 h-4" />
                 </a>
               </section>
@@ -784,11 +784,11 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
               </p>
             </div>
             <a
-              href="https://tradeheaven.net/open-orders"
+              href="https://tradeheaven.net/buy-leads"
               onClick={handleOpenOrdersClick}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-bold transition-colors shrink-0"
             >
-              Browse Verified Live Buy Orders on Trade Heaven
+              Browse Verified Buy Leads on Trade Heaven
               <ArrowRight className="w-4 h-4" />
             </a>
           </section>

@@ -201,11 +201,6 @@ export const TradeHeavenFooter: React.FC<Props> = ({
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('OPEN_BUY_ORDERS')} className="hover:text-blue-600 transition-colors text-left font-semibold text-blue-700 cursor-pointer">
-                  Open Buy Orders
-                </button>
-              </li>
-              <li>
                 <button onClick={() => onNavigate('TRADE_TOOLS')} className="hover:text-blue-600 transition-colors text-left cursor-pointer">
                   {t('incotermsNav')}
                 </button>

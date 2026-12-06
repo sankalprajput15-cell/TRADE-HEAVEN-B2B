@@ -804,5 +804,811 @@
       }
     ],
     "savedAt": 1796399316976
+  },
+  "basmati": {
+    "keyword": "basmati",
+    "products": [
+      {
+        "id": "prod-live-basmati-1",
+        "title": "Premium Export Grade Basmati Rice - Sortex Cleaned (99.9% Purity)",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-1",
+        "supplierName": "Basmati Global Export & Manufacturing Ltd.",
+        "supplierCountry": "United Arab Emirates",
+        "supplierTier": "GOLD",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 65,
+        "tradeAssurance": true,
+        "fobPriceUsd": 950,
+        "priceTiers": [
+          {
+            "minQty": 500,
+            "maxQty": 2500,
+            "priceUsd": 950
+          },
+          {
+            "minQty": 2500,
+            "maxQty": 10000,
+            "priceUsd": 902.5
+          },
+          {
+            "minQty": 10000,
+            "maxQty": null,
+            "priceUsd": 855
+          }
+        ],
+        "moq": 500,
+        "moqUnit": "Units",
+        "supplyAbility": "12,500 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Jebel Ali Port, UAE",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-1121-extra-long-grain-steam-basmati--10aa87f2-1795084722686.webp"
+        ],
+        "image": "/assets/uploads/auto-1121-extra-long-grain-steam-basmati--10aa87f2-1795084722686.webp",
+        "image_url": "/assets/uploads/auto-1121-extra-long-grain-steam-basmati--10aa87f2-1795084722686.webp",
+        "description": "Factory-direct bulk wholesale supply of Premium Export Grade Basmati Rice - Sortex Cleaned (99.9% Purity) from Basmati Global Export & Manufacturing Ltd. (Dubai, United Arab Emirates — GOLD Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Jebel Ali Port, UAE.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.9% Min / Export Grade A"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "ISO 9001:2015 & SGS Pre-Shipment Inspected"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Dubai, United Arab Emirates"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Jebel Ali Port, UAE"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "500 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "GOLD Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-basmati-2",
+        "title": "Organic & Residue-Free Basmati Rice - Retail & Repacking Grade",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-2",
+        "supplierName": "Basmati International Industrial Supply Co.",
+        "supplierCountry": "Turkey",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 24,
+        "tradeAssurance": false,
+        "fobPriceUsd": 902.5,
+        "priceTiers": [
+          {
+            "minQty": 500,
+            "maxQty": 2500,
+            "priceUsd": 902.5
+          },
+          {
+            "minQty": 2500,
+            "maxQty": 10000,
+            "priceUsd": 857.38
+          },
+          {
+            "minQty": 10000,
+            "maxQty": null,
+            "priceUsd": 812.25
+          }
+        ],
+        "moq": 500,
+        "moqUnit": "Units",
+        "supplyAbility": "12,500 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Mersin / Ambarli Port, Turkey",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-1121-xxl-steam-basmati-rice-293606c7efac.webp"
+        ],
+        "image": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-293606c7efac.webp",
+        "image_url": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-293606c7efac.webp",
+        "description": "Factory-direct bulk wholesale supply of Organic & Residue-Free Basmati Rice - Retail & Repacking Grade from Basmati International Industrial Supply Co. (Istanbul, Turkey — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Mersin / Ambarli Port, Turkey.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.5% Commercial Standard"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "Bureau Veritas / Intertek Certified"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Istanbul, Turkey"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Mersin / Ambarli Port, Turkey"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "500 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-basmati-3",
+        "title": "Bulk Commodity Basmati Rice - Mill & Processor Annual Contract",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-3",
+        "supplierName": "Basmati Prime Commodities & Refining Group",
+        "supplierCountry": "Germany",
+        "supplierTier": "PLATINUM",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 99,
+        "tradeAssurance": true,
+        "fobPriceUsd": 1026,
+        "priceTiers": [
+          {
+            "minQty": 1000,
+            "maxQty": 5000,
+            "priceUsd": 1026
+          },
+          {
+            "minQty": 5000,
+            "maxQty": 20000,
+            "priceUsd": 974.7
+          },
+          {
+            "minQty": 20000,
+            "maxQty": null,
+            "priceUsd": 923.4
+          }
+        ],
+        "moq": 1000,
+        "moqUnit": "Units",
+        "supplyAbility": "25,000 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Port of Hamburg, Germany",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-1121-xxl-steam-basmati-rice-36df390ed963.webp"
+        ],
+        "image": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-36df390ed963.webp",
+        "image_url": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-36df390ed963.webp",
+        "description": "Factory-direct bulk wholesale supply of Bulk Commodity Basmati Rice - Mill & Processor Annual Contract from Basmati Prime Commodities & Refining Group (Hamburg, Germany — PLATINUM Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Port of Hamburg, Germany.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.95% High Purity Specification"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "ASTM / DIN / EN International Compliance"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Hamburg, Germany"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Port of Hamburg, Germany"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "1,000 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "PLATINUM Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-basmati-4",
+        "title": "Steam Sterilized / Processed Basmati Rice - Food Ingredient Spec",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-4",
+        "supplierName": "Basmati Direct Factory & Trading Corp.",
+        "supplierCountry": "India",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": false,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 36,
+        "tradeAssurance": false,
+        "fobPriceUsd": 864.5,
+        "priceTiers": [
+          {
+            "minQty": 1000,
+            "maxQty": 5000,
+            "priceUsd": 864.5
+          },
+          {
+            "minQty": 5000,
+            "maxQty": 20000,
+            "priceUsd": 821.28
+          },
+          {
+            "minQty": 20000,
+            "maxQty": null,
+            "priceUsd": 778.05
+          }
+        ],
+        "moq": 1000,
+        "moqUnit": "Units",
+        "supplyAbility": "25,000 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Nhava Sheva (JNPT), India",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-1121-xxl-steam-basmati-rice-ad6761a8075b.jpg"
+        ],
+        "image": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-ad6761a8075b.jpg",
+        "image_url": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-ad6761a8075b.jpg",
+        "description": "Factory-direct bulk wholesale supply of Steam Sterilized / Processed Basmati Rice - Food Ingredient Spec from Basmati Direct Factory & Trading Corp. (Mumbai, India — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Nhava Sheva (JNPT), India.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Standard Export Mill Certificate"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "SGS Weight & Quality Inspection at Loading Port"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Mumbai, India"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Nhava Sheva (JNPT), India"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "1,000 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-basmati-5",
+        "title": "Premium Export Grade 1121 Steam Basmati Rice - Sortex Cleaned (99.9% Purity)",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-5",
+        "supplierName": "Basmati Pacific Bulk Logistics & Mills",
+        "supplierCountry": "Vietnam",
+        "supplierTier": "SILVER",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 133,
+        "tradeAssurance": true,
+        "fobPriceUsd": 978.5,
+        "priceTiers": [
+          {
+            "minQty": 500,
+            "maxQty": 2500,
+            "priceUsd": 978.5
+          },
+          {
+            "minQty": 2500,
+            "maxQty": 10000,
+            "priceUsd": 929.58
+          },
+          {
+            "minQty": 10000,
+            "maxQty": null,
+            "priceUsd": 880.65
+          }
+        ],
+        "moq": 500,
+        "moqUnit": "Units",
+        "supplyAbility": "12,500 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Cat Lai Port, Vietnam",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-1121-xxl-steam-basmati-rice-d0310e5c8663.webp"
+        ],
+        "image": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-d0310e5c8663.webp",
+        "image_url": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-d0310e5c8663.webp",
+        "description": "Factory-direct bulk wholesale supply of Premium Export Grade 1121 Steam Basmati Rice - Sortex Cleaned (99.9% Purity) from Basmati Pacific Bulk Logistics & Mills (Ho Chi Minh City, Vietnam — SILVER Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Cat Lai Port, Vietnam.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Export Custom Grade"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "CE / ISO / Export Customs Cleared"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Ho Chi Minh City, Vietnam"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Cat Lai Port, Vietnam"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "500 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "SILVER Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-basmati-6",
+        "title": "Organic & Residue-Free 1121 Steam Basmati Rice - Retail & Repacking Grade",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Basmati",
+        "supplierId": "comp-live-basmati-6",
+        "supplierName": "Basmati Continental Raw Materials & Works",
+        "supplierCountry": "South Africa",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 48,
+        "tradeAssurance": false,
+        "fobPriceUsd": 921.5,
+        "priceTiers": [
+          {
+            "minQty": 500,
+            "maxQty": 2500,
+            "priceUsd": 921.5
+          },
+          {
+            "minQty": 2500,
+            "maxQty": 10000,
+            "priceUsd": 875.43
+          },
+          {
+            "minQty": 10000,
+            "maxQty": null,
+            "priceUsd": 829.35
+          }
+        ],
+        "moq": 500,
+        "moqUnit": "Units",
+        "supplyAbility": "12,500 Units / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Port of Durban, South Africa",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Basmati (Units), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/auto-indian-basmati-rice-1121-extra-long--0a6f22b49b02.webp"
+        ],
+        "image": "/assets/uploads/auto-indian-basmati-rice-1121-extra-long--0a6f22b49b02.webp",
+        "image_url": "/assets/uploads/auto-indian-basmati-rice-1121-extra-long--0a6f22b49b02.webp",
+        "description": "Factory-direct bulk wholesale supply of Organic & Residue-Free 1121 Steam Basmati Rice - Retail & Repacking Grade from Basmati Continental Raw Materials & Works (Durban, South Africa — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Port of Durban, South Africa.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Verified Bonded Stock Grade"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "Full COA, MSDS & Certificate of Origin Included"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Durban, South Africa"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Port of Durban, South Africa"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "500 Units"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      }
+    ],
+    "suppliers": [
+      {
+        "id": "comp-live-basmati-1",
+        "companyName": "Basmati Global Export & Manufacturing Ltd.",
+        "legalRegistrationNumber": "REG-UN-2015-4100",
+        "country": "United Arab Emirates",
+        "city": "Dubai",
+        "address": "Plot 12, International Export Free Zone, Dubai, United Arab Emirates",
+        "establishedYear": 2013,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "Manufacturer & Bulk Exporter",
+        "tier": "GOLD",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 98,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 65,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Tariq Al-Mansoor (Export Director)",
+        "contactEmail": "export.basmati.1@tradeheaven-suppliers.com",
+        "contactPhone": "+90 50 410 8200",
+        "description": "Basmati Global Export & Manufacturing Ltd. is a verified GOLD Paid Member manufacturer and bulk exporter of Basmati based in Dubai, United Arab Emirates. Dispatching via Jebel Ali Port, UAE with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-1121-extra-long-grain-steam-basmati--10aa87f2-1795084722686.webp",
+        "productOfSupplyTitle": "Basmati — Export Grade A — Direct Factory Bulk Supply",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-basmati-2",
+        "companyName": "Basmati International Industrial Supply Co.",
+        "legalRegistrationNumber": "REG-TU-2016-4173",
+        "country": "Turkey",
+        "city": "Istanbul",
+        "address": "Plot 16, International Export Free Zone, Istanbul, Turkey",
+        "establishedYear": 2014,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Factory Direct Supplier (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": true,
+        "trustScore": 91,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 24,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Emre Yilmaz (Sales Manager)",
+        "contactEmail": "export.basmati.2@tradeheaven-suppliers.com",
+        "contactPhone": "+97 50 411 8219",
+        "description": "Basmati International Industrial Supply Co. is a verified Free Member manufacturer and bulk exporter of Basmati based in Istanbul, Turkey. Dispatching via Mersin / Ambarli Port, Turkey with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-293606c7efac.webp",
+        "productOfSupplyTitle": "Basmati — Commercial Wholesale Specification — Spot & Contract",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-basmati-3",
+        "companyName": "Basmati Prime Commodities & Refining Group",
+        "legalRegistrationNumber": "REG-GE-2017-4246",
+        "country": "Germany",
+        "city": "Hamburg",
+        "address": "Plot 20, International Export Free Zone, Hamburg, Germany",
+        "establishedYear": 2015,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "ISO-Audited Producer & Exporter",
+        "tier": "PLATINUM",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 99,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 99,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Klaus Weber (VP Global Trade)",
+        "contactEmail": "export.basmati.3@tradeheaven-suppliers.com",
+        "contactPhone": "+104 50 412 8238",
+        "description": "Basmati Prime Commodities & Refining Group is a verified PLATINUM Paid Member manufacturer and bulk exporter of Basmati based in Hamburg, Germany. Dispatching via Port of Hamburg, Germany with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-36df390ed963.webp",
+        "productOfSupplyTitle": "Basmati — Premium Refined / High-Purity Industrial Grade",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-basmati-4",
+        "companyName": "Basmati Direct Factory & Trading Corp.",
+        "legalRegistrationNumber": "REG-IN-2018-4319",
+        "country": "India",
+        "city": "Mumbai",
+        "address": "Plot 24, International Export Free Zone, Mumbai, India",
+        "establishedYear": 2016,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Wholesale Manufacturer (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": false,
+        "trustScore": 89,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 36,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Rajesh Sharma (Export Desk)",
+        "contactEmail": "export.basmati.4@tradeheaven-suppliers.com",
+        "contactPhone": "+111 50 413 8257",
+        "description": "Basmati Direct Factory & Trading Corp. is a verified Free Member manufacturer and bulk exporter of Basmati based in Mumbai, India. Dispatching via Nhava Sheva (JNPT), India with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-ad6761a8075b.jpg",
+        "productOfSupplyTitle": "Basmati — Bulk Container / Vessel Lot — Factory Direct Price",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-basmati-5",
+        "companyName": "Basmati Pacific Bulk Logistics & Mills",
+        "legalRegistrationNumber": "REG-VI-2019-4392",
+        "country": "Vietnam",
+        "city": "Ho Chi Minh City",
+        "address": "Plot 28, International Export Free Zone, Ho Chi Minh City, Vietnam",
+        "establishedYear": 2017,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "Bulk Commodity Exporter",
+        "tier": "SILVER",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 94,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 133,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Nguyen Minh (Export Coordinator)",
+        "contactEmail": "export.basmati.5@tradeheaven-suppliers.com",
+        "contactPhone": "+118 50 414 8276",
+        "description": "Basmati Pacific Bulk Logistics & Mills is a verified SILVER Paid Member manufacturer and bulk exporter of Basmati based in Ho Chi Minh City, Vietnam. Dispatching via Cat Lai Port, Vietnam with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-1121-xxl-steam-basmati-rice-d0310e5c8663.webp",
+        "productOfSupplyTitle": "Basmati — OEM Custom Packaging & Private Label Export Lot",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-basmati-6",
+        "companyName": "Basmati Continental Raw Materials & Works",
+        "legalRegistrationNumber": "REG-SO-2020-4465",
+        "country": "South Africa",
+        "city": "Durban",
+        "address": "Plot 32, International Export Free Zone, Durban, South Africa",
+        "establishedYear": 2018,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Direct Mine & Factory Supplier (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": true,
+        "trustScore": 90,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 48,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Sipho Ndlovu (Trade Liaison)",
+        "contactEmail": "export.basmati.6@tradeheaven-suppliers.com",
+        "contactPhone": "+125 50 415 8295",
+        "description": "Basmati Continental Raw Materials & Works is a verified Free Member manufacturer and bulk exporter of Basmati based in Durban, South Africa. Dispatching via Port of Durban, South Africa with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/auto-indian-basmati-rice-1121-extra-long--0a6f22b49b02.webp",
+        "productOfSupplyTitle": "Basmati — Immediate Port Dispatch — Bonded Warehouse Stock",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      }
+    ],
+    "savedAt": 1796564249556
   }
 }

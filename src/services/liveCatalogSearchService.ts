@@ -32,39 +32,78 @@ function sanitizeLiveProductTitle(rawTitle?: string | null): string {
   return s;
 }
 
-function pickFallbackCatalogImage(hint: string, index: number): string {
+function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<string>): string {
   const lower = String(hint || '').toLowerCase();
   const tokens = lower.split(/[^a-z0-9]+/).filter(t => t.length >= 3);
   const pool = Array.isArray(MOCK_PRODUCTS) ? MOCK_PRODUCTS : [];
 
+  const isUnused = (url: string) => !usedImages || !usedImages.has(url);
+
+  // 1. Collect ALL unique token-matched product images from the catalog, scored by match strength
+  const scoredMatches: Array<{ img: string; score: number }> = [];
+  const seenCandidates = new Set<string>();
+
   for (const p of pool) {
-    const img = p?.images?.[0];
-    if (!isReliableCatalogImgUrl(img)) continue;
+    const imgs = [
+      ...(Array.isArray(p?.images) ? p.images : []),
+      (p as any)?.image,
+      (p as any)?.image_url
+    ].filter((u): u is string => isReliableCatalogImgUrl(u));
+    if (imgs.length === 0) continue;
+
     const text = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
-    if (tokens.some(tok => text.includes(tok))) {
-      return img!;
+    let score = 0;
+    for (const tok of tokens) {
+      if (text.includes(tok)) score += 1;
+    }
+    if (score > 0) {
+      for (const img of imgs) {
+        if (!seenCandidates.has(img)) {
+          seenCandidates.add(img);
+          scoredMatches.push({ img, score });
+        }
+      }
     }
   }
 
-  if (/(machin|cnc|excavator|factory|equipment|generator|welder|tractor|solar|motor)/i.test(lower)) {
-    return factoryMachineryHeroImg;
-  }
-  if (/(logistics|shipping|freight|cargo|container|port|fuel|diesel|crude|vessel)/i.test(lower)) {
-    return globalLogisticsHeroImg;
-  }
-  if (/(rice|sugar|wheat|corn|food|agro|coffee|oil|grain|metal|copper|steel|bulk)/i.test(lower)) {
-    return bulkTradeHeroImg;
+  scoredMatches.sort((a, b) => b.score - a.score);
+  const unusedMatched = scoredMatches.map(m => m.img).filter(isUnused);
+  if (unusedMatched.length > 0) {
+    const chosen = unusedMatched[Math.abs(index) % unusedMatched.length];
+    usedImages?.add(chosen);
+    return chosen;
   }
 
-  const verifiedUploads = pool.map(p => p?.images?.[0]).filter((u): u is string => isReliableCatalogImgUrl(u));
-  if (verifiedUploads.length > 0) {
-    return verifiedUploads[Math.abs(index) % verifiedUploads.length];
+  // 2. Collect unique category-diverse verified catalog uploads so each row gets its own distinct image
+  const verifiedUploads: string[] = [];
+  const seenUploads = new Set<string>();
+  for (const p of pool) {
+    const img = p?.images?.[0];
+    if (isReliableCatalogImgUrl(img) && !seenUploads.has(img!)) {
+      seenUploads.add(img!);
+      verifiedUploads.push(img!);
+    }
   }
-  return BUNDLED_CATALOG_FALLBACKS[Math.abs(index) % BUNDLED_CATALOG_FALLBACKS.length];
+
+  const hintSeed = hashSlug(lower || 'catalog');
+  const seedNum = parseInt(hintSeed.slice(0, 4), 36) || 0;
+  const unusedUploads = verifiedUploads.filter(isUnused);
+  if (unusedUploads.length > 0) {
+    const chosen = unusedUploads[(seedNum + Math.abs(index)) % unusedUploads.length];
+    usedImages?.add(chosen);
+    return chosen;
+  }
+
+  // 3. Final fallback across distinct bundled hero images
+  const unusedBundled = BUNDLED_CATALOG_FALLBACKS.filter(isUnused);
+  const fallbackPool = unusedBundled.length > 0 ? unusedBundled : BUNDLED_CATALOG_FALLBACKS;
+  const chosenFallback = fallbackPool[Math.abs(index) % fallbackPool.length];
+  usedImages?.add(chosenFallback);
+  return chosenFallback;
 }
 
-const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v3';
-const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v2';
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v4';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v3';
 const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v2';
 
 export interface SavedSearchBundle {
@@ -342,6 +381,7 @@ export function buildInstantSearchBundleForKeyword(
 
   const suppliers: CompanyProfile[] = [];
   const products: Product[] = [];
+  const usedBundleImages = new Set<string>();
 
   for (let i = 0; i < 6; i++) {
     const hub = EXPORTER_HUB_TEMPLATES[(parseInt(slug.slice(0, 3), 36) + i) % EXPORTER_HUB_TEMPLATES.length];
@@ -385,10 +425,16 @@ export function buildInstantSearchBundleForKeyword(
         ? candImgUrl
         : '';
 
-    const primaryImage =
-      existingOverride ||
-      safeCandImgUrl ||
-      pickFallbackCatalogImage(`${resolvedTitle} ${category}`, i);
+    let primaryImage = '';
+    if (existingOverride && !usedBundleImages.has(existingOverride)) {
+      primaryImage = existingOverride;
+      usedBundleImages.add(existingOverride);
+    } else if (safeCandImgUrl && !usedBundleImages.has(safeCandImgUrl)) {
+      primaryImage = safeCandImgUrl;
+      usedBundleImages.add(safeCandImgUrl);
+    } else {
+      primaryImage = pickFallbackCatalogImage(`${resolvedTitle} ${category}`, i, usedBundleImages);
+    }
 
     const isFree = hub.isFreeMember;
     const memberLabel = isFree ? 'Free Member' : `${hub.tier} Paid Member`;
