@@ -197,15 +197,25 @@ export const BuyLeadsView: React.FC<Props> = ({
   const scannedKeywordsRef = useRef<Set<string>>(new Set());
   const activeScanTokenRef = useRef(0);
 
+  const lastDispatchedSearchRef = useRef<string>(sanitizeSearchKeyword(initialSearch || ''));
+
   useEffect(() => {
     if (Array.isArray(propRfqs) && propRfqs.length > 0) {
-      setRfqs(prev => sortRfqsRealFirst(mergeRfqLists(prev, propRfqs)));
+      setRfqs(prev => {
+        const merged = mergeRfqLists(prev, propRfqs);
+        if (merged.length === prev.length) return prev;
+        return sortRfqsRealFirst(merged);
+      });
     }
   }, [propRfqs]);
 
   useEffect(() => {
     if (initialSearch !== undefined && initialSearch !== '') {
-      setSearchTerm(sanitizeSearchKeyword(initialSearch));
+      const cleaned = sanitizeSearchKeyword(initialSearch);
+      if (cleaned !== lastDispatchedSearchRef.current) {
+        lastDispatchedSearchRef.current = cleaned;
+        setSearchTerm(cleaned);
+      }
     }
   }, [initialSearch]);
 
@@ -213,7 +223,9 @@ export const BuyLeadsView: React.FC<Props> = ({
     const handleSearchSync = (e: Event) => {
       const q = (e as CustomEvent<{ query?: string }>)?.detail?.query;
       if (typeof q === 'string') {
-        setSearchTerm(sanitizeSearchKeyword(q));
+        const cleaned = sanitizeSearchKeyword(q);
+        lastDispatchedSearchRef.current = cleaned;
+        setSearchTerm(cleaned);
       }
     };
     window.addEventListener('tradeheaven_search_submitted', handleSearchSync);
@@ -222,46 +234,50 @@ export const BuyLeadsView: React.FC<Props> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const cleanSearch = sanitizeSearchKeyword(searchTerm);
-    const url = new URL(window.location.href);
-    if (!url.searchParams.get('view')) {
-      url.searchParams.set('view', 'BUY_LEADS');
-    }
-    if (cleanSearch) {
-      url.searchParams.set('q', cleanSearch);
-      url.searchParams.delete('search');
-      url.searchParams.delete('query');
-      url.searchParams.delete('keyword');
-    } else {
-      url.searchParams.delete('q');
-      url.searchParams.delete('search');
-      url.searchParams.delete('query');
-      url.searchParams.delete('keyword');
-    }
-    if (selectedCategory && selectedCategory !== 'ALL') {
-      url.searchParams.set('category', selectedCategory);
-    } else {
-      url.searchParams.delete('category');
-      url.searchParams.delete('cat');
-    }
-    if (selectedCountry && selectedCountry !== 'ALL') {
-      url.searchParams.set('country', selectedCountry);
-    } else {
-      url.searchParams.delete('country');
-    }
-    if (url.toString() !== window.location.href) {
-      window.history.replaceState({}, '', url.toString());
-    }
-    window.dispatchEvent(
-      new CustomEvent('tradeheaven_active_search_changed', {
-        detail: {
-          query: cleanSearch,
-          category: selectedCategory,
-          country: selectedCountry,
-          view: 'BUY_LEADS'
-        }
-      })
-    );
+    const timer = window.setTimeout(() => {
+      const cleanSearch = sanitizeSearchKeyword(searchTerm);
+      lastDispatchedSearchRef.current = cleanSearch;
+      const url = new URL(window.location.href);
+      if (!url.searchParams.get('view')) {
+        url.searchParams.set('view', 'BUY_LEADS');
+      }
+      if (cleanSearch) {
+        url.searchParams.set('q', cleanSearch);
+        url.searchParams.delete('search');
+        url.searchParams.delete('query');
+        url.searchParams.delete('keyword');
+      } else {
+        url.searchParams.delete('q');
+        url.searchParams.delete('search');
+        url.searchParams.delete('query');
+        url.searchParams.delete('keyword');
+      }
+      if (selectedCategory && selectedCategory !== 'ALL') {
+        url.searchParams.set('category', selectedCategory);
+      } else {
+        url.searchParams.delete('category');
+        url.searchParams.delete('cat');
+      }
+      if (selectedCountry && selectedCountry !== 'ALL') {
+        url.searchParams.set('country', selectedCountry);
+      } else {
+        url.searchParams.delete('country');
+      }
+      if (url.toString() !== window.location.href) {
+        window.history.replaceState({}, '', url.toString());
+      }
+      window.dispatchEvent(
+        new CustomEvent('tradeheaven_active_search_changed', {
+          detail: {
+            query: cleanSearch,
+            category: selectedCategory,
+            country: selectedCountry,
+            view: 'BUY_LEADS'
+          }
+        })
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [searchTerm, selectedCategory, selectedCountry]);
 
   const handleOpenLeadAccessModal = (rfq: RfqRequirement) => {

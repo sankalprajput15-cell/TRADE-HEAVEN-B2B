@@ -478,7 +478,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
   return (
     <div
       id="hero-omnibar-results-popover"
-      className="absolute top-full left-0 right-0 mt-2.5 z-40 bg-white text-slate-900 border border-slate-200 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 max-h-[min(56vh,460px)] flex flex-col focus:outline-none"
+      className="absolute top-full left-0 right-0 mt-2.5 z-40 bg-white text-slate-900 border border-slate-200 rounded-3xl shadow-2xl overflow-hidden max-h-[min(56vh,460px)] flex flex-col focus:outline-none"
     >
       {/* Header with Search Query & Filter Tabs */}
       <div className="shrink-0 p-3.5 sm:p-4 bg-slate-900 text-white border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -955,7 +955,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(activeFilter === 'ALL' ? searchResults.products.slice(0, 4) : searchResults.products).map(prod => {
+                  {(activeFilter === 'ALL' ? searchResults.products.slice(0, 4) : searchResults.products).map((prod, idx) => {
                     const realisticSpec = resolveRealisticB2bMoq(prod);
                     const tierPrice = prod.priceTiers && prod.priceTiers[0] ? Number(prod.priceTiers[0].priceUsd || 0) : 0;
                     const unitPrice = tierPrice > 0 ? tierPrice : (Number(prod.fobPriceUsd || 0) > 0 ? Number(prod.fobPriceUsd) : realisticSpec.benchmarkUnitPriceUsd);
@@ -963,7 +963,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                     const unitLabel = realisticSpec.unit;
                     return (
                       <div
-                        key={prod.id}
+                        key={`hero-prod-slot-${idx}`}
                         onClick={() => onSelectProduct(prod)}
                         className="p-3 rounded-2xl border border-slate-200/90 hover:border-sky-500 hover:bg-sky-50/30 transition-all cursor-pointer flex items-center gap-3.5 group/item bg-white shadow-2xs hover:shadow-sm overflow-hidden"
                       >
@@ -974,6 +974,7 @@ export const HeroSearchPopover: React.FC<HeroSearchPopoverProps> = ({
                             productTitle={prod.title}
                             category={prod.category}
                             productId={prod.id}
+                            isThumbnail={true}
                             className="w-full h-full object-cover group-hover/item:scale-105 transition-transform"
                           />
                         </div>

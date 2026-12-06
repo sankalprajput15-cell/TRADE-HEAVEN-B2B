@@ -913,7 +913,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
     <div
       role="listbox"
       aria-label="Real-time search suggestions for categories, products, suppliers, and RFQ leads"
-      className={`bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl overflow-hidden overflow-x-hidden z-50 animate-in fade-in slide-in-from-top-1 duration-150 ${className}`}
+      className={`bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl overflow-hidden overflow-x-hidden z-50 ${className}`}
     >
       {/* Top Status Bar */}
       <div className="px-3.5 py-2 bg-slate-900 text-white flex items-center justify-between gap-2 text-[11px] min-w-0">
@@ -1139,7 +1139,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
 
                   return (
                     <button
-                      key={prod.id}
+                      key={`autosuggest-prod-slot-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isHighlighted}
@@ -1269,14 +1269,14 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 space-y-0.5">
-                {visibleCategories.map((cat) => {
+                {visibleCategories.map((cat, idx) => {
                   runningIndex += 1;
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
 
                   return (
                     <button
-                      key={cat.id}
+                      key={`autosuggest-cat-slot-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isHighlighted}
@@ -1336,7 +1336,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 space-y-0.5">
-                {visibleSuppliers.map((supp) => {
+                {visibleSuppliers.map((supp, idx) => {
                   runningIndex += 1;
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
@@ -1346,7 +1346,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
 
                   return (
                     <button
-                      key={supp.id}
+                      key={`autosuggest-supp-slot-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isHighlighted}
@@ -1413,7 +1413,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 space-y-1">
-                {visibleRfqs.map((rfq) => {
+                {visibleRfqs.map((rfq, idx) => {
                   runningIndex += 1;
                   const itemIndex = runningIndex;
                   const isHighlighted = activeIndex === itemIndex;
@@ -1422,7 +1422,7 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
 
                   return (
                     <div
-                      key={rfq.id}
+                      key={`autosuggest-rfq-slot-${idx}`}
                       role="option"
                       aria-selected={isHighlighted}
                       onMouseDown={(e) => {

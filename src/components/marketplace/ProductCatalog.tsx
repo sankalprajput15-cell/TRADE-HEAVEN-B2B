@@ -235,12 +235,18 @@ export const ProductCatalog: React.FC<Props> = ({
     }
   }, [propCategory]);
 
+  const lastDispatchedSearchRef = useRef<string>(sanitizeSearchKeyword(initialSearch || ''));
+
   useEffect(() => {
     if (initialCategory) {
       setInternalCategory(initialCategory);
     }
     if (initialSearch !== undefined) {
-      setSearchTerm(sanitizeSearchKeyword(initialSearch));
+      const cleaned = sanitizeSearchKeyword(initialSearch);
+      if (cleaned !== lastDispatchedSearchRef.current) {
+        lastDispatchedSearchRef.current = cleaned;
+        setSearchTerm(cleaned);
+      }
     }
   }, [initialCategory, initialSearch]);
 
@@ -248,7 +254,9 @@ export const ProductCatalog: React.FC<Props> = ({
     const handleSearchSubmitted = (e: Event) => {
       const q = (e as CustomEvent<{ query?: string }>)?.detail?.query;
       if (typeof q === 'string') {
-        setSearchTerm(sanitizeSearchKeyword(q));
+        const cleaned = sanitizeSearchKeyword(q);
+        lastDispatchedSearchRef.current = cleaned;
+        setSearchTerm(cleaned);
       }
     };
     window.addEventListener('tradeheaven_search_submitted', handleSearchSubmitted);
@@ -259,40 +267,44 @@ export const ProductCatalog: React.FC<Props> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const cleanSearch = sanitizeSearchKeyword(searchTerm);
-    const url = new URL(window.location.href);
-    const currentView = url.searchParams.get('view');
-    if (currentView === 'PRODUCT_DIRECTORY' || (!currentView && cleanSearch)) {
-      if (cleanSearch) {
-        url.searchParams.set('q', cleanSearch);
-        url.searchParams.delete('search');
-        url.searchParams.delete('query');
-        url.searchParams.delete('keyword');
-      } else {
-        url.searchParams.delete('q');
-        url.searchParams.delete('search');
-        url.searchParams.delete('query');
-        url.searchParams.delete('keyword');
-      }
-      if (activeCategory && activeCategory !== 'ALL') {
-        url.searchParams.set('category', activeCategory);
-      } else {
-        url.searchParams.delete('category');
-        url.searchParams.delete('cat');
-      }
-      if (url.toString() !== window.location.href) {
-        window.history.replaceState({}, '', url.toString());
-      }
-    }
-    window.dispatchEvent(
-      new CustomEvent('tradeheaven_active_search_changed', {
-        detail: {
-          query: cleanSearch,
-          category: activeCategory,
-          view: 'PRODUCT_DIRECTORY'
+    const timer = window.setTimeout(() => {
+      const cleanSearch = sanitizeSearchKeyword(searchTerm);
+      lastDispatchedSearchRef.current = cleanSearch;
+      const url = new URL(window.location.href);
+      const currentView = url.searchParams.get('view');
+      if (currentView === 'PRODUCT_DIRECTORY' || (!currentView && cleanSearch)) {
+        if (cleanSearch) {
+          url.searchParams.set('q', cleanSearch);
+          url.searchParams.delete('search');
+          url.searchParams.delete('query');
+          url.searchParams.delete('keyword');
+        } else {
+          url.searchParams.delete('q');
+          url.searchParams.delete('search');
+          url.searchParams.delete('query');
+          url.searchParams.delete('keyword');
         }
-      })
-    );
+        if (activeCategory && activeCategory !== 'ALL') {
+          url.searchParams.set('category', activeCategory);
+        } else {
+          url.searchParams.delete('category');
+          url.searchParams.delete('cat');
+        }
+        if (url.toString() !== window.location.href) {
+          window.history.replaceState({}, '', url.toString());
+        }
+      }
+      window.dispatchEvent(
+        new CustomEvent('tradeheaven_active_search_changed', {
+          detail: {
+            query: cleanSearch,
+            category: activeCategory,
+            view: 'PRODUCT_DIRECTORY'
+          }
+        })
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [searchTerm, activeCategory]);
 
   const handleCategorySelect = (cat: string) => {

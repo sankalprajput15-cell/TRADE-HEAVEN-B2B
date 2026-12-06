@@ -1095,9 +1095,21 @@ const MainApp: React.FC = () => {
         url.searchParams.delete('country');
       }
 
-      // Only push if the URL actually changed to prevent infinite loops with popstate
+      // Use replaceState if we are still on the same view/path and only search/filter query params changed,
+      // preventing iframe history bridge flashes during search typing
       if (url.toString() !== window.location.href) {
-        window.history.pushState({}, '', url.toString());
+        const currentUrl = new URL(window.location.href);
+        const sameViewAndPath =
+          currentUrl.pathname === url.pathname &&
+          currentUrl.searchParams.get('view') === url.searchParams.get('view') &&
+          currentUrl.searchParams.get('product') === url.searchParams.get('product') &&
+          currentUrl.searchParams.get('rfq') === url.searchParams.get('rfq') &&
+          currentUrl.searchParams.get('storefront') === url.searchParams.get('storefront');
+        if (sameViewAndPath) {
+          window.history.replaceState({}, '', url.toString());
+        } else {
+          window.history.pushState({}, '', url.toString());
+        }
       }
     }
   }, [activeView, selectedBlogSlug, storefrontCompanyId, selectedProduct, selectedRfqForModal, selectedBuyerId, catalogCategory, catalogSearch]);
@@ -3033,7 +3045,11 @@ const MainApp: React.FC = () => {
         }}
         onOpenUpgradeModal={handleOpenMembershipUpgradeModal}
         onRfqsUpdated={(updatedRfqs) => {
-          setRfqs(sortRfqsRealFirst(updatedRfqs));
+          setRfqs(prev => {
+            const merged = mergeRfqLists(prev, updatedRfqs);
+            if (merged.length === prev.length) return prev;
+            return sortRfqsRealFirst(merged);
+          });
         }}
         onOpenStorefront={(companyId) => {
           handleOpenStorefront(companyId);
@@ -3260,7 +3276,11 @@ const MainApp: React.FC = () => {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                       onRfqsUpdated={(updatedRfqs) => {
-                        setRfqs(prev => sortRfqsRealFirst(mergeRfqLists(prev, updatedRfqs)));
+                        setRfqs(prev => {
+                          const merged = mergeRfqLists(prev, updatedRfqs);
+                          if (merged.length === prev.length) return prev;
+                          return sortRfqsRealFirst(merged);
+                        });
                       }}
                       showMatchedRfqs={true}
                       selectedCategory={catalogCategory}
@@ -3407,7 +3427,11 @@ const MainApp: React.FC = () => {
                     rfqs={rfqs}
                     products={products}
                     onRfqsUpdated={(updatedRfqs) => {
-                      setRfqs(prev => sortRfqsRealFirst(mergeRfqLists(prev, updatedRfqs)));
+                      setRfqs(prev => {
+                        const merged = mergeRfqLists(prev, updatedRfqs);
+                        if (merged.length === prev.length) return prev;
+                        return sortRfqsRealFirst(merged);
+                      });
                     }}
                   />
                 );

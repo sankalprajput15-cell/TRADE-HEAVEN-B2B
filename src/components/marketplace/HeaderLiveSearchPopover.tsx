@@ -144,9 +144,6 @@ export const HeaderLiveSearchPopover: React.FC<HeaderLiveSearchPopoverProps> = (
         if (result.rfqs.length > 0) {
           const merged = sortRfqsRealFirst(mergeRfqLists(result.rfqs, liveRfqsRef.current));
           onLiveRfqsChangeRef.current(merged);
-          if (onRfqsUpdatedRef.current) {
-            onRfqsUpdatedRef.current(merged);
-          }
         }
         if (result.insight) {
           setHeaderMarketInsight(result.insight);
@@ -158,7 +155,7 @@ export const HeaderLiveSearchPopover: React.FC<HeaderLiveSearchPopoverProps> = (
           setIsScanningRfqs(false);
         }
       }
-    }, 320);
+    }, 520);
 
     return () => {
       cancelled = true;
@@ -183,16 +180,20 @@ export const HeaderLiveSearchPopover: React.FC<HeaderLiveSearchPopoverProps> = (
       if (viewportLeft < 12) {
         viewportLeft = 12;
       }
-      setPopoverGeom({
-        left: Math.round(viewportLeft - rect.left),
-        width: Math.round(desiredW)
+      const nextLeft = Math.round(viewportLeft - rect.left);
+      const nextWidth = Math.round(desiredW);
+      setPopoverGeom(prev => {
+        if (prev && prev.left === nextLeft && prev.width === nextWidth) {
+          return prev;
+        }
+        return { left: nextLeft, width: nextWidth };
       });
     };
 
     updateGeom();
     window.addEventListener('resize', updateGeom);
     return () => window.removeEventListener('resize', updateGeom);
-  }, [searchTerm]);
+  }, []);
 
   return (
     <div

@@ -542,6 +542,36 @@ export function buildInstantSearchBundleForKeyword(
   };
 }
 
+let persistTimerId: ReturnType<typeof setTimeout> | null = null;
+let liveDiscoverTimerId: ReturnType<typeof setTimeout> | null = null;
+let latestRequestedLiveKey = '';
+
+function schedulePersistToLocalStorage(): void {
+  if (typeof window === 'undefined') return;
+  if (persistTimerId !== null) {
+    clearTimeout(persistTimerId);
+  }
+  persistTimerId = setTimeout(() => {
+    persistTimerId = null;
+    persistToLocalStorage();
+  }, 800);
+}
+
+function scheduleLiveDiscovery(rawQuery: string): void {
+  const normKey = normalizeSearchCacheKey(rawQuery);
+  if (!normKey || normKey.length < 3) return;
+  latestRequestedLiveKey = normKey;
+  if (liveDiscoverTimerId !== null) {
+    clearTimeout(liveDiscoverTimerId);
+  }
+  liveDiscoverTimerId = setTimeout(() => {
+    liveDiscoverTimerId = null;
+    if (latestRequestedLiveKey === normKey) {
+      void discoverAndSaveLiveCatalog(rawQuery);
+    }
+  }, 450);
+}
+
 export function getSavedLiveProducts(): Product[] {
   hydrateFromLocalStorage();
   return Array.from(memoryProductsMap.values());
@@ -552,23 +582,29 @@ export function getSavedLiveSuppliers(): CompanyProfile[] {
   return Array.from(memorySuppliersMap.values());
 }
 
-export function saveSearchBundleToCache(bundle: SavedSearchBundle): void {
+export function saveSearchBundleToCache(bundle: SavedSearchBundle, persistImmediately = false): void {
   hydrateFromLocalStorage();
   if (!bundle || !bundle.normalizedKeyword) return;
   memorySearchCache.set(bundle.normalizedKeyword, bundle);
-  bundle.products.forEach(p => {
-    if (p?.id) memoryProductsMap.set(p.id, p);
-  });
-  bundle.suppliers.forEach(s => {
-    if (s?.id) memorySuppliersMap.set(s.id, s);
-  });
-  persistToLocalStorage();
+  // Only add completed/live-fetched bundles to the global cross-query product/supplier pools so partial keystrokes ("ba", "bas", "basm") never pollute global results
+  if (bundle.liveFetched) {
+    bundle.products.forEach(p => {
+      if (p?.id) memoryProductsMap.set(p.id, p);
+    });
+    bundle.suppliers.forEach(s => {
+      if (s?.id) memorySuppliersMap.set(s.id, s);
+    });
+    if (persistImmediately) {
+      persistToLocalStorage();
+    } else {
+      schedulePersistToLocalStorage();
+    }
+  }
 }
 
 /**
  * Synchronously returns cached or freshly synthesized products & suppliers for any search query
- * in 0ms (so the second time someone searches, it returns immediately from saved cache without thinking),
- * and triggers background live discovery if not yet live-enriched.
+ * in 0ms without synchronous localStorage writes or un-debounced network floods during typing.
  */
 export function getOrCreateInstantSearchBundle(rawQuery: string): SavedSearchBundle | null {
   hydrateFromLocalStorage();
@@ -578,21 +614,21 @@ export function getOrCreateInstantSearchBundle(rawQuery: string): SavedSearchBun
   const existing = memorySearchCache.get(normKey);
   if (existing) {
     if (!existing.liveFetched) {
-      void discoverAndSaveLiveCatalog(rawQuery);
+      scheduleLiveDiscovery(rawQuery);
     }
     return existing;
   }
 
   const instantBundle = buildInstantSearchBundleForKeyword(rawQuery);
-  saveSearchBundleToCache(instantBundle);
-  void discoverAndSaveLiveCatalog(rawQuery);
+  memorySearchCache.set(normKey, instantBundle);
+  scheduleLiveDiscovery(rawQuery);
   return instantBundle;
 }
 
 /**
  * Fetches live product & supplier details from the backend (/api/v1/search/live-discover),
  * automatically saves them to memory + localStorage for instant second-time searches,
- * and notifies active components.
+ * and notifies active components without swapping stable images mid-typing.
  */
 export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<SavedSearchBundle | null> {
   hydrateFromLocalStorage();
@@ -618,10 +654,24 @@ export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<Save
       if (res.ok) {
         const data = await res.json().catch(() => null);
         if (data && data.success && Array.isArray(data.products) && data.products.length > 0) {
+          // Keep any already-rendered instant product images stable so thumbnails never swap/flicker after typing
+          const stabilizedProducts: Product[] = data.products.map((liveProd: Product, idx: number) => {
+            const prevImg = cached?.products?.[idx]?.images?.[0];
+            if (prevImg && isReliableCatalogImgUrl(prevImg)) {
+              return {
+                ...liveProd,
+                images: [prevImg, ...(Array.isArray(liveProd.images) ? liveProd.images.filter(u => u !== prevImg) : [])],
+                image: prevImg,
+                image_url: prevImg
+              };
+            }
+            return liveProd;
+          });
+
           const liveBundle: SavedSearchBundle = {
             keyword: rawQuery.trim(),
             normalizedKeyword: normKey,
-            products: data.products,
+            products: stabilizedProducts,
             suppliers: Array.isArray(data.suppliers) && data.suppliers.length > 0
               ? data.suppliers
               : (cached?.suppliers || buildInstantSearchBundleForKeyword(rawQuery).suppliers),
@@ -629,13 +679,6 @@ export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<Save
             savedAt: Date.now()
           };
           saveSearchBundleToCache(liveBundle);
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('tradeheaven_live_catalog_updated', {
-                detail: { keyword: rawQuery.trim(), normalizedKeyword: normKey, bundle: liveBundle }
-              })
-            );
-          }
           return liveBundle;
         }
       }
