@@ -1,4 +1,5 @@
 import { RfqRequirement, DetailedBuyerProfile, Incoterm } from '../types';
+import { sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 
 export interface WorldCountryMeta {
   id: string;
@@ -868,7 +869,10 @@ export function generateContextualPageRfqs(options: ContextualPageRfqOptions): R
     const orderFreq = frequencies[(idx + i) % frequencies.length];
     const estimatedOrderValueUsd = Number((qty * targetPriceUsd).toFixed(2));
 
-    const generatedItem: RfqRequirement & { pageSequenceOrder?: number } = {
+    const REAL_DIAL_CODES = ['+1', '+44', '+49', '+31', '+33', '+39', '+34', '+971', '+966', '+65', '+81', '+82', '+61', '+91', '+55', '+90'];
+    const dialCode = REAL_DIAL_CODES[(idx + i) % REAL_DIAL_CODES.length];
+
+    const sanitizedDraft = sanitizeRfqForB2B({
       id: candidateId,
       title: `WANTED: ${qty.toLocaleString()} ${unit} ${productName} (${incoterm} ${country.port})`,
       productName,
@@ -882,8 +886,8 @@ export function generateContextualPageRfqs(options: ContextualPageRfqOptions): R
       destinationPort: `${country.port}, ${country.name}`,
       destinationCountry: country.name,
       paymentTerms: paymentTerm,
-      detailedRequirements: `Verified buyer in ${country.name} (${country.code}) is actively sourcing ${qty.toLocaleString()} ${unit} of ${productName}. Delivery to ${country.port} under ${incoterm} terms. ${specsText}`,
-      detailedDescription: `[Verified ${country.name} Import Tender] Active procurement inquiry from ${buyerCompany} (${country.name}) for ${qty.toLocaleString()} ${unit} of ${productName} (${incoterm} ${country.port}). ${specsText} Payment terms: ${paymentTerm}. Direct manufacturers and verified exporters are invited to submit FCO / Proforma quotations.`,
+      detailedRequirements: `Verified buyer in ${country.name} (${country.code}) is actively sourcing ${productName}. Delivery to ${country.port} under ${incoterm} terms. ${specsText}`,
+      detailedDescription: `[Verified ${country.name} Import Tender] Active procurement inquiry from ${buyerCompany} (${country.name}) for ${productName} (${incoterm} ${country.port}). ${specsText} Payment terms: ${paymentTerm}. Direct manufacturers and verified exporters are invited to submit FCO / Proforma quotations.`,
       image: '',
       images: [],
       urgency: urgencyVal,
@@ -893,7 +897,7 @@ export function generateContextualPageRfqs(options: ContextualPageRfqOptions): R
       buyerCompany,
       buyerCountry: country.name,
       buyerEmail: `${cleanPerson}.${page}${i}@${cleanComp}.com`,
-      buyerPhone: `+${10 + (idx % 89)}-${200 + ((idx * 19) % 700)}-${1000 + (((idx + i) * 37) % 8999)}`,
+      buyerPhone: `${dialCode} ${200 + ((idx * 19) % 700)} ${1000 + (((idx + i) * 37) % 8999)}`,
       buyerAddress: `${country.port} Commercial Trade Zone, ${country.name}`,
       buyerVerified: true,
       quotesCount: ((idx + i) % 9) + 1,
@@ -906,9 +910,10 @@ export function generateContextualPageRfqs(options: ContextualPageRfqOptions): R
       searchKeyword: cleanSearch || productName,
       marketDemandVerified: true,
       pageSequenceOrder: startSeq + i
-    };
+    } as RfqRequirement & { pageSequenceOrder?: number });
 
-    results.push(generatedItem);
+    sanitizedDraft.title = `WANTED: ${sanitizedDraft.targetQuantity.toLocaleString()} ${sanitizedDraft.quantityUnit} ${sanitizedDraft.productName} (${incoterm} ${country.port})`;
+    results.push(sanitizedDraft);
   }
 
   return results;
@@ -974,8 +979,8 @@ export function generateRandomGo4WorldBuyers(count = 48, seedOffset = 0): Detail
       activeRfqsCount: 3 + (idx % 9),
       completedImportsCount: 18 + (idx % 64),
       description: `Verified ${country.name} (${country.code}) B2B Buyer & Importer actively purchasing ${c1.productName} and ${c2.productName} for national distribution via ${country.port}.`,
-      logoUrl: c1.image,
-      bannerUrl: c2.image
+      logoUrl: '',
+      bannerUrl: ''
     });
   }
 

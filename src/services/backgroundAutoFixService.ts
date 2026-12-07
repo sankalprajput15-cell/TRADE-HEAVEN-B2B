@@ -328,6 +328,9 @@ class BackgroundAutoFixService {
       locked: boolean;
       serverVerified: boolean;
       deletedOldUrls?: string[];
+      sourceUrl?: string;
+      imageContentHash?: string;
+      pixelHash?: string;
     }> = [];
     let needsSiteContentRefresh = false;
     let deletedCountDelta = 0;
@@ -364,7 +367,10 @@ class BackgroundAutoFixService {
           updatedBy: 'catalog-image-auditor',
           locked: true,
           serverVerified: true,
-          deletedOldUrls: delList
+          deletedOldUrls: delList,
+          ...(r.sourceUrl ? { sourceUrl: r.sourceUrl } : {}),
+          ...(r.imageContentHash ? { imageContentHash: r.imageContentHash } : {}),
+          ...(r.pixelHash ? { pixelHash: r.pixelHash } : {})
         });
       }
     }

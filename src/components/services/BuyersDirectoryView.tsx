@@ -11,6 +11,8 @@ import { SearchRegistrationGate } from '../common/SearchAutoSuggestDropdown';
 import { isPaidEntity } from '../../services/freeLeadService';
 import { CountryFlag } from '../common/CountryFlag';
 import { WORLD_COUNTRIES_LIST, generateRandomGo4WorldBuyers } from '../../data/worldCountriesAndBuyOrders';
+import { productImageManagerService } from '../../services/productImageManagerService';
+import { isGenericOrPlaceholderImageUrl } from '../../utils/imageUrlUtils';
 import { 
   Building2, 
   Search, 
@@ -46,6 +48,56 @@ interface Props {
   currentUser?: AuthUser | null;
   onOpenUpgradeModal?: () => void;
   initialSearch?: string;
+}
+
+const BUYER_MONOGRAM_PALETTES = [
+  'bg-slate-900 text-amber-300 border-slate-700',
+  'bg-blue-700 text-white border-blue-500',
+  'bg-emerald-700 text-white border-emerald-500',
+  'bg-indigo-700 text-white border-indigo-500',
+  'bg-cyan-800 text-cyan-50 border-cyan-600',
+  'bg-amber-700 text-white border-amber-500',
+  'bg-teal-800 text-teal-50 border-teal-600',
+  'bg-violet-800 text-violet-50 border-violet-600'
+];
+
+const BUYER_FALLBACK_VERIFIED_BANNERS = [
+  '/assets/uploads/category-machinery-industrial.jpg',
+  '/assets/uploads/category-agriculture-agro.jpg',
+  '/assets/uploads/category-automotive-ev.jpg',
+  '/assets/uploads/category-electronics-semiconductors.jpg',
+  '/assets/uploads/category-chemicals-polymers.jpg',
+  '/assets/uploads/category-textiles-garments.jpg',
+  '/assets/uploads/category-renewable-solar.jpg',
+  '/assets/uploads/category-medical-diagnostics.jpg',
+  '/assets/uploads/category-building-construction.jpg'
+];
+
+function hashBuyerKey(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function getCompanyInitials(name: string): string {
+  const words = String(name || 'TH')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  return (words[0] || 'TH').slice(0, 2).toUpperCase();
+}
+
+function isUsableBuyerCustomImage(url: string | undefined): boolean {
+  const clean = String(url || '').trim();
+  if (!clean) return false;
+  if (/images\.unsplash\.com|vecteezy_|placeholder|via\.placeholder|picsum\.photos/i.test(clean)) return false;
+  if (isGenericOrPlaceholderImageUrl(clean)) return false;
+  return true;
 }
 
 export const BuyersDirectoryView: React.FC<Props> = ({
@@ -282,7 +334,80 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {paginatedBuyers.map(buyer => (
+            {(() => {
+              // Build a deduplicated pool of real verified local catalog images so every buyer card displays a 100% unique banner with zero repeated fallbacks
+              const overrides = productImageManagerService.getState().overrides || {};
+              const seenUrl = new Set<string>();
+              const seenHash = new Set<string>();
+              const verifiedPool: Array<{ url: string; tokens: string }> = [];
+              for (const [key, ov] of Object.entries(overrides)) {
+                if (!ov?.primary) continue;
+                const cleanU = String(ov.primary).split('?')[0].trim();
+                if (!cleanU.startsWith('/assets/uploads/') || seenUrl.has(cleanU)) continue;
+                if (isGenericOrPlaceholderImageUrl(cleanU)) continue;
+                const cHash = String((ov as any).imageContentHash || '').trim();
+                const pxHash = String((ov as any).pixelHash || '').trim();
+                if ((cHash && seenHash.has(cHash)) || (pxHash && seenHash.has(`px:${pxHash}`))) continue;
+                seenUrl.add(cleanU);
+                if (cHash) seenHash.add(cHash);
+                if (pxHash) seenHash.add(`px:${pxHash}`);
+                verifiedPool.push({ url: cleanU, tokens: `${key} ${cleanU}`.toLowerCase() });
+              }
+              for (const fb of BUYER_FALLBACK_VERIFIED_BANNERS) {
+                if (!seenUrl.has(fb)) {
+                  seenUrl.add(fb);
+                  verifiedPool.push({ url: fb, tokens: fb.toLowerCase() });
+                }
+              }
+
+              const usedBannersOnPage = new Set<string>();
+              return paginatedBuyers.map(buyer => {
+                const rawBanner = isUsableBuyerCustomImage(buyer.bannerUrl)
+                  ? String(buyer.bannerUrl).split('?')[0].trim()
+                  : '';
+                let resolvedBanner = '';
+                if (rawBanner && !usedBannersOnPage.has(rawBanner)) {
+                  resolvedBanner = rawBanner;
+                } else if (verifiedPool.length > 0) {
+                  const catTokens = (buyer.targetCategories || [])
+                    .join(' ')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9\s]/g, ' ')
+                    .split(/\s+/)
+                    .filter(t => t.length >= 4 && !/wholesale|export|import|global|trading|products|supplies/.test(t));
+                  const seed = hashBuyerKey(`${buyer.id}:${buyer.companyName}`);
+                  // Prefer a verified image matching one of this buyer's target commodities/categories that has not been used on this page
+                  if (catTokens.length > 0) {
+                    const matched = verifiedPool.filter(
+                      p => !usedBannersOnPage.has(p.url) && catTokens.some(tk => p.tokens.includes(tk))
+                    );
+                    if (matched.length > 0) {
+                      resolvedBanner = matched[seed % matched.length].url;
+                    }
+                  }
+                  if (!resolvedBanner) {
+                    const start = seed % verifiedPool.length;
+                    for (let offset = 0; offset < verifiedPool.length; offset++) {
+                      const cand = verifiedPool[(start + offset) % verifiedPool.length].url;
+                      if (!usedBannersOnPage.has(cand)) {
+                        resolvedBanner = cand;
+                        break;
+                      }
+                    }
+                  }
+                }
+                if (resolvedBanner) {
+                  usedBannersOnPage.add(resolvedBanner);
+                }
+
+                const hasCustomLogo =
+                  isUsableBuyerCustomImage(buyer.logoUrl) &&
+                  !String(buyer.logoUrl).startsWith('/assets/uploads/trade-heaven-') &&
+                  !String(buyer.logoUrl).startsWith('/assets/uploads/auto-');
+                const initials = getCompanyInitials(buyer.companyName);
+                const paletteCls = BUYER_MONOGRAM_PALETTES[hashBuyerKey(buyer.companyName) % BUYER_MONOGRAM_PALETTES.length];
+
+                return (
             <div
               key={buyer.id}
               className="bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-blue-500 hover:shadow-lg transition-all flex flex-col justify-between shadow-sm"
@@ -294,7 +419,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                   className="relative h-36 w-full bg-slate-100 overflow-hidden cursor-pointer group"
                 >
                   <SafeImage
-                    src={buyer.bannerUrl || 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800&auto=format&fit=crop&q=80'}
+                    src={resolvedBanner}
                     alt={buyer.companyName}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
@@ -329,12 +454,21 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                     onClick={() => onOpenBuyerProfile(buyer.id)}
                     className="flex items-center gap-3 cursor-pointer"
                   >
-                    <SafeImage
-                      src={buyer.logoUrl}
-                      alt={buyer.companyName}
-                      type="logo"
-                      className="w-12 h-12 rounded-xl object-cover border-2 border-white bg-white -mt-10 shadow-md relative z-10"
-                    />
+                    {hasCustomLogo ? (
+                      <SafeImage
+                        src={buyer.logoUrl}
+                        alt={buyer.companyName}
+                        type="logo"
+                        className="w-12 h-12 rounded-xl object-cover border-2 border-white bg-white -mt-10 shadow-md relative z-10 shrink-0"
+                      />
+                    ) : (
+                      <div
+                        className={`w-12 h-12 rounded-xl border-2 border-white -mt-10 shadow-md relative z-10 shrink-0 flex items-center justify-center font-black text-sm tracking-tight ${paletteCls}`}
+                        aria-label={buyer.companyName}
+                      >
+                        {initials}
+                      </div>
+                    )}
                     <div>
                       <h3 className="font-bold text-sm text-slate-900 hover:text-blue-600 transition-colors line-clamp-1">
                         {buyer.companyName}
@@ -430,8 +564,10 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                 </button>
               </div>
             </div>
-          ))}
-        </div>
+                );
+              });
+            })()}
+          </div>
 
         {/* Pagination Bar */}
         <PaginationControls

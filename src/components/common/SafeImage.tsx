@@ -782,8 +782,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       const cleanOldTarget = normalizeProductAssetUrl(src || currentCandidate || '');
       const res = await productImageManagerService.uploadAndAssignImageFile(file, {
         targetFormat: 'webp',
-        autoWebpLossless: true,
-        quality: 0.92,
+        autoWebpLossless: false,
+        quality: 0.82,
         productId: productId || undefined,
         oldUrlToReplace: !productId && cleanOldTarget ? cleanOldTarget : undefined
       });
@@ -832,8 +832,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   };
 
   const showLiveButton = isLiveUploadActive && !disableLiveUpload && !isThumbnail && !isLogoOrAvatar;
-  const effectiveLoading = callerLoading || (priority || isThumbnail ? 'eager' : 'lazy');
-  const effectiveDecoding = callerDecoding || (priority || isThumbnail ? 'sync' : 'async');
+  const effectiveLoading = callerLoading || (priority ? 'eager' : 'lazy');
+  const effectiveDecoding = callerDecoding || (priority ? 'sync' : 'async');
   const effectiveFetchPriority = callerFetchPriority || (priority ? 'high' : undefined);
   const responsiveSrcSet = useMemo(() => {
     if (!currentCandidate || effectiveAttemptIndex > 0 || currentCandidate.startsWith('data:') || currentCandidate.startsWith('blob:')) {

@@ -1,4 +1,5 @@
 import { B2BTradeMetric, RfqRequirement, Incoterm } from '../types';
+import { sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 export type { B2BTradeMetric };
 
 export const GLOBAL_B2B_TRADE_METRICS: B2BTradeMetric[] = [
@@ -3306,5 +3307,5 @@ export const METRICS_DERIVED_RFQS: RfqRequirement[] = GLOBAL_B2B_TRADE_METRICS.f
     spamScore: 0.1
   };
 
-  return [rfq1, rfq2];
+  return [sanitizeRfqForB2B(rfq1), sanitizeRfqForB2B(rfq2)];
 });

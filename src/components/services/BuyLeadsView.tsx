@@ -8,6 +8,7 @@ import { EmptyState } from '../EmptyState';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
+import { singularizeUnit } from '../../utils/b2bTradeSanitizer';
 import { 
   Radio, 
   Search, 
@@ -1530,8 +1531,11 @@ export const BuyLeadsView: React.FC<Props> = ({
                       </div>
                       <div className="min-w-0 border-l border-slate-100 pl-2.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Target Price / Order Value</div>
-                        <div className="font-mono font-semibold text-emerald-700 truncate mt-0.5">
-                          {formatPrice(rfq.targetPriceUsd || 0)}
+                        <div
+                          className="font-mono font-semibold text-emerald-700 truncate mt-0.5"
+                          title={`Target: ${formatPrice(rfq.targetPriceUsd || 0)} per ${singularizeUnit(rfq.quantityUnit || 'Unit')}${estOrderValue > 0 ? ` • Est. Total Order: ${formatPrice(estOrderValue)}` : ''}`}
+                        >
+                          {formatPrice(rfq.targetPriceUsd || 0)}/{singularizeUnit(rfq.quantityUnit || 'Unit')}
                           {estOrderValue > 0 ? ` (${formatPrice(estOrderValue)})` : ''}
                         </div>
                       </div>

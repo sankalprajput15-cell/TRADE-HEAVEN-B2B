@@ -58,6 +58,9 @@ export interface SiteImageAutoFixRowResult {
   updatedAt?: string;
   imageUpdatedAt?: number;
   imageSource?: 'alibaba' | 'google' | 'local';
+  sourceUrl?: string;
+  imageContentHash?: string;
+  pixelHash?: string;
   leftForGoogle?: boolean;
   error?: string;
 }

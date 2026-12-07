@@ -292,6 +292,15 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
 
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
   const [virtualAliasesMap, setVirtualAliasesMap] = useState<Record<string, string>>({});
+  const [serverIntegrityAudit, setServerIntegrityAudit] = useState<{
+    duplicateIds: Set<string>;
+    duplicateReasonById: Record<string, string>;
+    missingNoSourceIds: Set<string>;
+  }>({
+    duplicateIds: new Set(),
+    duplicateReasonById: {},
+    missingNoSourceIds: new Set()
+  });
 
   // Single-row & Selected-rows hidden file pickers
   const rowFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -345,7 +354,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         return null;
       };
 
-      const [prodRes, rfqRes, snapRes, delRes, aliasRes] = await Promise.allSettled([
+      const [prodRes, rfqRes, snapRes, delRes, aliasRes, integrityRes] = await Promise.allSettled([
         api.getProducts(),
         api.getRfqs(),
         fetch(`/data/fullCatalogSnapshot.json?_t=${Date.now()}`, { cache: 'no-store' })
@@ -358,11 +367,24 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
             fetch(`/assets/uploads/virtual-image-aliases.json?_t=${Date.now()}`, { cache: 'no-store' })
               .then(r => (r.ok ? r.json() : null))
               .catch(() => null)
-          )
+          ),
+        fetch(`/api/v1/admin/site-images/audit-integrity?_t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .catch(() => null)
       ]);
 
       if (aliasRes.status === 'fulfilled' && aliasRes.value && typeof aliasRes.value === 'object') {
         setVirtualAliasesMap(aliasRes.value as Record<string, string>);
+      }
+      if (integrityRes.status === 'fulfilled' && integrityRes.value?.success) {
+        setServerIntegrityAudit({
+          duplicateIds: new Set<string>(Array.isArray(integrityRes.value.duplicateIds) ? integrityRes.value.duplicateIds : []),
+          duplicateReasonById:
+            integrityRes.value.duplicateReasonById && typeof integrityRes.value.duplicateReasonById === 'object'
+              ? integrityRes.value.duplicateReasonById
+              : {},
+          missingNoSourceIds: new Set<string>(Array.isArray(integrityRes.value.missingNoSourceIds) ? integrityRes.value.missingNoSourceIds : [])
+        });
       }
 
       if (delRes.status === 'fulfilled' && delRes.value?.success) {
@@ -724,16 +746,11 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       });
     }
 
-    // Resolve canonical master filename (via ov.masterUrl or virtualAliasesMap) whenever the item does not have its own distinct external sourceUrl
+    // Resolve canonical master filename (via ov.masterUrl or virtualAliasesMap) for EVERY local upload — never bypassed by sourceUrl!
     const resolveCanonicalMasterUrl = (itemId: string, rawUrl: string): string => {
       const cleanU = String(rawUrl || '').split('?')[0].split('#')[0].trim();
       if (!cleanU || !cleanU.startsWith('/assets/uploads/')) return cleanU;
       const ov = overrides[itemId] as any;
-      const ovSrc = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim() : '';
-      if (ovSrc && /^https?:\/\//i.test(ovSrc)) {
-        // Item has its own dedicated external sourceUrl; only alias if no sourceUrl exists
-        return cleanU;
-      }
       if (typeof ov?.masterUrl === 'string' && ov.masterUrl.trim().startsWith('/assets/uploads/')) {
         return ov.masterUrl.trim().split('?')[0];
       }
@@ -746,34 +763,12 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       return `/assets/uploads/${cur}`;
     };
 
-    const getVisualSignatureKey = (item: Omit<UnifiedSiteImageItem, 'status' | 'statusDetail'>): string => {
-      const u = String(item.currentUrl || '').split('?')[0].split('#')[0].trim();
-      if (!u || isGenericOrPlaceholderImageUrl(u)) return '';
-      const ov = overrides[item.id] as any;
-      const srcU = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
-      if (srcU && /^https?:\/\//i.test(srcU)) {
-        return `src:${srcU}`;
-      }
-      const hash = String(
-        ov?.imageContentHash ||
-        productImageManagerService.getCachedContentHash(item.id) ||
-        productImageManagerService.getCachedContentHash(u) ||
-        ''
-      ).trim();
-      if (hash && hash.length >= 12) {
-        return `hash:${hash.slice(0, 64)}`;
-      }
-      const masterU = resolveCanonicalMasterUrl(item.id, u);
-      if (masterU && masterU !== u) {
-        return `master:${masterU}`;
-      }
-      return `url:${masterU || u}`;
-    };
-
+    // Track ALL 5 independent duplicate dimensions simultaneously so sourceUrl NEVER masks byte-identical or visually identical images!
     const urlUsageCount = new Map<string, number>();
     const masterUsageCount = new Map<string, number>();
     const sourceUrlUsageCount = new Map<string, number>();
-    const visualKeyUsageCount = new Map<string, number>();
+    const contentHashUsageCount = new Map<string, number>();
+    const pixelHashUsageCount = new Map<string, number>();
     for (const item of rawList) {
       if (item.type === 'SITE_ASSET' || item.type === 'HERO_SLIDE') continue;
       if (item.currentUrl && !isGenericOrPlaceholderImageUrl(item.currentUrl)) {
@@ -788,9 +783,18 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         if (srcU && /^https?:\/\//i.test(srcU)) {
           sourceUrlUsageCount.set(srcU, (sourceUrlUsageCount.get(srcU) || 0) + 1);
         }
-        const vKey = getVisualSignatureKey(item);
-        if (vKey) {
-          visualKeyUsageCount.set(vKey, (visualKeyUsageCount.get(vKey) || 0) + 1);
+        const cHash = String(
+          ov?.imageContentHash ||
+          productImageManagerService.getCachedContentHash(item.id) ||
+          productImageManagerService.getCachedContentHash(cleanU) ||
+          ''
+        ).trim();
+        if (cHash && cHash.length >= 12) {
+          contentHashUsageCount.set(cHash, (contentHashUsageCount.get(cHash) || 0) + 1);
+        }
+        const pxHash = String(ov?.pixelHash || '').trim();
+        if (pxHash && pxHash.length >= 12) {
+          pixelHashUsageCount.set(pxHash, (pixelHashUsageCount.get(pxHash) || 0) + 1);
         }
       }
     }
@@ -831,8 +835,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     return rawList.map(item => {
       const u = item.currentUrl;
       const cleanU = String(u || '').split('?')[0].trim();
-      const vKey = getVisualSignatureKey(item);
-      const ov = overrides[item.id];
+      const ov = overrides[item.id] as any;
       const isManualUpload = Boolean(ov && u && ov.updatedBy === 'admin-manual');
       const isManualOrLocked = Boolean(
         ov &&
@@ -841,6 +844,11 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       );
 
       const isThumbMarkedBroken = Boolean(u && brokenThumbUrls[item.id] === u);
+      const isMissingOnServerNoSource =
+        item.type !== 'SITE_ASSET' &&
+        item.type !== 'HERO_SLIDE' &&
+        !sessionChanges[item.id] &&
+        serverIntegrityAudit.missingNoSourceIds.has(item.id);
       const isOptionalEmptySiteAsset = item.type === 'SITE_ASSET' && !u;
       const isMismatched =
         item.type !== 'SITE_ASSET' &&
@@ -850,6 +858,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         !isOptionalEmptySiteAsset &&
         (!u ||
           isThumbMarkedBroken ||
+          isMissingOnServerNoSource ||
           isMismatched ||
           isGenericOrPlaceholderImageUrl(u) ||
           isSyntheticSpecCardOrPlaceholder(u) ||
@@ -861,7 +870,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           status: 'NEEDS_FIX' as const,
           statusDetail: !u
             ? 'Missing image'
-            : isThumbMarkedBroken
+            : isThumbMarkedBroken || isMissingOnServerNoSource
               ? 'Broken / missing file on server'
               : isMismatched
                 ? 'Cross-category subject mismatch'
@@ -872,23 +881,39 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       }
 
       const masterU = resolveCanonicalMasterUrl(item.id, cleanU);
-      const ovSrc = typeof (ov as any)?.sourceUrl === 'string' ? (ov as any).sourceUrl.trim().split('#')[0] : '';
+      const ovSrc = typeof ov?.sourceUrl === 'string' ? ov.sourceUrl.trim().split('#')[0] : '';
+      const cHash = String(
+        ov?.imageContentHash ||
+        productImageManagerService.getCachedContentHash(item.id) ||
+        productImageManagerService.getCachedContentHash(cleanU) ||
+        ''
+      ).trim();
+      const pxHash = String(ov?.pixelHash || '').trim();
       const dupCount = Math.max(
         urlUsageCount.get(cleanU) || 0,
         masterU ? (masterUsageCount.get(masterU) || 0) : 0,
         ovSrc ? (sourceUrlUsageCount.get(ovSrc) || 0) : 0,
-        vKey ? (visualKeyUsageCount.get(vKey) || 0) : 0
+        cHash && cHash.length >= 12 ? (contentHashUsageCount.get(cHash) || 0) : 0,
+        pxHash && pxHash.length >= 12 ? (pixelHashUsageCount.get(pxHash) || 0) : 0
       );
+      const serverFlaggedDup =
+        item.type !== 'SITE_ASSET' &&
+        item.type !== 'HERO_SLIDE' &&
+        !sessionChanges[item.id] &&
+        serverIntegrityAudit.duplicateIds.has(item.id);
       if (
         item.type !== 'SITE_ASSET' &&
         item.type !== 'HERO_SLIDE' &&
-        dupCount > 1
+        (dupCount > 1 || serverFlaggedDup)
       ) {
         return {
           ...item,
           isManualUpload,
           status: 'DUPLICATE' as const,
-          statusDetail: `Shared across ${dupCount} records`
+          statusDetail:
+            dupCount > 1
+              ? `Shared across ${dupCount} records`
+              : serverIntegrityAudit.duplicateReasonById[item.id] || 'Duplicate image detected on server'
         };
       }
 
@@ -904,11 +929,17 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, rfqs, siteContent, stateVersion, sessionChanges, brokenThumbUrls, virtualAliasesMap]);
+  }, [products, rfqs, siteContent, stateVersion, sessionChanges, brokenThumbUrls, virtualAliasesMap, serverIntegrityAudit]);
 
   const duplicatePeersByUrl = useMemo(() => {
     const overrides = productImageManagerService.getState().overrides || {};
     const byKey = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType; url: string }>>();
+    const addKey = (k: string, member: { id: string; title: string; type: SiteImageTargetType; url: string }) => {
+      if (!k) return;
+      const list = byKey.get(k) || [];
+      list.push(member);
+      byKey.set(k, list);
+    };
     for (const it of allItems) {
       if (it.type === 'SITE_ASSET' || it.type === 'HERO_SLIDE' || !it.currentUrl) continue;
       const ov = overrides[it.id] as any;
@@ -920,8 +951,9 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         productImageManagerService.getCachedContentHash(cleanU) ||
         ''
       ).trim();
+      const pxHash = String(ov?.pixelHash || '').trim();
       let masterU = cleanU;
-      if (!srcU && cleanU.startsWith('/assets/uploads/')) {
+      if (cleanU.startsWith('/assets/uploads/')) {
         if (typeof ov?.masterUrl === 'string' && ov.masterUrl.trim().startsWith('/assets/uploads/')) {
           masterU = ov.masterUrl.trim().split('?')[0];
         } else {
@@ -934,23 +966,22 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           masterU = `/assets/uploads/${cur}`;
         }
       }
-      const key =
-        srcU && /^https?:\/\//i.test(srcU)
-          ? `src:${srcU}`
-          : hash && hash.length >= 12
-            ? `hash:${hash.slice(0, 64)}`
-            : masterU !== cleanU
-              ? `master:${masterU}`
-              : `url:${cleanU}`;
-      const list = byKey.get(key) || [];
-      list.push({ id: it.id, title: it.title, type: it.type, url: it.currentUrl });
-      byKey.set(key, list);
+      const member = { id: it.id, title: it.title, type: it.type, url: it.currentUrl };
+      addKey(`url:${cleanU}`, member);
+      if (masterU !== cleanU) addKey(`master:${masterU}`, member);
+      if (srcU && /^https?:\/\//i.test(srcU)) addKey(`src:${srcU}`, member);
+      if (hash && hash.length >= 12) addKey(`hash:${hash.slice(0, 64)}`, member);
+      if (pxHash && pxHash.length >= 12) addKey(`px:${pxHash}`, member);
     }
     const map = new Map<string, Array<{ id: string; title: string; type: SiteImageTargetType }>>();
     for (const group of byKey.values()) {
+      if (group.length <= 1) continue;
       const peers = group.map(({ id, title, type }) => ({ id, title, type }));
       for (const member of group) {
-        map.set(member.url, peers);
+        const prev = map.get(member.url);
+        if (!prev || peers.length > prev.length) {
+          map.set(member.url, peers);
+        }
       }
     }
     return map;

@@ -106,25 +106,25 @@ const COUNTRY_PORT_MAP: Record<string, { port: string; phonePrefix: string; inco
 
 function inferCategoryFromText(text: string): string {
   const lower = text.toLowerCase();
-  if (/(diesel|jet\s*fuel|crude|espo|mazut|en\s*590|lng|lpg|oil|coal|petroleum|solar|battery|energy)/i.test(lower)) {
-    return 'Energy & Minerals';
-  }
-  if (/(copper|steel|aluminum|aluminium|scrap|iron|gold|metal|ingot|cathode|wire)/i.test(lower)) {
-    return 'Metals & Raw Materials';
-  }
-  if (/(excavator|tractor|crane|generator|turbine|cnc|machinery|welder|pump|compressor|engine|equipment)/i.test(lower)) {
-    return 'Industrial Machinery & Equipment';
-  }
-  if (/(rice|wheat|sugar|coffee|vanilla|cashew|seafood|fish|shrimp|avocado|oil|food|fruit|spice|grain|meat|milk|corn)/i.test(lower)) {
+  if (/\b(rice|basmati|wheat|sugar|icumsa|coffee|tea|cocoa|vanilla|cashew|almond|seafood|fish|shrimp|avocado|mango|apple|banana|broccoli|olive\s*oil|sunflower\s*oil|cooking\s*oil|palm\s*oil|vegetable\s*oil|edible\s*oil|soybean\s*oil|food|fruit|vegetable|spice|grain|meat|milk|corn|maize|flour|jam|spread|honey)\b/i.test(lower)) {
     return 'Agriculture & Food';
   }
-  if (/(cloth|fabric|garment|apparel|textile|cotton|yarn|shoe|belt|leather|towel)/i.test(lower)) {
+  if (/\b(diesel|jet\s*fuel|jp54|jet\s*a1|crude\s*oil|espo|mazut|en\s*590|lng|lpg|coal|petroleum|bitumen|solar\s*panel|lithium\s*battery|energy)\b/i.test(lower)) {
+    return 'Energy & Minerals';
+  }
+  if (/\b(excavator|tractor|crane|generator|turbine|cnc|machinery|welder|pump|compressor|engine|equipment|processing\s*plant|conveyor\s*belt|rice\s*cooker)\b/i.test(lower)) {
+    return 'Industrial Machinery & Equipment';
+  }
+  if (/\b(copper|steel|aluminum|aluminium|scrap|iron\s*ore|gold\s*(?:bar|bullion|dore|nugget|ingot)|metal|ingot|cathode|wire\s*rod)\b/i.test(lower)) {
+    return 'Metals & Raw Materials';
+  }
+  if (/\b(cloth|fabric|garment|apparel|textile|cotton|yarn|shoe|belt|leather|towel)\b/i.test(lower)) {
     return 'Textiles & Apparel';
   }
-  if (/(urea|polymer|hdpe|pvc|resin|chemical|fertilizer|plastic)/i.test(lower)) {
+  if (/\b(urea|polymer|hdpe|ldpe|lldpe|pvc|resin|chemical|fertilizer|plastic|caustic\s*soda)\b/i.test(lower)) {
     return 'Chemicals & Polymers';
   }
-  if (/(brick|cement|tile|pipe|lumber|timber|construction|glass)/i.test(lower)) {
+  if (/\b(brick|bricks|cement|clinker|tile|tiles|pipe|lumber|timber|construction|glass|marble|granite)\b/i.test(lower)) {
     return 'Building & Construction Materials';
   }
   return 'Global Wholesale Commodities';

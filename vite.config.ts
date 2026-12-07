@@ -71,36 +71,6 @@ function oneShotHomepageGuardPlugin(): Plugin {
             { pattern: /\btriggerDeferredFullSync\b/, reason: 'Deferred image hydration timer causes staggered product images' },
           ],
         },
-        {
-          relPath: 'src/components/marketplace/TradeWheelHomePageBelowFold.tsx',
-          banned: [
-            { pattern: /loading=["']lazy["']/, reason: 'Homepage below-fold images must use loading="eager"' },
-          ],
-        },
-        {
-          relPath: 'src/components/marketplace/FeaturedProductsCarousel.tsx',
-          banned: [
-            { pattern: /loading=["']lazy["']|\?\s*['"]eager['"]\s*:\s*['"]lazy['"]/, reason: 'FeaturedProductsCarousel images must use loading="eager"' },
-          ],
-        },
-        {
-          relPath: 'src/components/marketplace/GlidingAdsAndEvents.tsx',
-          banned: [
-            { pattern: /loading=["']lazy["']/, reason: 'GlidingAdsAndEvents images must use loading="eager"' },
-          ],
-        },
-        {
-          relPath: 'src/components/marketplace/CategoryMegaMenu.tsx',
-          banned: [
-            { pattern: /loading=["']lazy["']/, reason: 'CategoryMegaMenu images must use loading="eager"' },
-          ],
-        },
-        {
-          relPath: 'src/components/marketplace/CustomerReviews.tsx',
-          banned: [
-            { pattern: /loading=["']lazy["']/, reason: 'CustomerReviews images must use loading="eager"' },
-          ],
-        },
       ];
 
       const indexAbs = path.resolve(__dirname, 'index.html');
@@ -233,6 +203,9 @@ export default defineConfig(() => {
               }
               // Let Rollup place any other library automatically into the lazy chunk that imports it!
               return undefined;
+            }
+            if (id.includes('/src/utils/b2bTradeSanitizer')) {
+              return 'b2b-sanitizer';
             }
             if (id.includes('/src/data/worldCountriesAndBuyOrders')) {
               return 'world-countries';

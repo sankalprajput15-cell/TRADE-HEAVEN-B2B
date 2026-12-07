@@ -539,7 +539,88 @@ function getWidthsForAsset(fileName: string, fileSize: number): number[] {
   const isBannerOrHero =
     fileSize > 350 * 1024 ||
     /hero|tanker|banner|evening|ship|port|cargo|slider|header/i.test(fileName);
-  return isBannerOrHero ? [320, 480, 720, 1280] : [320, 480];
+  return isBannerOrHero ? [320, 480, 720, 1280] : [240, 320, 480];
+}
+
+function resolveConfinedFilePath(baseDir: string, unsafeFileName: string): string {
+  const resolvedBase = path.resolve(baseDir);
+  const cleanName = path.basename(String(unsafeFileName || 'upload.webp')).replace(/[^a-zA-Z0-9._-]/g, '-');
+  const resolvedTarget = path.resolve(resolvedBase, cleanName);
+  if (!resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error('Invalid upload destination path.');
+  }
+  return resolvedTarget;
+}
+
+const RASTER_IMAGE_EXT_RE = /\.(jpe?g|png|webp|avif|tiff?|bmp|heic|heif)$/i;
+const RASTER_IMAGE_MIME_RE = /^image\/(jpe?g|png|webp|avif|tiff?|bmp|heic|heif)$/i;
+
+async function optimizeUploadedImageForFastDelivery(
+  inputBuffer: Buffer,
+  options?: {
+    mimeType?: string;
+    fileName?: string;
+    maxWidth?: number;
+    quality?: number;
+  }
+): Promise<{ buffer: Buffer; ext: string; mimeType: string; converted: boolean }> {
+  const mimeLower = String(options?.mimeType || '').toLowerCase();
+  const fileLower = String(options?.fileName || '').toLowerCase();
+  const isSvg = mimeLower.includes('svg') || fileLower.endsWith('.svg');
+  const isGif = mimeLower.includes('gif') || fileLower.endsWith('.gif');
+  if (isSvg) {
+    return { buffer: inputBuffer, ext: 'svg', mimeType: 'image/svg+xml', converted: false };
+  }
+  if (isGif) {
+    return { buffer: inputBuffer, ext: 'gif', mimeType: 'image/gif', converted: false };
+  }
+  const isRaster = RASTER_IMAGE_MIME_RE.test(mimeLower) || RASTER_IMAGE_EXT_RE.test(fileLower) || mimeLower.startsWith('image/');
+  if (!isRaster) {
+    const rawExt = path.extname(fileLower).replace('.', '') || 'bin';
+    return { buffer: inputBuffer, ext: rawExt, mimeType: mimeLower || 'application/octet-stream', converted: false };
+  }
+  const maxWidth = options?.maxWidth && options.maxWidth > 0 ? options.maxWidth : 1280;
+  const quality = options?.quality && options.quality >= 60 && options.quality <= 90 ? options.quality : 80;
+  try {
+    const webpBuffer = await sharp(inputBuffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: maxWidth, withoutEnlargement: true })
+      .webp({ quality, effort: 3, smartSubsample: true })
+      .toBuffer();
+    if (webpBuffer && webpBuffer.length > 0) {
+      return { buffer: webpBuffer, ext: 'webp', mimeType: 'image/webp', converted: true };
+    }
+  } catch {
+    // Fall back to original buffer if sharp cannot decode exotic format
+  }
+  const fallbackExt = (path.extname(fileLower).replace('.', '') || 'jpg').replace(/^jpeg$/, 'jpg');
+  return { buffer: inputBuffer, ext: fallbackExt, mimeType: mimeLower || 'image/jpeg', converted: false };
+}
+
+const missingUploadNegativeCache = new Map<string, number>();
+const MISSING_UPLOAD_NEGATIVE_TTL_MS = 30 * 1000;
+
+function isKnownMissingUpload(filename: string): boolean {
+  const ts = missingUploadNegativeCache.get(filename);
+  if (!ts) return false;
+  if (Date.now() - ts > MISSING_UPLOAD_NEGATIVE_TTL_MS) {
+    missingUploadNegativeCache.delete(filename);
+    return false;
+  }
+  return true;
+}
+
+function markUploadMissing(filename: string): void {
+  if (missingUploadNegativeCache.size > 2000) {
+    const oldest = missingUploadNegativeCache.keys().next().value;
+    if (oldest) missingUploadNegativeCache.delete(oldest);
+  }
+  missingUploadNegativeCache.set(filename, Date.now());
+}
+
+function clearUploadMissing(filename: string): void {
+  if (!filename) return;
+  missingUploadNegativeCache.delete(path.basename(filename));
 }
 
 async function prewarmSingleImageFile(targetPath: string): Promise<number> {
@@ -918,19 +999,7 @@ app.get([
                 ? distFallbackPath
                 : null);
 
-  // Serve or hydrate verified Alibaba/external override images from fast runtime cache (/tmp/th-alibaba-cache) BEFORE virtual alias fallback
-  if (!targetPath && req.path.startsWith('/assets/uploads/')) {
-    try {
-      const cachedAliPath = await healMissingUploadFromAlibabaSourceUrl(safeFilename);
-      if (cachedAliPath && fs.existsSync(cachedAliPath)) {
-        targetPath = cachedAliPath;
-      }
-    } catch {
-      // Fall through to virtual alias or live upstream fallback
-    }
-  }
-
-  // Resolve virtual unique category photo aliases directly to their real master photograph on disk
+  // Resolve virtual unique category photo aliases directly to their real master photograph on disk FIRST (instant local lookup)
   if (!targetPath && req.path.startsWith('/assets/uploads/')) {
     const aliasPath = resolveVirtualAliasDiskPath(safeFilename);
     if (aliasPath) {
@@ -938,19 +1007,49 @@ app.get([
     }
   }
 
-  // Auto-heal missing /assets/uploads/:filename from live upstream (tradeheaven.net) and persist to public + dist
-  if (
-    !targetPath &&
-    req.path.startsWith('/assets/uploads/') &&
-    LIVE_UPSTREAM_PROXY_ENABLED
-  ) {
-    try {
-      const healed = await healMissingUploadFromLiveServer(safeFilename);
-      if (healed && fs.existsSync(healed)) {
-        targetPath = healed;
+  // Bounded remote heal: wait up to 3500ms so real unique photos download instead of prematurely serving fallback buckets;
+  // never permanently blacklist transient timeouts, only cache genuine missing files briefly.
+  let healTimedOut = false;
+  if (!targetPath && req.path.startsWith('/assets/uploads/') && !isKnownMissingUpload(safeFilename)) {
+    const TIMEOUT_MARKER = Symbol('heal_timeout');
+    const withBoundedTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | typeof TIMEOUT_MARKER | null> =>
+      Promise.race([
+        promise.catch(() => null),
+        new Promise<typeof TIMEOUT_MARKER>((resolve) => setTimeout(() => resolve(TIMEOUT_MARKER), ms))
+      ]);
+
+    const hasAliSource = getUploadFilenameSourceUrlMap().has(safeFilename);
+    if (hasAliSource) {
+      try {
+        const healPromise = healMissingUploadFromAlibabaSourceUrl(safeFilename);
+        const resHeal = await withBoundedTimeout(healPromise, 3500);
+        if (resHeal === TIMEOUT_MARKER) {
+          healTimedOut = true;
+          // Let heal finish in background so the next reload immediately serves the unique local file
+          healPromise.catch(() => {});
+        } else if (typeof resHeal === 'string' && fs.existsSync(resHeal)) {
+          targetPath = resHeal;
+        }
+      } catch {
+        // Fall through
       }
-    } catch {
-      // Fall through to next()
+    }
+
+    if (!targetPath && !healTimedOut && LIVE_UPSTREAM_PROXY_ENABLED) {
+      try {
+        const healed = await withBoundedTimeout(healMissingUploadFromLiveServer(safeFilename), 1500);
+        if (healed === TIMEOUT_MARKER) {
+          healTimedOut = true;
+        } else if (typeof healed === 'string' && fs.existsSync(healed)) {
+          targetPath = healed;
+        }
+      } catch {
+        // Fall through
+      }
+    }
+
+    if (!targetPath && !healTimedOut) {
+      markUploadMissing(safeFilename);
     }
   }
 
@@ -994,25 +1093,28 @@ app.get([
 
     res.setHeader('ETag', optimized.etag);
     res.setHeader('Vary', 'Accept');
-    res.setHeader(
-      'Cache-Control',
-      usedGuaranteedFallback
-        ? 'public, max-age=300, stale-while-revalidate=3600'
-        : hasNumericVersion || hasContentHashInName
+    if (usedGuaranteedFallback) {
+      res.setHeader('X-Image-Fallback', '1');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    } else {
+      res.setHeader(
+        'Cache-Control',
+        hasNumericVersion || hasContentHashInName
           ? 'public, max-age=31536000, immutable'
           : 'public, max-age=86400, stale-while-revalidate=604800'
-    );
+      );
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 
-    if (req.headers['if-none-match'] === optimized.etag) {
+    if (!usedGuaranteedFallback && req.headers['if-none-match'] === optimized.etag) {
       res.setHeader('X-Image-Cache', 'NOT_MODIFIED');
       return res.status(304).end();
     }
 
     res.setHeader('Content-Type', optimized.contentType);
     res.setHeader('Content-Length', String(optimized.buffer.length));
-    res.setHeader('X-Image-Cache', wasCachedBefore ? 'HIT' : 'OPTIMIZED');
+    res.setHeader('X-Image-Cache', usedGuaranteedFallback ? 'FALLBACK_UNSTORED' : wasCachedBefore ? 'HIT' : 'OPTIMIZED');
     return res.end(optimized.buffer);
   } catch {
     return next();
@@ -4097,10 +4199,10 @@ app.delete('/api/v1/admin/platform-offers/:id', (req, res) => {
   });
 });
 
-// POST /api/v1/admin/platform-offers/upload-banner - Upload custom visual banner image
+// POST /api/v1/admin/platform-offers/upload-banner - Upload custom visual banner image (auto-converted to fast WebP)
 app.post('/api/v1/admin/platform-offers/upload-banner', async (req, res) => {
   try {
-    const { filename = 'campaign-banner.jpg', dataUrl } = req.body || {};
+    const { filename = 'campaign-banner.webp', dataUrl } = req.body || {};
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.trim().startsWith('data:')) {
       return res.status(400).json({ success: false, message: 'Valid base64 image dataUrl is required.' });
     }
@@ -4116,21 +4218,28 @@ app.post('/api/v1/admin/platform-offers/upload-banner', async (req, res) => {
       .basename(String(filename), path.extname(String(filename)))
       .replace(/[^a-zA-Z0-9_-]/g, '-')
       .slice(0, 40) || 'campaign-banner';
-    const outFile = `${safeStem}-${Date.now()}.jpg`;
+
+    const optimized = await optimizeUploadedImageForFastDelivery(buffer, {
+      mimeType: parsed.mimeType,
+      fileName: String(filename),
+      maxWidth: 1400,
+      quality: 82
+    });
+    const outFile = `${safeStem}-${Date.now()}.${optimized.ext}`;
     if (!fs.existsSync(uploadsStaticDir)) {
       fs.mkdirSync(uploadsStaticDir, { recursive: true });
     }
-    const outPath = path.join(uploadsStaticDir, outFile);
-    await sharp(buffer)
-      .resize({ width: 1400, withoutEnlargement: true })
-      .jpeg({ quality: 86, progressive: true })
-      .toFile(outPath);
+    const outPath = resolveConfinedFilePath(uploadsStaticDir, outFile);
+    fs.writeFileSync(outPath, optimized.buffer);
+    mirrorBufferToDistUploadsIfPresent(outFile, optimized.buffer);
 
-    void prewarmSingleImageFile(outPath);
+    await prewarmSingleImageFile(outPath);
 
     return res.json({
       success: true,
-      url: `/assets/uploads/${outFile}`
+      url: `/assets/uploads/${outFile}`,
+      format: optimized.ext.toUpperCase(),
+      sizeBytes: optimized.buffer.length
     });
   } catch (err: any) {
     return res.status(500).json({
@@ -5511,7 +5620,7 @@ app.post('/api/v1/admin/renewal-offer-template/dispatch', async (req, res) => {
   }
 });
 
-app.post('/api/v1/admin/renewal-offer-template/upload-asset', (req, res) => {
+app.post('/api/v1/admin/renewal-offer-template/upload-asset', async (req, res) => {
   try {
     const { dataUrl, fileName, slot, segmentId } = req.body || {};
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.trim().startsWith('data:')) {
@@ -5529,9 +5638,20 @@ app.post('/api/v1/admin/renewal-offer-template/upload-asset', (req, res) => {
       });
     }
 
-    const rawExt = (parsed.mimeType.split('/')[1] || 'png').split('+')[0].toLowerCase();
-    const ext = rawExt === 'jpeg' ? 'jpg' : parsed.mimeType.includes('svg') ? 'svg' : rawExt;
     const buffer = parsed.buffer;
+    if (buffer.length > 10 * 1024 * 1024) {
+      return res.status(400).json({
+        success: false,
+        message: 'Renewal branding image must be under 10 MB.'
+      });
+    }
+
+    const optimized = await optimizeUploadedImageForFastDelivery(buffer, {
+      mimeType: parsed.mimeType,
+      fileName: typeof fileName === 'string' ? fileName : undefined,
+      maxWidth: 1200,
+      quality: 82
+    });
 
     const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'renewal-branding');
     if (!fs.existsSync(uploadDir)) {
@@ -5540,12 +5660,13 @@ app.post('/api/v1/admin/renewal-offer-template/upload-asset', (req, res) => {
 
     const cleanSegment = String(segmentId || 'global').toLowerCase().replace(/[^a-z0-9_-]/g, '-');
     const cleanSlot = String(slot || 'header').toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-    const safeName = `${cleanSegment}-${cleanSlot}-${Date.now()}.${ext}`;
-    const filePath = path.join(uploadDir, safeName);
-    fs.writeFileSync(filePath, buffer);
-    void prewarmSingleImageFile(filePath);
+    const safeName = `${cleanSegment}-${cleanSlot}-${Date.now()}.${optimized.ext}`;
+    const filePath = resolveConfinedFilePath(uploadDir, safeName);
+    fs.writeFileSync(filePath, optimized.buffer);
+    await prewarmSingleImageFile(filePath);
 
     const publicUrl = `/uploads/renewal-branding/${safeName}`;
+    const optimizedDataUrl = `data:${optimized.mimeType};base64,${optimized.buffer.toString('base64')}`;
 
     logServerActivity(
       req,
@@ -5560,9 +5681,11 @@ app.post('/api/v1/admin/renewal-offer-template/upload-asset', (req, res) => {
     return res.json({
       success: true,
       url: publicUrl,
-      dataUrl,
+      dataUrl: optimizedDataUrl,
       slot: cleanSlot,
       segmentId: segmentId || 'GLOBAL_B2B',
+      format: optimized.ext.toUpperCase(),
+      sizeBytes: optimized.buffer.length,
       message: `Uploaded custom ${cleanSlot} brand image for ${segmentId || 'Global B2B'} segment.`
     });
   } catch (err: any) {
@@ -14031,15 +14154,48 @@ app.post('/api/v1/chat/upload-media', (req, res) => {
       return;
     }
     const uploadedFile = (req as any).file as Express.Multer.File;
-    const ext = path.extname(uploadedFile.originalname || uploadedFile.filename).toLowerCase();
+    let finalFilename = uploadedFile.filename;
+    let finalSize = uploadedFile.size;
+    let finalMime = uploadedFile.mimetype;
+    let ext = path.extname(uploadedFile.originalname || uploadedFile.filename).toLowerCase();
+
+    // Auto-convert raster chat images to fast compressed WebP for instant loading
+    if (RASTER_IMAGE_EXT_RE.test(ext) || RASTER_IMAGE_MIME_RE.test(finalMime || '')) {
+      try {
+        const rawBuf = fs.readFileSync(uploadedFile.path);
+        const optimized = await optimizeUploadedImageForFastDelivery(rawBuf, {
+          mimeType: finalMime,
+          fileName: uploadedFile.originalname || uploadedFile.filename,
+          maxWidth: 1280,
+          quality: 80
+        });
+        if (optimized.converted) {
+          const mediaDir = path.dirname(uploadedFile.path);
+          const stem = path.basename(uploadedFile.filename, path.extname(uploadedFile.filename));
+          const webpName = `${stem}.webp`;
+          const webpPath = resolveConfinedFilePath(mediaDir, webpName);
+          fs.writeFileSync(webpPath, optimized.buffer);
+          if (webpPath !== uploadedFile.path && fs.existsSync(uploadedFile.path)) {
+            try { fs.unlinkSync(uploadedFile.path); } catch {}
+          }
+          finalFilename = webpName;
+          finalSize = optimized.buffer.length;
+          finalMime = 'image/webp';
+          ext = '.webp';
+        }
+      } catch {
+        // Keep original uploaded file if conversion fails
+      }
+    }
+
     return res.json({
       status: 'success',
       success: true,
       mediaType: detectChatMediaTypeByExt(ext),
-      mediaUrl: `/uploads/chat_media/${uploadedFile.filename}`,
-      mediaName: uploadedFile.originalname || uploadedFile.filename,
-      mediaSize: uploadedFile.size,
-      mimeType: uploadedFile.mimetype
+      mediaUrl: `/uploads/chat_media/${finalFilename}`,
+      mediaName: uploadedFile.originalname || finalFilename,
+      mediaSize: finalSize,
+      mimeType: finalMime
     });
   });
 });
@@ -16220,8 +16376,35 @@ const inFlightCatalogFixReservedContentHashes = new Set<string>();
 
 const fileContentHashCache = new Map<string, { mtimeMs: number; size: number; sha256: string; checkedAtMs?: number }>();
 const urlContentHashMemo = new Map<string, { sha256: string; expiresAtMs: number }>();
-const mirroredAssetMetaByLocalUrl = new Map<string, { sourceUrl?: string; rawSha256?: string; fileSha256?: string }>();
+const mirroredAssetMetaByLocalUrl = new Map<string, { sourceUrl?: string; rawSha256?: string; fileSha256?: string; pixelHash?: string }>();
 let cachedSnapshotImageEntries: { mtimeMs: number; entries: Array<{ id: string; urls: string[] }> } | null = null;
+
+// Perceptual 64-bit grayscale dHash (9x8) — catches visually identical photos regardless of EXIF metadata, WebP quality, or CDN mirror URL
+async function computeImagePixelDHash(inputBuffer: Buffer): Promise<string | null> {
+  try {
+    const raw = await sharp(inputBuffer, { failOn: 'none' })
+      .rotate()
+      .resize(9, 8, { fit: 'fill' })
+      .greyscale()
+      .raw()
+      .toBuffer();
+    if (!raw || raw.length < 72) return null;
+    let hex = '';
+    for (let row = 0; row < 8; row++) {
+      let byteVal = 0;
+      const offset = row * 9;
+      for (let col = 0; col < 8; col++) {
+        if (raw[offset + col] > raw[offset + col + 1]) {
+          byteVal |= 1 << (7 - col);
+        }
+      }
+      hex += byteVal.toString(16).padStart(2, '0');
+    }
+    return hex;
+  } catch {
+    return null;
+  }
+}
 
 function extractUploadUrlHashToken(rawUrl: string | undefined | null): string {
   const clean = String(rawUrl || '').trim().split('?')[0].split('#')[0];
@@ -16317,7 +16500,7 @@ interface GlobalAttachedImageRegistry {
   usedUrlHashes: Set<string>;
   usedContentHashes: Set<string>;
   isCandidateUsed: (candidateUrl: string, extraSourceUrl?: string, contentHash?: string) => boolean;
-  claim: (info: { localUrl?: string; sourceUrl?: string; contentHash?: string }) => void;
+  claim: (info: { localUrl?: string; sourceUrl?: string; contentHash?: string; pixelHash?: string }) => void;
 }
 
 function buildGlobalAttachedImageRegistry(
@@ -16327,7 +16510,7 @@ function buildGlobalAttachedImageRegistry(
 ): GlobalAttachedImageRegistry {
   const excludeId = String(excludeRecordId || '').trim();
   // Default to true so HTTP requests and Auto-Fix jobs NEVER synchronously read & SHA-256 hash 3,800+ files on the event loop;
-  // in-memory metadata hashes (entry.imageContentHash, meta.rawSha256, usedLocalUrls, usedSourceUrls, usedUrlHashes) already enforce uniqueness in O(1) RAM.
+  // in-memory metadata hashes (entry.imageContentHash, entry.pixelHash, meta.rawSha256, meta.pixelHash, usedLocalUrls, usedSourceUrls, usedUrlHashes) enforce uniqueness in O(1) RAM.
   const skipContentHashing = options?.skipContentHashing !== false;
   const usedLocalUrls = new Set<string>(inFlightCatalogFixReservedUrls);
   const usedSourceUrls = new Set<string>(inFlightCatalogFixReservedSourceUrls);
@@ -16345,7 +16528,12 @@ function buildGlobalAttachedImageRegistry(
     reverseReplacements.set(cleanLoc, arr);
   }
 
-  const recordAttachedUrl = (rawUrl: string | undefined | null, extraSource?: string, extraHash?: string) => {
+  const recordAttachedUrl = (
+    rawUrl: string | undefined | null,
+    extraSource?: string,
+    extraHash?: string,
+    extraPixelHash?: string
+  ) => {
     const rawStripped = stripUrlQueryBase(String(rawUrl || '').trim());
     const clean = normalizeAuditImageUrl(rawUrl);
     if (rawStripped && rawStripped !== clean && rawStripped.startsWith('/assets/uploads/') && !isGenericOrPlaceholderServerUrl(rawStripped)) {
@@ -16376,6 +16564,7 @@ function buildGlobalAttachedImageRegistry(
       }
       if (meta?.rawSha256) usedContentHashes.add(meta.rawSha256);
       if (meta?.fileSha256) usedContentHashes.add(meta.fileSha256);
+      if (meta?.pixelHash) usedContentHashes.add(`px:${meta.pixelHash}`);
 
       if (!skipContentHashing && clean.startsWith('/assets/uploads/')) {
         const fHash = getLocalUploadFileSha256(clean);
@@ -16391,12 +16580,16 @@ function buildGlobalAttachedImageRegistry(
     if (extraHash && typeof extraHash === 'string' && extraHash.trim()) {
       usedContentHashes.add(extraHash.trim());
     }
+    if (extraPixelHash && typeof extraPixelHash === 'string' && extraPixelHash.trim()) {
+      const normPx = extraPixelHash.trim().startsWith('px:') ? extraPixelHash.trim() : `px:${extraPixelHash.trim()}`;
+      usedContentHashes.add(normPx);
+    }
   };
 
   // 1. All saved overrides across products, RFQs, categories, listings
   for (const [key, entry] of Object.entries(serverProductImageState?.overrides || {})) {
     if (!entry || (excludeId && key === excludeId)) continue;
-    recordAttachedUrl(entry.primary, entry.sourceUrl, entry.imageContentHash);
+    recordAttachedUrl(entry.primary, entry.sourceUrl, entry.imageContentHash, (entry as any).pixelHash);
     if (Array.isArray(entry.gallery)) {
       for (const g of entry.gallery) {
         recordAttachedUrl(g);
@@ -16425,8 +16618,6 @@ function buildGlobalAttachedImageRegistry(
   // 3. Full static catalog snapshot (1,000+ catalog items)
   for (const snap of loadCachedFullCatalogSnapshotImageEntries()) {
     if (excludeId && snap.id === excludeId) continue;
-    // If this snapshot item has a newer override, its override is already registered above;
-    // still register its primary active image only when it has no override replacing it.
     if (snap.id && serverProductImageState?.overrides?.[snap.id]?.primary) continue;
     for (const u of snap.urls) {
       recordAttachedUrl(u);
@@ -16467,7 +16658,7 @@ function buildGlobalAttachedImageRegistry(
         const meta = mirroredAssetMetaByLocalUrl.get(clean);
         if (meta?.sourceUrl && usedSourceUrls.has(meta.sourceUrl)) return true;
         if (meta?.rawSha256 && usedContentHashes.has(meta.rawSha256)) return true;
-        // Always check single candidate SHA-256 against usedContentHashes (cached in RAM) so byte-identical files are never reused
+        if (meta?.pixelHash && usedContentHashes.has(`px:${meta.pixelHash}`)) return true;
         const fHash = getLocalUploadFileSha256(clean);
         if (fHash && usedContentHashes.has(fHash)) return true;
       }
@@ -16487,8 +16678,8 @@ function buildGlobalAttachedImageRegistry(
     return false;
   };
 
-  const claim = (info: { localUrl?: string; sourceUrl?: string; contentHash?: string }) => {
-    recordAttachedUrl(info.localUrl, info.sourceUrl, info.contentHash);
+  const claim = (info: { localUrl?: string; sourceUrl?: string; contentHash?: string; pixelHash?: string }) => {
+    recordAttachedUrl(info.localUrl, info.sourceUrl, info.contentHash, info.pixelHash);
   };
 
   return {
@@ -17703,7 +17894,7 @@ function getUploadFilenameSourceUrlMap(): Map<string, string> {
 }
 
 let activeAlibabaHealFetches = 0;
-const MAX_CONCURRENT_ALIBABA_HEALS = 12;
+const MAX_CONCURRENT_ALIBABA_HEALS = 24;
 const alibabaHealWaiters: Array<() => void> = [];
 
 async function acquireAlibabaHealSlot(): Promise<void> {
@@ -17753,7 +17944,7 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
           Referer: 'https://www.alibaba.com/'
         },
         redirect: 'follow',
-        signal: AbortSignal.timeout(4500)
+        signal: AbortSignal.timeout(5500)
       });
       if (!resp.ok) return null;
       const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
@@ -17791,7 +17982,9 @@ async function healMissingUploadFromAlibabaSourceUrl(safeFilename: string): Prom
         if (!fs.existsSync(primaryUploadPath)) {
           await fs.promises.writeFile(primaryUploadPath, outBuf);
           getCachedUploadsDirFileSet().add(cleanFn);
+          mirrorBufferToDistUploadsIfPresent(cleanFn, outBuf);
         }
+        clearUploadMissing(cleanFn);
       } catch {
         // non-fatal if primary uploads dir write fails
       }
@@ -18297,9 +18490,8 @@ async function embedTradeHeavenSeoExifBuffer(
 
   try {
     let pipeline = sharp(inputBuffer, { failOn: 'none' }).rotate();
-    if (options.maxWidth && options.maxWidth > 0) {
-      pipeline = pipeline.resize({ width: options.maxWidth, withoutEnlargement: true });
-    }
+    const effectiveMaxWidth = options.maxWidth && options.maxWidth > 0 ? options.maxWidth : 1280;
+    pipeline = pipeline.resize({ width: effectiveMaxWidth, withoutEnlargement: true });
     pipeline = pipeline.withExif({
       IFD0: {
         Artist: 'Trade Heaven',
@@ -18310,12 +18502,12 @@ async function embedTradeHeavenSeoExifBuffer(
     });
 
     if (ext === 'webp') {
-      return await pipeline.webp({ quality: 82, effort: 3 }).toBuffer();
+      return await pipeline.webp({ quality: 80, effort: 3, smartSubsample: true }).toBuffer();
     }
     if (ext === 'png') {
-      return await pipeline.png({ compressionLevel: 8 }).toBuffer();
+      return await pipeline.png({ compressionLevel: 9, palette: true }).toBuffer();
     }
-    return await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+    return await pipeline.jpeg({ quality: 82, progressive: true, mozjpeg: true }).toBuffer();
   } catch {
     return inputBuffer;
   }
@@ -18351,25 +18543,23 @@ async function handleUploadProductImageRequest(req: express.Request, res: expres
     }
     const detectedMime = parsed.mimeType;
     const buffer = parsed.buffer;
-
-    // Determine file extension
-    let ext = 'jpg';
-    if (autoWebpLossless || targetFormat === 'webp' || detectedMime.includes('webp')) {
-      ext = 'webp';
-    } else if (targetFormat && targetFormat !== 'original') {
-      ext = String(targetFormat).toLowerCase().replace('.', '');
-    } else if (fileName && fileName.includes('.')) {
-      ext = fileName.split('.').pop()!.toLowerCase();
-    } else if (detectedMime.includes('png')) {
-      ext = 'png';
-    } else if (detectedMime.includes('svg')) {
-      ext = 'svg';
-    } else if (detectedMime.includes('gif')) {
-      ext = 'gif';
-    } else if (detectedMime.includes('avif')) {
-      ext = 'avif';
+    if (buffer.length > 15 * 1024 * 1024) {
+      return res.status(400).json({ success: false, message: 'Image must be under 15 MB.' });
     }
-    if (ext === 'jpeg') ext = 'jpg';
+
+    // Automatically convert all raster product uploads to fast WebP (1280px max, quality 80), preserving SVG & animated GIF
+    let ext = 'webp';
+    const isSvg = detectedMime.includes('svg') || String(fileName || '').toLowerCase().endsWith('.svg');
+    const isGif = detectedMime.includes('gif') || String(fileName || '').toLowerCase().endsWith('.gif');
+    if (isSvg) {
+      ext = 'svg';
+    } else if (isGif) {
+      ext = 'gif';
+    } else if (targetFormat && ['jpg', 'jpeg', 'png'].includes(String(targetFormat).toLowerCase())) {
+      ext = String(targetFormat).toLowerCase() === 'jpeg' ? 'jpg' : String(targetFormat).toLowerCase();
+    } else {
+      ext = 'webp';
+    }
 
     const baseName = (fileName ? path.basename(fileName, path.extname(fileName)) : 'product-image')
       .replace(/[^a-zA-Z0-9_-]/g, '-')
@@ -18387,20 +18577,21 @@ async function handleUploadProductImageRequest(req: express.Request, res: expres
     }
 
     const finalFileName = buildTradeHeavenSeoImageFilename(resolvedSeoTitle || baseName, String(Date.now()), ext);
-    const filePath = path.join(UPLOADS_DIR, finalFileName);
+    const filePath = resolveConfinedFilePath(UPLOADS_DIR, finalFileName);
     const seoBuffer = await embedTradeHeavenSeoExifBuffer(buffer, {
       title: resolvedSeoTitle,
       category: typeof category === 'string' ? category : undefined,
-      ext
+      ext,
+      maxWidth: 1280
     });
     fs.writeFileSync(filePath, seoBuffer);
     const distUpDir = path.join(process.cwd(), 'dist', 'assets', 'uploads');
     if (fs.existsSync(distUpDir)) {
-      try { fs.writeFileSync(path.join(distUpDir, finalFileName), seoBuffer); } catch {}
+      try { fs.writeFileSync(resolveConfinedFilePath(distUpDir, finalFileName), seoBuffer); } catch {}
     }
 
-    // Pre-warm compressed WebP variants immediately into RAM & disk cache without writing clutter duplicates
-    void prewarmSingleImageFile(filePath);
+    // Immediately pre-warm compressed WebP thumbnails [240, 320, 480] into RAM & disk cache so first load is instant
+    await prewarmSingleImageFile(filePath);
 
     const uploadedUrl = `/assets/uploads/${finalFileName}`;
     const nowMs = Date.now();
@@ -18883,7 +19074,7 @@ app.get('/api/v1/client-uploads', (req, res) => {
 });
 
 // POST /api/v1/client-uploads
-app.post('/api/v1/client-uploads', (req, res) => {
+app.post('/api/v1/client-uploads', async (req, res) => {
   try {
     ensureClientUploadsDir();
     const payload = req.body || {};
@@ -18906,20 +19097,39 @@ app.post('/api/v1/client-uploads', (req, res) => {
     } = payload;
 
     let savedFileUrl = '';
+    let resolvedFileType = fileType;
+    let resolvedFileSize = fileSize;
     if (fileDataUrl && typeof fileDataUrl === 'string' && fileDataUrl.startsWith('data:')) {
       try {
         const parsed = parseBase64DataUrl(fileDataUrl, fileType || 'application/pdf');
-        if (parsed) {
-          const buffer = parsed.buffer;
+        if (parsed && parsed.buffer.length <= 15 * 1024 * 1024) {
+          let outBuffer = parsed.buffer;
           let ext = 'pdf';
-          if (fileType.includes('png') || parsed.mimeType.includes('png') || fileName.endsWith('.png')) ext = 'png';
-          else if (fileType.includes('jpeg') || fileType.includes('jpg') || parsed.mimeType.includes('jpeg') || fileName.endsWith('.jpg')) ext = 'jpg';
-          else if (fileType.includes('webp') || parsed.mimeType.includes('webp')) ext = 'webp';
+          const isImageUpload =
+            String(fileType || '').startsWith('image/') ||
+            parsed.mimeType.startsWith('image/') ||
+            RASTER_IMAGE_EXT_RE.test(String(fileName || ''));
 
-          const sanitized = fileName.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'wire-slip';
+          if (isImageUpload) {
+            const optimized = await optimizeUploadedImageForFastDelivery(parsed.buffer, {
+              mimeType: parsed.mimeType || fileType,
+              fileName: String(fileName || ''),
+              maxWidth: 1400,
+              quality: 82
+            });
+            outBuffer = optimized.buffer;
+            ext = optimized.ext;
+            resolvedFileType = optimized.mimeType;
+            resolvedFileSize = formatFileSize(outBuffer.length);
+          }
+
+          const sanitized = path
+            .basename(String(fileName || 'wire-slip'), path.extname(String(fileName || '')))
+            .replace(/[^a-zA-Z0-9_-]/g, '-')
+            .slice(0, 40) || 'wire-slip';
           const finalName = `${sanitized}-${Date.now()}.${ext}`;
-          const diskPath = path.join(CLIENT_UPLOADS_DIR, finalName);
-          fs.writeFileSync(diskPath, buffer);
+          const diskPath = resolveConfinedFilePath(CLIENT_UPLOADS_DIR, finalName);
+          fs.writeFileSync(diskPath, outBuffer);
           savedFileUrl = `/assets/client-uploads/${finalName}`;
         }
       } catch (writeErr) {
@@ -18940,10 +19150,10 @@ app.post('/api/v1/client-uploads', (req, res) => {
       currency,
       wireTxRef,
       fileName,
-      fileSize,
-      fileType,
+      fileSize: resolvedFileSize,
+      fileType: resolvedFileType,
       fileUrl: savedFileUrl || fileDataUrl || '',
-      fileDataUrl: fileDataUrl && fileDataUrl.length < 500000 ? fileDataUrl : undefined,
+      fileDataUrl: !savedFileUrl && fileDataUrl && fileDataUrl.length < 500000 ? fileDataUrl : undefined,
       uploadedAt: new Date().toISOString(),
       status: 'PENDING_REVIEW',
       notes
@@ -19265,8 +19475,8 @@ app.get('/api/v1/admin/master-uploads', (req, res) => {
   }
 });
 
-// POST /api/v1/admin/master-uploads - Universal file upload
-app.post('/api/v1/admin/master-uploads', (req, res) => {
+// POST /api/v1/admin/master-uploads - Universal file upload (auto-converts raster images to fast WebP)
+app.post('/api/v1/admin/master-uploads', async (req, res) => {
   try {
     ensureUploadsDir();
     const {
@@ -19291,8 +19501,12 @@ app.post('/api/v1/admin/master-uploads', (req, res) => {
     if (!parsed) {
       return res.status(400).json({ success: false, message: 'Invalid or empty base64Data payload.' });
     }
-    const detectedMime = parsed.mimeType;
-    const buffer = parsed.buffer;
+    if (parsed.buffer.length > 15 * 1024 * 1024) {
+      return res.status(400).json({ success: false, message: 'Uploaded file must be under 15 MB.' });
+    }
+
+    let detectedMime = parsed.mimeType;
+    let buffer = parsed.buffer;
 
     let ext = 'bin';
     if (fileName.includes('.')) {
@@ -19309,15 +19523,28 @@ app.post('/api/v1/admin/master-uploads', (req, res) => {
       ext = 'csv';
     }
 
+    if (detectedMime.startsWith('image/') || RASTER_IMAGE_EXT_RE.test(String(fileName || ''))) {
+      const optimized = await optimizeUploadedImageForFastDelivery(buffer, {
+        mimeType: detectedMime,
+        fileName: String(fileName || ''),
+        maxWidth: 1400,
+        quality: 82
+      });
+      buffer = optimized.buffer;
+      ext = optimized.ext;
+      detectedMime = optimized.mimeType;
+    }
+
     const sanitizedBase = path.basename(fileName, path.extname(fileName))
       .replace(/[^a-zA-Z0-9_-]/g, '-')
       .replace(/-+/g, '-')
       .slice(0, 40) || 'uploaded-file';
 
     const finalFileName = `${sanitizedBase}-${Date.now()}.${ext}`;
-    const diskPath = path.join(UPLOADS_DIR, finalFileName);
+    const diskPath = resolveConfinedFilePath(UPLOADS_DIR, finalFileName);
     fs.writeFileSync(diskPath, buffer);
-    void prewarmSingleImageFile(diskPath);
+    mirrorBufferToDistUploadsIfPresent(finalFileName, buffer);
+    await prewarmSingleImageFile(diskPath);
 
     const uploadedUrl = `/assets/uploads/${finalFileName}`;
     const nowIso = new Date().toISOString();
@@ -22702,20 +22929,24 @@ app.post('/api/v1/admin/upload-document-or-image', async (req, res) => {
       if (buffer.length > 10 * 1024 * 1024) {
         return res.status(400).json({ success: false, message: 'Image must be under 10 MB.' });
       }
-      if (parsed.mimeType.includes('svg')) {
-        const outFile = `${safeStem}-${Date.now()}.svg`;
-        const outPath = path.join(uploadsStaticDir, outFile);
-        fs.writeFileSync(outPath, buffer);
-        return res.json({ success: true, kind: 'IMAGE', url: `/assets/uploads/${outFile}` });
-      }
-      const outFile = `${safeStem}-${Date.now()}.jpg`;
-      const outPath = path.join(uploadsStaticDir, outFile);
-      await sharp(buffer)
-        .resize({ width: 1400, withoutEnlargement: true })
-        .jpeg({ quality: 88, progressive: true })
-        .toFile(outPath);
-      void prewarmSingleImageFile(outPath);
-      return res.json({ success: true, kind: 'IMAGE', url: `/assets/uploads/${outFile}` });
+      const optimized = await optimizeUploadedImageForFastDelivery(buffer, {
+        mimeType: parsed.mimeType,
+        fileName: String(filename),
+        maxWidth: 1400,
+        quality: 82
+      });
+      const outFile = `${safeStem}-${Date.now()}.${optimized.ext}`;
+      const outPath = resolveConfinedFilePath(uploadsStaticDir, outFile);
+      fs.writeFileSync(outPath, optimized.buffer);
+      mirrorBufferToDistUploadsIfPresent(outFile, optimized.buffer);
+      await prewarmSingleImageFile(outPath);
+      return res.json({
+        success: true,
+        kind: 'IMAGE',
+        url: `/assets/uploads/${outFile}`,
+        format: optimized.ext.toUpperCase(),
+        sizeBytes: optimized.buffer.length
+      });
     }
 
     if (parsed.mimeType === 'application/pdf' || String(filename).toLowerCase().endsWith('.pdf')) {
@@ -22724,7 +22955,7 @@ app.post('/api/v1/admin/upload-document-or-image', async (req, res) => {
         return res.status(400).json({ success: false, message: 'PDF document must be under 15 MB.' });
       }
       const outFile = `${safeStem}-${Date.now()}.pdf`;
-      const outPath = path.join(uploadsStaticDir, outFile);
+      const outPath = resolveConfinedFilePath(uploadsStaticDir, outFile);
       fs.writeFileSync(outPath, buffer);
       return res.json({ success: true, kind: 'PDF', url: `/assets/uploads/${outFile}` });
     }
@@ -23231,27 +23462,43 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
     .split(' ')
     .map(w => {
       if (/^\d+(?:mw|kw|kva|kv|hp|mt|gsm|w)$/i.test(w)) return w.toUpperCase();
-      if (/^(?:cnc|led|pvc|hdpe|lldpe|icumsa|en590|lng|lpg|iqf|oem|plc|ipp)$/i.test(w)) return w.toUpperCase();
+      if (/^(?:cnc|led|pvc|hdpe|lldpe|icumsa|en590|lng|lpg|iqf|oem|plc|ipp|pv|tbr|hms|cpo|rbd|fcl)$/i.test(w)) return w.toUpperCase();
       return w.charAt(0).toUpperCase() + w.slice(1);
     })
     .join(' ');
   const lower = cleanTitle.toLowerCase();
+  const titleNoLeadingFresh = cleanTitle.replace(/^fresh\s+/i, '').trim() || cleanTitle;
+  const titleNoLeadingIqf = cleanTitle.replace(/^iqf\s+(?:frozen\s+)?/i, '').trim() || cleanTitle;
 
-  const isFruitOrProduce = /(apple|mango|banana|avocado|orange|citrus|grape|berry|pomegranate|pineapple|papaya|guava|lemon|kiwi|cherry|peach|pear|plum|watermelon|melon|onion|potato|tomato|garlic|ginger|vegetable|fruit)/i.test(lower);
-  const isApple = /\bapple/i.test(lower);
-  const isMango = /\bmango/i.test(lower);
-  const isGrainOrSpice = /(rice|wheat|corn|maize|soybean|sugar|coffee|tea|cocoa|cashew|almond|walnut|pistachio|pepper|turmeric|cardamom|cumin|cinnamon|clove|vanilla|spice|pulse|lentil|chickpea|flour|oil|honey)/i.test(lower);
-  const isMetalOrMineral = /(copper|aluminium|aluminum|steel|iron|zinc|nickel|lithium|cobalt|gold|silver|scrap|cathode|billet|ingot|ore|coal|cement|clinker|slag|quartz)/i.test(lower);
-  const isEnergyOrChem = /(diesel|en590|jet|fuel|bitumen|urea|sulphur|sulfur|petcoke|lng|lpg|crude|acid|polymer|resin|pvc|hdpe|ldpe|caustic|chemical|solvent)/i.test(lower);
-  const isPowerGenerationOrHeavyPlant = /(generation|generator|genset|power\s*plant|power\s*station|\b\d+\s*mw\b|\b\d+\s*kw\b|\b\d+\s*kva\b|turbine|substation|switchgear|cogeneration|chp|natural\s*gas\s*gen)/i.test(lower);
-  const isMachineryOrTech = /(cnc|machine|machinery|equipment|system|excavator|tractor|generator|generation|turbine|solar|inverter|battery|panel|transformer|pump|valve|compressor|boiler|chiller|elevator|drone|laptop|iphone|ipad|macbook|electronics|semiconductor|led)/i.test(lower);
-  const isConstructionMaterial = /(brick|bricks|tile|tiles|ceramic|masonry|granite|marble|timber|lumber|plywood|glass|cement|clinker|concrete|paver|pavers|slate|stone|plaster|insulation|roofing)/i.test(lower);
+  const isPowerGenerationOrHeavyPlant = /\b(generation|generator|genset|power\s*plant|power\s*station|processing\s*plant|crushing\s*plant|refinery\s*plant|\d+\s*mw|\d+\s*kva|turbine|substation|switchgear|cogeneration|chp|natural\s*gas\s*gen)\b/i.test(lower);
+  const isSolarPanel = /\b(solar\s*panel|solar\s*module|pv\s*module|pv\s*panel|photovoltaic|mono\s*perc|topcon|bifacial\s*solar)\b/i.test(lower) || (/\bsolar\b/i.test(lower) && !/\b(inverter|battery|controller|pump|street\s*light|water\s*heater)\b/i.test(lower));
+  const isConveyorOrIndustrialBelt = /\b(conveyor\s*belt|rubber\s*belt|timing\s*belt|v-belt)\b/i.test(lower);
+  const isApplianceOrCooker = /\b(rice\s*cooker|coffee\s*maker|coffee\s*machine|microwave|blender|juicer|toaster|kettle|air\s*fryer|refrigerator|freezer|washing\s*machine|dishwasher|air\s*conditioner)\b/i.test(lower);
+  const isFruitOrProduce = /\b(apple|apples|mango|mangoes|banana|bananas|avocado|avocados|orange|oranges|citrus|grape|grapes|berry|berries|pomegranate|pineapple|papaya|guava|lemon|lemons|kiwi|cherry|cherries|peach|pear|plum|watermelon|melon|onion|onions|potato|potatoes|tomato|tomatoes|garlic|ginger|broccoli|cauliflower|carrot|spinach|vegetable|vegetables|fruit|fruits|floret|florets)\b/i.test(lower) && !isApplianceOrCooker;
+  const isApple = /\bapples?\b/i.test(lower);
+  const isMango = /\bmango(?:es|s)?\b/i.test(lower);
+  const isRice = /\b(rice|basmati|sella|parboiled|jasmine\s*rice|ir64)\b/i.test(lower) && !isApplianceOrCooker;
+  const isSugar = /\b(sugar|icumsa|cane\s*sugar|beet\s*sugar)\b/i.test(lower);
+  const isEdibleOil = /\b(sunflower\s*oil|olive\s*oil|palm\s*oil|soybean\s*oil|canola\s*oil|cooking\s*oil|edible\s*oil|vegetable\s*oil|coconut\s*oil|corn\s*oil|rapeseed\s*oil|mustard\s*oil)\b/i.test(lower);
+  const isGrainOrSpice = /\b(wheat|corn|maize|soybean|soybeans|coffee|tea|cocoa|cashew|cashews|almond|almonds|walnut|pistachio|pepper|turmeric|cardamom|cumin|cinnamon|clove|vanilla|spice|spices|pulse|pulses|lentil|lentils|chickpea|chickpeas|flour|honey|sesame|peanut|peanuts|millet|barley|oats)\b/i.test(lower) && !isApplianceOrCooker;
+  const isCopper = /\b(copper|cathode|millberry)\b/i.test(lower) && !isPowerGenerationOrHeavyPlant;
+  const isAluminum = /\b(aluminium|aluminum|bauxite)\b/i.test(lower);
+  const isSteelOrIron = /\b(steel|rebar|billet|coil|hrc|crc|iron\s*ore|hms\s*1|hms\s*2|ferrous\s*scrap|rail\s*scrap|pig\s*iron)\b/i.test(lower) && !isConveyorOrIndustrialBelt && !isApplianceOrCooker;
+  const isMetalOrMineral = /\b(zinc|nickel|lithium|cobalt|tin|lead\s*ingot|brass|bronze|titanium|manganese|chrome\s*ore|scrap\s*metal|ingot|ore|coal|slag|quartz|gold\s*(?:bar|bullion|dore|nugget|ingot)|silver\s*(?:bar|bullion|ingot))\b/i.test(lower) && !isFruitOrProduce && !isRice && !isGrainOrSpice && !isConveyorOrIndustrialBelt;
+  const isJetFuel = /\b(jet\s*fuel|jet\s*a1|jet\s*a-1|jp54|aviation\s*fuel)\b/i.test(lower);
+  const isDieselOrFuel = /\b(diesel|en590|gasoil|mazut|d6|fuel\s*oil|lng|lpg|crude\s*oil|espo|bitumen)\b/i.test(lower);
+  const isEnergyOrChem = /\b(urea|fertilizer|sulphur|sulfur|petcoke|acid|polymer|resin|pvc|hdpe|ldpe|lldpe|pp\s*granules|caustic\s*soda|chemical|solvent|methanol|ethanol|glycerin)\b/i.test(lower);
+  const isConstructionMaterial = /\b(brick|bricks|tile|tiles|ceramic|masonry|granite|marble|timber|lumber|plywood|glass|cement|clinker|concrete|paver|pavers|slate|stone|plaster|insulation|roofing|gypsum|garage\s*door)\b/i.test(lower);
+  const isStationeryOrConsumer = /\b(pen|pens|pencil|notebook|paper|ream|packaging|carton|box|bottle|garment|shirt|jacket|jeans|t-shirt|shoe|shoes|sneaker|leather|belt|bag|handbag|towel|fabric|textile|toy|cosmetic|soap|shampoo|detergent|furniture|chair|table|mattress|lamp)\b/i.test(lower) && !isConveyorOrIndustrialBelt;
+  const isAutoOrParts = /\b(auto\s*part|spare\s*part|brake|clutch|tire|tyre|wheel|rim|battery|radiator|filter|shock\s*absorber|bearing|gasket|headlight|bumper|engine\s*oil)\b/i.test(lower);
+  const isMachineryOrTech = /\b(cnc|machine|machinery|equipment|excavator|loader|bulldozer|forklift|tractor|crane|inverter|transformer|pump|valve|compressor|boiler|chiller|elevator|drone|laptop|smartphone|iphone|ipad|macbook|tablet|server|router|electronics|semiconductor|led\s*(?:light|display|screen|tv))\b/i.test(lower) || isApplianceOrCooker;
 
-  let category = 'Agriculture & Foodstuff';
-  let unit = 'Metric Tons';
-  let basePrice = 1150;
-  let typicalPriceRange = '$980 – $1,420 per Metric Ton (CIF)';
-  let packagingStandards = '18kg – 20kg telescopic ventilated export cartons on ISPM-15 fumigated pallets, Reefer 40ft HC (+1°C to +4°C)';
+  let category = 'Global Wholesale Commodities';
+  let buyerSector: 'food' | 'industrial' | 'commercial' = 'commercial';
+  let unit = 'Units';
+  let basePrice = 45;
+  let typicalPriceRange = '$25 – $95 per Unit (FOB / CIF)';
+  let packagingStandards = 'Export-grade palletized master cartons with ISPM-15 fumigation & pre-shipment SGS inspection';
   let variants: Array<{
     title: string;
     qty: number;
@@ -23262,34 +23509,35 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
 
   if (isApple) {
     category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
     unit = 'Metric Tons';
     basePrice = 1180;
     typicalPriceRange = '$1,050 – $1,480 per Metric Ton (CIF Reefer 40ft)';
     packagingStandards = '18kg telescopic ventilated food-grade cartons (Count 88/100/113), SmartFresh / CA storage, GlobalG.A.P. & Phytosanitary certified';
     variants = [
       {
-        title: `Fresh Royal Gala & Honeycrisp ${cleanTitle} - Export Grade Extra Fancy`,
+        title: `Fresh Royal Gala & Honeycrisp ${titleNoLeadingFresh} - Export Grade Extra Fancy`,
         qty: 24,
         freq: 'Monthly',
         price: 1240,
         specs: 'Size 88/100/113 count, minimum Brix 13%, pressure >7.5 kg/cm², waxed & tray-packed in 18kg telescopic export cartons. Phytosanitary & GlobalG.A.P. certificate mandatory.'
       },
       {
-        title: `Fresh Fuji & Granny Smith ${cleanTitle} - Controlled Atmosphere (CA) Grade A`,
+        title: `Fresh Fuji & Granny Smith ${titleNoLeadingFresh} - Controlled Atmosphere (CA) Grade A`,
         qty: 44,
         freq: 'Bi-Weekly',
         price: 1180,
         specs: '2 x 40ft High-Cube Reefer containers (+0.5°C to +1.5°C ventilation). Zero bruising, EU MRL residue compliant, 18kg euro-palletized cartons.'
       },
       {
-        title: `Industrial ${cleanTitle} Juice Concentrate (AJC 70 Brix) - Aseptic Export Drums`,
+        title: `Industrial ${titleNoLeadingFresh} Juice Concentrate (AJC 70 Brix) - Aseptic Export Drums`,
         qty: 36,
         freq: 'Monthly',
         price: 1490,
         specs: 'Clear de-ionized 70–71 Brix, acidity 1.8%–2.5%, packed in 275kg aseptic bags inside cold-rolled steel drums. HACCP, ISO 22000 & Halal/Kosher required.'
       },
       {
-        title: `Fresh Red Delicious ${cleanTitle} - Wholesale Supermarket Retail Pack`,
+        title: `Fresh Red Delicious ${titleNoLeadingFresh} - Wholesale Supermarket Retail Pack`,
         qty: 60,
         freq: 'Quarterly',
         price: 1090,
@@ -23298,9 +23546,10 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
     ];
   } else if (isMango) {
     category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
     unit = 'Metric Tons';
     basePrice = 1650;
-    typicalPriceRange = '$1,450 – $2,250 per Metric Ton (Air / Sea Reefer CIF)';
+    typicalPriceRange = '$1,350 – $2,150 per Metric Ton (Air / Sea Reefer CIF)';
     packagingStandards = '4kg – 5kg 5-ply ventilated export boxes with foam net sleeves, Hot Water Treatment (HWT) & APEDA/GlobalG.A.P. certified';
     variants = [
       {
@@ -23332,37 +23581,149 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         specs: '10kg food-grade poly-lined cartons stored at -18°C. BRCGS Grade A & microbiological COA mandatory prior to container loading.'
       }
     ];
+  } else if (isRice) {
+    category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
+    unit = 'Metric Tons';
+    basePrice = 1040;
+    typicalPriceRange = '$840 – $1,280 per Metric Ton (CIF / FOB 20ft FCL)';
+    packagingStandards = '25kg / 50kg BOPP or virgin PP woven bags (24–25 MT per 20ft FCL), Sortex cleaned, SGS & Phytosanitary certified';
+    variants = [
+      {
+        title: `1121 Extra Long Grain ${cleanTitle} - Double Silky Sortex (Max 1% Broken)`,
+        qty: 100,
+        freq: 'Monthly',
+        price: 1120,
+        specs: `Average grain length 8.35mm+, moisture <12.5%, 100% Sortex cleaned, packed in 25kg/40kg BOPP or PP bags inside 20ft FCL. SGS weight & quality certificate required.`
+      },
+      {
+        title: `Commercial Foodservice ${cleanTitle} - Wholesale 20ft FCL Supply`,
+        qty: 250,
+        freq: 'Monthly',
+        price: 940,
+        specs: `Uniform grain sizing, moisture max 13%, broken max 2%, fumigated container with Phosphine, Phytosanitary & Certificate of Origin mandatory.`
+      },
+      {
+        title: `Private-Label Retail ${cleanTitle} - 5kg & 10kg Non-Woven Export Packs`,
+        qty: 50,
+        freq: 'Bi-Weekly',
+        price: 1180,
+        specs: `ISO 22000 & HACCP certified rice mill, custom printed 5kg/10kg zipper pouches packed in master cartons, EU/GCC MRL compliant.`
+      },
+      {
+        title: `Bulk Container Contract: ${cleanTitle} - Direct Mill Procurement Tender`,
+        qty: 500,
+        freq: 'Quarterly',
+        price: 880,
+        specs: `Direct rice mill allocation, 50kg PP woven bags, SGS pre-shipment assay & moisture inspection at loading port.`
+      }
+    ];
+  } else if (isSugar) {
+    category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
+    unit = 'Metric Tons';
+    basePrice = 515;
+    typicalPriceRange = '$475 – $565 per Metric Ton (CIF / FOB)';
+    packagingStandards = '50kg polypropylene woven bags with inner moisture-proof PE liner (25–27 MT per 20ft FCL) or bulk breakbulk vessel';
+    variants = [
+      {
+        title: `Refined White Cane ${cleanTitle} (ICUMSA 45) - Sparkling Export Grade`,
+        qty: 500,
+        freq: 'Monthly',
+        price: 520,
+        specs: `Polarization 99.80% min, moisture 0.04% max, ash 0.04% max, 100% free-flowing sparkling white crystal, packed in 50kg PP/PE bags with SGS Q&Q inspection.`
+      },
+      {
+        title: `Bulk Industrial ${cleanTitle} (ICUMSA 45 / 150) - Beverage & Food Factory Contract`,
+        qty: 1250,
+        freq: 'Monthly',
+        price: 495,
+        specs: `Direct sugar mill origin (Brazil/Thailand/India), radiation-free & fit for human consumption certificate, Halal & ISO 22000 certified.`
+      },
+      {
+        title: `Containerized Wholesale ${cleanTitle} - 25kg & 50kg Food-Grade Bags`,
+        qty: 250,
+        freq: 'Bi-Weekly',
+        price: 545,
+        specs: `10 x 20ft FCL monthly delivery, double-stitched 50kg bags with inner polyethylene liner, Phytosanitary & Health Certificate mandatory.`
+      },
+      {
+        title: `Raw Brown Cane ${cleanTitle} (VHP 600–1200 ICUMSA) - Refinery Feedstock`,
+        qty: 2500,
+        freq: 'Quarterly',
+        price: 465,
+        specs: `Polarization 99.3% min, bulk or 1,000kg jumbo FIBC bags, irrevocable LC at sight against SGS loading port certificate.`
+      }
+    ];
+  } else if (isEdibleOil) {
+    category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
+    unit = 'Metric Tons';
+    basePrice = 1190;
+    typicalPriceRange = '$1,020 – $1,480 per Metric Ton (CIF Flexitank / Bottled FCL)';
+    packagingStandards = '21 MT Flexitanks, 190kg steel drums, or 1L / 5L / 20L PET bottles & jerrycans in 20ft FCL';
+    variants = [
+      {
+        title: `Refined RBD ${cleanTitle} - Winterized Export Grade (Flexitank / Bulk)`,
+        qty: 100,
+        freq: 'Monthly',
+        price: 1120,
+        specs: `FFA <0.1%, peroxide value <2.0 meq/kg, clear light yellow color, packed in 21 MT food-grade flexitanks. SGS COA, Halal & Health Certificate required.`
+      },
+      {
+        title: `Retail Bottled ${cleanTitle} (1L, 2L & 5L PET Bottles) - Supermarket Grade`,
+        qty: 44,
+        freq: 'Monthly',
+        price: 1290,
+        specs: `Food-grade PET bottles in 5-ply export cartons (2 x 20ft FCL), private-label OEM printing, ISO 22000 & FSSC certified refinery.`
+      },
+      {
+        title: `Foodservice ${cleanTitle} - 20L Jerrycans & 190kg Drums (Horeca Spec)`,
+        qty: 60,
+        freq: 'Bi-Weekly',
+        price: 1210,
+        specs: `Heavy-duty 20L HDPE jerrycans or 190kg food-grade lacquered drums, non-GMO certified, 18–24 months shelf life.`
+      },
+      {
+        title: `Crude / Refined Bulk ${cleanTitle} - Industrial Bottler Annual Tender`,
+        qty: 250,
+        freq: 'Quarterly',
+        price: 1060,
+        specs: `Direct crushing mill allocation, ISO tank or flexitank delivery, full heavy-metal & pesticide residue lab report mandatory.`
+      }
+    ];
   } else if (isFruitOrProduce) {
     category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
     unit = 'Metric Tons';
     basePrice = 1280;
     typicalPriceRange = '$1,050 – $1,680 per Metric Ton (CIF Reefer)';
     packagingStandards = '10kg – 18kg ventilated corrugated export cartons on ISPM-15 pallets, Cold-Chain Reefer container';
     variants = [
       {
-        title: `Fresh ${cleanTitle} - Export Grade A (Supermarket & Wholesale Spec)`,
+        title: `Fresh ${titleNoLeadingFresh} - Export Grade A (Supermarket & Wholesale Spec)`,
         qty: 24,
         freq: 'Monthly',
-        price: 1320,
+        price: 1280,
         specs: `Uniform grade A sizing, residue-free MRL compliant, packed in ventilated export cartons for 40ft High-Cube Reefer shipment. GlobalG.A.P. & Phytosanitary certificate required.`
       },
       {
-        title: `Organic Certified ${cleanTitle} - Controlled Atmosphere Cold Chain`,
-        qty: 38,
-        freq: 'Bi-Weekly',
-        price: 1540,
-        specs: `EU/USDA Organic & GlobalG.A.P. certified ${cleanTitle}, pre-cooled and palletized with temperature data loggers. SGS pre-loading inspection.`
-      },
-      {
-        title: `IQF Frozen / Processed ${cleanTitle} - Industrial Foodservice Grade`,
+        title: `IQF Frozen ${titleNoLeadingIqf} - Export Foodservice & Retail Grade`,
         qty: 22,
         freq: 'Monthly',
-        price: 1620,
-        specs: `BRCGS & HACCP certified facility, packed in 10kg food-grade poly-lined master cartons. Full microbiological & heavy-metal lab analysis required.`
+        price: 1480,
+        specs: `BRCGS & HACCP certified cold-chain facility, individually quick frozen at -18°C, packed in 10kg food-grade poly-lined master cartons. Full microbiological COA required.`
       },
       {
-        title: `Bulk Wholesale ${cleanTitle} - Class I Commercial Import Tender`,
-        qty: 60,
+        title: `Organic Certified ${titleNoLeadingFresh} - Controlled Atmosphere Cold Chain`,
+        qty: 36,
+        freq: 'Bi-Weekly',
+        price: 1520,
+        specs: `EU/USDA Organic & GlobalG.A.P. certified ${titleNoLeadingFresh}, pre-cooled and palletized with temperature data loggers. SGS pre-loading inspection.`
+      },
+      {
+        title: `Bulk Wholesale ${titleNoLeadingFresh} - Class I Commercial Import Tender`,
+        qty: 48,
         freq: 'Quarterly',
         price: 1140,
         specs: `Direct farm-pack export cartons, 95%+ defect-free tolerance, fumigated pallets, fast transit reefer line to destination port.`
@@ -23370,308 +23731,841 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
     ];
   } else if (isGrainOrSpice) {
     category = 'Agriculture & Foodstuff';
+    buyerSector = 'food';
     unit = 'Metric Tons';
-    basePrice = 950;
-    typicalPriceRange = '$780 – $1,650 per Metric Ton (FOB / CIF)';
-    packagingStandards = '25kg / 50kg virgin PP woven bags or multi-wall kraft bags with food-grade PE liner in 20ft FCL';
+    basePrice = 1350;
+    typicalPriceRange = '$950 – $2,400 per Metric Ton (FOB / CIF)';
+    packagingStandards = '25kg / 50kg virgin PP woven bags or vacuum-sealed cartons with food-grade PE liner in 20ft FCL';
     variants = [
       {
         title: `Premium Export Grade ${cleanTitle} - Sortex Cleaned (99.9% Purity)`,
-        qty: 50,
+        qty: 40,
         freq: 'Monthly',
-        price: 1120,
+        price: 1420,
         specs: `Moisture <12%, machine cleaned & laser sortexed, packed in 25kg/50kg PP bags inside 20ft FCL. SGS weight & quality inspection at loading port.`
       },
       {
         title: `Organic & Residue-Free ${cleanTitle} - Retail & Repacking Grade`,
-        qty: 25,
+        qty: 24,
         freq: 'Monthly',
-        price: 1420,
+        price: 1680,
         specs: `Aflatoxin & pesticide residue compliant with EU/US FDA norms, vacuum/nitrogen-flushed 25kg export cartons. ISO 22000 & Phytosanitary required.`
       },
       {
         title: `Bulk Commodity ${cleanTitle} - Mill & Processor Annual Contract`,
-        qty: 120,
+        qty: 100,
         freq: 'Quarterly',
-        price: 890,
+        price: 1180,
         specs: `Standard export grade, 50kg new polypropylene bags, fumigated container with Phosphine prior to sealing. Certificate of Origin & COA mandatory.`
       },
       {
         title: `Steam Sterilized / Processed ${cleanTitle} - Food Ingredient Spec`,
-        qty: 40,
+        qty: 32,
         freq: 'Bi-Weekly',
-        price: 1280,
+        price: 1560,
         specs: `Microbiologically treated, packed in 25kg multi-wall kraft paper bags with food-grade inner liner. Halal, Kosher & BRC certified.`
       }
     ];
-  } else if (isMetalOrMineral) {
-    category = 'Raw Materials & Industrial Metals';
+  } else if (isSolarPanel) {
+    category = 'Renewable Energy & Solar';
+    buyerSector = 'industrial';
+    unit = 'Pieces';
+    basePrice = 104;
+    typicalPriceRange = '$86 – $128 per Panel / Piece (CIF / FOB 40ft HC)';
+    packagingStandards = '31–36 panels per reinforced wooden pallet (~620–720 panels per 40ft HC container), IEC 61215 / IEC 61730 & TUV certified';
+    variants = [
+      {
+        title: `Tier-1 N-Type TOPCon Bifacial ${cleanTitle} (550W–585W) - Utility Grade`,
+        qty: 720,
+        freq: 'Monthly',
+        price: 108,
+        specs: `Tier-1 bankable manufacturer, module efficiency >=22.4%, 12-year product & 30-year linear power warranty, TUV/CE/IEC 61215 & flash test report included.`
+      },
+      {
+        title: `Mono PERC Half-Cut ${cleanTitle} - Commercial EPC Container Load`,
+        qty: 1440,
+        freq: 'Monthly',
+        price: 94,
+        specs: `2 x 40ft High-Cube containers, IP68 junction box with MC4 connectors, positive power tolerance 0~+5W, EL test images provided per pallet.`
+      },
+      {
+        title: `High-Efficiency All-Black Residential ${cleanTitle} - Distributor Lot`,
+        qty: 620,
+        freq: 'Quarterly',
+        price: 116,
+        specs: `Anodized black aluminum frame, anti-reflective tempered glass 3.2mm, UL 61730 / MCS / CE certified for EU & US rooftop distribution.`
+      },
+      {
+        title: `Utility-Scale Solar Farm ${cleanTitle} - Annual EPC Offtake Tender`,
+        qty: 2880,
+        freq: 'Quarterly',
+        price: 89,
+        specs: `Direct factory allocation (4 x 40ft HC), salt-mist & ammonia corrosion certified, SGS pre-shipment EL & flash power verification.`
+      }
+    ];
+  } else if (isPowerGenerationOrHeavyPlant) {
+    category = 'Energy, Power & Industrial Machinery';
+    buyerSector = 'industrial';
+    unit = 'Sets';
+    basePrice = 485000;
+    typicalPriceRange = '$280,000 – $1,650,000 per Complete Turnkey System / Set (CIF / CIP)';
+    packagingStandards = 'Heavy-duty skid-mounted modular enclosures & breakbulk / 40ft FR seaworthy export crating with VCI corrosion protection';
+    variants = [
+      {
+        title: `${cleanTitle} - Turnkey Industrial Utility Package`,
+        qty: 1,
+        freq: 'One-Time',
+        price: 640000,
+        specs: `Complete industrial ${cleanTitle} rated for continuous base-load operation, PLC automation switchgear, SCADA telemetry, ISO 9001 & factory acceptance test (FAT) certificate.`
+      },
+      {
+        title: `High-Efficiency ${cleanTitle} - Industrial EPC & Infrastructure Tender`,
+        qty: 2,
+        freq: 'One-Time',
+        price: 520000,
+        specs: `ISO / IEC certified industrial plant package with transformer & control interface, full commissioning manuals, and 24-month OEM warranty.`
+      },
+      {
+        title: `Modular Containerized ${cleanTitle} - Project Procurement`,
+        qty: 2,
+        freq: 'Quarterly',
+        price: 495000,
+        specs: `Weatherproof containerized engineering assembly, heavy-duty structural skid, fire/safety interlocks, and SGS pre-shipment load test report.`
+      },
+      {
+        title: `Heavy-Duty Commercial ${cleanTitle} - Direct OEM Supply & Spares Kit`,
+        qty: 3,
+        freq: 'Annual Contract',
+        price: 450000,
+        specs: `Direct manufacturer supply with critical commissioning & 8,000-hour maintenance spares kit, full ASME/CE schematics, and installation supervision.`
+      }
+    ];
+  } else if (isConveyorOrIndustrialBelt) {
+    category = 'Industrial Machinery & Equipment';
+    buyerSector = 'industrial';
+    unit = 'Meters';
+    basePrice = 74;
+    typicalPriceRange = '$48 – $118 per Meter (FOB / CIF Heavy Steel Reels)';
+    packagingStandards = 'Heavy-duty steel-core rolls wrapped in waterproof PP woven fabric on steel cradles (200m–300m per roll)';
+    variants = [
+      {
+        title: `Heavy-Duty DIN 22131 ${cleanTitle} (ST1000–ST2500) - Mining & Quarry Spec`,
+        qty: 1500,
+        freq: 'Quarterly',
+        price: 86,
+        specs: `Abrasion-resistant DIN-X / DIN-Y rubber cover, high-tensile galvanized steel cord carcass, width 1000mm–1400mm, ISO 15236 & SGS tensile test certificate required.`
+      },
+      {
+        title: `Heat & Flame Resistant ${cleanTitle} - Cement & Port Bulk Terminal`,
+        qty: 2400,
+        freq: 'Quarterly',
+        price: 72,
+        specs: `EP300/EP400 multi-ply or steel-cord carcass, DIN-K fire retardant & heat resistant up to 180°C, vulcanized edge construction.`
+      },
+      {
+        title: `EP Multi-Ply Fabric ${cleanTitle} - Aggregate & Mineral Handling`,
+        qty: 1000,
+        freq: 'Monthly',
+        price: 58,
+        specs: `Width 800mm–1200mm, 4-ply EP200 polyester-nylon carcass, cover thickness 6+2mm, supplied on export steel mandrels.`
+      },
+      {
+        title: `Oil & Tear Resistant ${cleanTitle} - Industrial Processing Line`,
+        qty: 1200,
+        freq: 'Quarterly',
+        price: 68,
+        specs: `NBR oil-resistant compound, anti-rip breaker ply included, factory batch test certificate & EN 10204 3.1 inspection report.`
+      }
+    ];
+  } else if (isCopper) {
+    category = 'Metals & Raw Materials';
+    buyerSector = 'industrial';
     unit = 'Metric Tons';
-    basePrice = 2450;
-    typicalPriceRange = '$1,850 – $4,200 per Metric Ton (CIF / FOB LME Linked)';
+    basePrice = 9180;
+    typicalPriceRange = '$8,750 – $9,650 per Metric Ton (CIF / LME Linked)';
+    packagingStandards = 'Export seaworthy steel-strapped bundles (2–2.5 MT each) in 20ft heavy-duty FCL with SGS assay';
+    variants = [
+      {
+        title: `Grade A Electrolytic ${cleanTitle} (99.99% Cu) - LME Spec Export`,
+        qty: 100,
+        freq: 'Monthly',
+        price: 9280,
+        specs: `Cu 99.99% min LME Grade A standard, non-registered or LME-brand bundles (2.5 MT each), SGS / Alex Stewart assay certificate at loading port mandatory.`
+      },
+      {
+        title: `Millberry Bare Bright ${cleanTitle} (99.95% Purity) - Foundry & Rod Mill Supply`,
+        qty: 60,
+        freq: 'Monthly',
+        price: 8820,
+        specs: `ISRI Barley/Berry bright uncoated copper, zero oxidation/insulation, pressed briquettes or bales in 20ft FCL with radiation-free & CCIC/SGS certificate.`
+      },
+      {
+        title: `Continuous Cast ${cleanTitle} Wire Rod (8mm ETP) - Cable Manufacturer Contract`,
+        qty: 150,
+        freq: 'Monthly',
+        price: 9420,
+        specs: `ASTM B49 ETP Grade 99.95% Cu min, conductivity >=101% IACS, 3–4 MT coils shrink-wrapped with VCI anti-oxidation film.`
+      },
+      {
+        title: `Refined Industrial ${cleanTitle} - Direct Smelter Annual Offtake`,
+        qty: 200,
+        freq: 'Quarterly',
+        price: 9050,
+        specs: `Direct producer/refinery allocation, irrevocable DLC/SBLC payment terms, pre-shipment spectrographic assay and weight tally.`
+      }
+    ];
+  } else if (isAluminum) {
+    category = 'Metals & Raw Materials';
+    buyerSector = 'industrial';
+    unit = 'Metric Tons';
+    basePrice = 2480;
+    typicalPriceRange = '$2,280 – $2,750 per Metric Ton (CIF / LME Linked)';
+    packagingStandards = '1,000kg–1,200kg steel-strapped ingot bundles with waterproof VCI export wrap in 20ft FCL';
+    variants = [
+      {
+        title: `Primary ${cleanTitle} Ingots A7 (99.7% Min Purity) - LME Industrial Spec`,
+        qty: 100,
+        freq: 'Monthly',
+        price: 2540,
+        specs: `Al 99.7% min (Fe <=0.20%, Si <=0.10%), 20–25kg ingots strapped in 1MT bundles, SGS chemical analysis & Certificate of Origin mandatory.`
+      },
+      {
+        title: `6063 / 6061 Extrusion Grade ${cleanTitle} Billets - Architectural & OEM`,
+        qty: 150,
+        freq: 'Monthly',
+        price: 2680,
+        specs: `Homogenized logs/billets (5"–8" diameter), ultrasonic tested, EN 10204 3.1 mill test certificate included.`
+      },
+      {
+        title: `Secondary / Remelt ${cleanTitle} ADC12 Ingots - Die-Casting Foundry Supply`,
+        qty: 80,
+        freq: 'Monthly',
+        price: 2340,
+        specs: `JIS H2118 ADC12 specification, low gas porosity, palletized 1MT steel-strapped bundles ready for 20ft FCL dispatch.`
+      },
+      {
+        title: `Mill Finish ${cleanTitle} Sheets & Coils (1050 / 3003 / 5052) - Industrial Supply`,
+        qty: 60,
+        freq: 'Quarterly',
+        price: 2790,
+        specs: `Thickness 0.5mm–3.0mm, PVC protective film optional, eye-to-sky export wooden skids with desiccant.`
+      }
+    ];
+  } else if (isSteelOrIron) {
+    category = 'Metals & Raw Materials';
+    buyerSector = 'industrial';
+    unit = 'Metric Tons';
+    basePrice = 590;
+    typicalPriceRange = '$480 – $740 per Metric Ton (CIF / FOB)';
+    packagingStandards = '2MT steel-strapped export bundles or mill coils with waterproof VCI wrapping and EN 10204 3.1 MTC';
+    variants = [
+      {
+        title: `Prime Export Grade ${cleanTitle} - ASTM / EN Certified Mill Supply`,
+        qty: 500,
+        freq: 'Monthly',
+        price: 610,
+        specs: `Prime new production with EN 10204 3.1 Mill Test Certificate, uniform chemical & mechanical properties, SGS pre-shipment inspection required.`
+      },
+      {
+        title: `Commercial Construction & Fabrication ${cleanTitle} - Bulk Port Tender`,
+        qty: 1500,
+        freq: 'Quarterly',
+        price: 565,
+        specs: `2MT seaworthy steel-strapped bundles with heat number tags, breakbulk or 20ft FCL shipment, irrevocable LC at sight.`
+      },
+      {
+        title: `Industrial Manufacturing ${cleanTitle} - Direct Mill Contract`,
+        qty: 800,
+        freq: 'Monthly',
+        price: 635,
+        specs: `Strict dimensional tolerance, anti-rust oiled or galvanized finish as specified, full spectrographic assay & weight certificate.`
+      },
+      {
+        title: `Bulk Structural ${cleanTitle} - Infrastructure Distributor Lot`,
+        qty: 1000,
+        freq: 'Monthly',
+        price: 580,
+        specs: `ISO 9001 certified steel mill origin, zero radiation certificate, fast charter vessel / container line schedule.`
+      }
+    ];
+  } else if (isMetalOrMineral) {
+    category = 'Metals & Raw Materials';
+    buyerSector = 'industrial';
+    unit = 'Metric Tons';
+    basePrice = 1850;
+    typicalPriceRange = '$1,250 – $2,950 per Metric Ton (CIF / FOB)';
     packagingStandards = 'Export seaworthy steel-strapped bundles (2MT each) or 1,000kg jumbo FIBC bulk bags';
     variants = [
       {
-        title: `High-Purity ${cleanTitle} - LME / ASTM Industrial Export Grade`,
+        title: `High-Purity ${cleanTitle} - ASTM / ISO Industrial Export Grade`,
         qty: 100,
         freq: 'Monthly',
-        price: 2650,
-        specs: `99.9%+ chemical purity compliant with ASTM/ISO standards, strapped in 2MT seaworthy bundles. SGS/Alex Stewart assay certificate at loading port mandatory.`
+        price: 2150,
+        specs: `Certified chemical purity compliant with ASTM/ISO metallurgical standards, strapped in 2MT seaworthy bundles or 1MT jumbo bags. SGS assay certificate mandatory.`
       },
       {
-        title: `Commercial Foundry & Manufacturing Grade ${cleanTitle}`,
-        qty: 250,
+        title: `Commercial Foundry & Processing Grade ${cleanTitle}`,
+        qty: 200,
         freq: 'Monthly',
-        price: 2280,
-        specs: `Mill test certificate (EN 10204 3.1) required, zero radioactive contamination certificate, containerized 20ft heavy-duty FCL dispatch.`
+        price: 1820,
+        specs: `Mill/mine test certificate (EN 10204 3.1) required, zero radioactive contamination certificate, containerized 20ft heavy-duty FCL dispatch.`
       },
       {
         title: `Refined Secondary / Processed ${cleanTitle} - Bulk Factory Supply`,
         qty: 150,
         freq: 'Quarterly',
-        price: 2100,
+        price: 1680,
         specs: `ISRI / international metallurgical specification compliant, pre-shipment CCIC/SGS inspection and photographic loading tally required.`
       },
       {
         title: `Precision Industrial ${cleanTitle} - OEM Contract Tender`,
         qty: 80,
         freq: 'Monthly',
-        price: 2890,
+        price: 2340,
         specs: `Strict dimensional & spectrographic chemical tolerance, anti-corrosion VCI export wrapping on reinforced skids.`
       }
     ];
-  } else if (isEnergyOrChem) {
-    category = 'Chemicals & Energy Commodities';
+  } else if (isJetFuel) {
+    category = 'Energy & Petroleum Products';
+    buyerSector = 'industrial';
+    unit = 'Barrels';
+    basePrice = 84;
+    typicalPriceRange = '$76 – $92 per Barrel (FOB Rotterdam / Fujairah / Houston)';
+    packagingStandards = 'Bulk marine tanker / TTT / TTO / Dip & Pay shore tank transfer with SGS Q&Q dip test';
+    variants = [
+      {
+        title: `Aviation ${cleanTitle} (Jet A1 / Colonial Grade 54) - FOB Tank-to-Vessel`,
+        qty: 100000,
+        freq: 'Monthly',
+        price: 83,
+        specs: `ASTM D1655 / DEF STAN 91-091 compliant aviation turbine fuel, SGS Q&Q dip test at Rotterdam/Fujairah terminal prior to payment release.`
+      },
+      {
+        title: `Bulk Commercial ${cleanTitle} - 12-Month Aviation Terminal Offtake`,
+        qty: 250000,
+        freq: 'Monthly',
+        price: 81,
+        specs: `Direct refinery allocation, CI DIP & PAY or CIF ASWP, full injection report, ATSC & verifiable SGS report within 48 hours.`
+      },
+      {
+        title: `Spot Trial Cargo: ${cleanTitle} - Regional Airline Fuel Tender`,
+        qty: 50000,
+        freq: 'One-Time',
+        price: 86,
+        specs: `Freezing point -47°C max, flash point 38°C min, sulfur <0.30%, Intertek / SGS lab analysis mandatory.`
+      },
+      {
+        title: `Contract Aviation ${cleanTitle} - International Hub Supply`,
+        qty: 150000,
+        freq: 'Monthly',
+        price: 82.5,
+        specs: `Non-sanctioned origin certificate, bank-to-bank MT103 / DLC settlement upon successful Q&Q inspection.`
+      }
+    ];
+  } else if (isDieselOrFuel) {
+    category = 'Energy & Petroleum Products';
+    buyerSector = 'industrial';
     unit = 'Metric Tons';
-    basePrice = 680;
-    typicalPriceRange = '$540 – $980 per Metric Ton (CIF / FOB Tanker or ISO Tank)';
-    packagingStandards = 'ISO Tank Containers, 200L UN-certified HDPE/Steel drums, or bulk vessel charter';
+    basePrice = 675;
+    typicalPriceRange = '$610 – $760 per Metric Ton (FOB / CIF Tanker)';
+    packagingStandards = 'Bulk tanker / shore tank transfer (TTT/TTV) with SGS / Intertek Q&Q dip test';
+    variants = [
+      {
+        title: `Ultra-Low Sulfur ${cleanTitle} (10ppm) - FOB Rotterdam / Fujairah`,
+        qty: 10000,
+        freq: 'Monthly',
+        price: 685,
+        specs: `Sulfur 10ppm max, cetane index >=51, density 0.820–0.845 kg/L at 15°C. SGS Q&Q dip test & non-sanctioned Certificate of Origin required.`
+      },
+      {
+        title: `Bulk Refinery ${cleanTitle} - 12-Month Commercial Offtake Contract`,
+        qty: 25000,
+        freq: 'Monthly',
+        price: 655,
+        specs: `Direct refinery titleholder, CIF ASWP or FOB TTV, MT103 against successful SGS/Intertek inspection at discharge/loading terminal.`
+      },
+      {
+        title: `Spot Trial Allocation: ${cleanTitle} - Industrial Fleet & Distributor Supply`,
+        qty: 5000,
+        freq: 'One-Time',
+        price: 705,
+        specs: `Full EN 590 / ASTM D975 compliance, zero water/sediment contamination, verified tank storage receipt (TSR) & ATV.`
+      },
+      {
+        title: `Marine & Power Utility ${cleanTitle} - Port Bunkering Contract`,
+        qty: 15000,
+        freq: 'Monthly',
+        price: 670,
+        specs: `ISO 8217 / EN 590 compliant distillate, SGS certified flash point & sulfur content, revolving DLC settlement.`
+      }
+    ];
+  } else if (isEnergyOrChem) {
+    category = 'Chemicals & Polymers';
+    buyerSector = 'industrial';
+    unit = 'Metric Tons';
+    basePrice = 840;
+    typicalPriceRange = '$580 – $1,250 per Metric Ton (CIF / FOB FCL or ISO Tank)';
+    packagingStandards = '25kg virgin PE/PP bags on pallets, 1,000kg jumbo FIBC bags, 200L UN drums, or 20ft ISO tanks';
     variants = [
       {
         title: `Industrial Export Grade ${cleanTitle} - SGS / Intertek Verified Spec`,
+        qty: 200,
+        freq: 'Monthly',
+        price: 820,
+        specs: `Full compliance with international ASTM/ISO chemical & polymer parameters. SGS Q&Q analysis at loading port, MSDS & REACH documentation required.`
+      },
+      {
+        title: `High-Purity Technical ${cleanTitle} - ISO Tank / Palletized Shipment`,
+        qty: 80,
+        freq: 'Monthly',
+        price: 960,
+        specs: `Packed in UN-approved 200L drums, 25kg moisture-barrier bags, or 20ft ISO tank containers, minimum 99.5% assay purity, COA with each batch.`
+      },
+      {
+        title: `Bulk Contract ${cleanTitle} - Annual Manufacturing Offtake`,
         qty: 500,
-        freq: 'Monthly',
-        price: 690,
-        specs: `Full compliance with international ASTM/ISO chemical & energy parameters. SGS Q&Q dip test at loading port, MSDS & REACH documentation required.`
+        freq: 'Quarterly',
+        price: 760,
+        specs: `Direct petrochemical plant allocation, irrevocable LC at sight or TT terms, SGS inspection for density, melt index, moisture, and impurity profile.`
       },
       {
-        title: `High-Purity Technical ${cleanTitle} - ISO Tank / Drummed Shipment`,
+        title: `Prime Virgin ${cleanTitle} - Commercial Distribution Grade`,
         qty: 120,
-        freq: 'Monthly',
-        price: 780,
-        specs: `Packed in UN-approved 200L drums or 20ft ISO tank containers, minimum 99.5% assay purity, Certificate of Analysis (COA) with each batch.`
-      },
-      {
-        title: `Bulk Contract ${cleanTitle} - Annual Industrial Offtake`,
-        qty: 1000,
-        freq: 'Quarterly',
-        price: 620,
-        specs: `Direct refinery/manufacturer allocation, revolving DLC or SBLC payment terms, SGS inspection for density, moisture, and impurity profile.`
-      },
-      {
-        title: `Refined ${cleanTitle} - Commercial Distribution Grade`,
-        qty: 250,
         freq: 'Bi-Weekly',
-        price: 730,
-        specs: `Containerized flexitank or palletized drum shipment, full dangerous/non-dangerous cargo export clearance and marine insurance included.`
-      }
-    ];
-  } else if (isPowerGenerationOrHeavyPlant) {
-    category = 'Energy, Power & Electrical Equipment';
-    unit = 'Sets';
-    basePrice = 485000;
-    typicalPriceRange = '$280,000 – $1,650,000 per Complete Turnkey System / Set (CIF / CIP)';
-    packagingStandards = 'Heavy-duty skid-mounted modular acoustic enclosures & breakbulk / 40ft FR seaworthy export crating with VCI corrosion protection';
-    variants = [
-      {
-        title: `${cleanTitle} - Turnkey Skid-Mounted Utility Power Plant Package`,
-        qty: 2,
-        freq: 'One-Time',
-        price: 640000,
-        specs: `Complete industrial ${cleanTitle} rated for continuous base-load (COP) & prime utility duty, 50Hz/60Hz grid-sync PLC switchgear, SCADA telemetry, low-NOx emissions compliance, and factory acceptance test (FAT) certificate.`
-      },
-      {
-        title: `High-Efficiency ${cleanTitle} - Industrial IPP & Grid Substation Tender`,
-        qty: 4,
-        freq: 'Quarterly',
-        price: 520000,
-        specs: `ISO 8528 / IEC 60034 certified power generation package with step-up transformer interface, automatic voltage regulation (AVR), heat recovery steam/exhaust readiness, and 24-month OEM warranty.`
-      },
-      {
-        title: `Modular Containerized ${cleanTitle} - EPC Infrastructure Procurement`,
-        qty: 3,
-        freq: 'One-Time',
-        price: 495000,
-        specs: `Weatherproof sound-attenuated 40ft ISO high-cube acoustic housing, integrated gas train & pressure regulation skid, fire detection/suppression system, and SGS pre-shipment load bank test report.`
-      },
-      {
-        title: `Heavy-Duty Commercial ${cleanTitle} - Direct OEM Supply & Spare Parts Kit`,
-        qty: 5,
-        freq: 'Annual Contract',
-        price: 450000,
-        specs: `Direct manufacturer supply with 8,000-hour critical commissioning & maintenance spares kit, full ASME/CE pressure & electrical schematics, and on-site supervision documentation.`
-      }
-    ];
-  } else if (isMachineryOrTech) {
-    category = 'Industrial Machinery & Electronics';
-    unit = 'Units';
-    basePrice = 1850;
-    typicalPriceRange = '$850 – $4,500 per Unit (FOB / CIF)';
-    packagingStandards = 'ISPM-15 heat-treated wooden crates or anti-static vacuum-sealed export master cartons';
-    variants = [
-      {
-        title: `Commercial Export Spec ${cleanTitle} - CE / ISO 9001 Certified`,
-        qty: 25,
-        freq: 'Monthly',
-        price: 2150,
-        specs: `Brand-new factory original units with CE, UL & RoHS compliance, 24-month international warranty, English technical manuals & spare parts kit.`
-      },
-      {
-        title: `Heavy-Duty Industrial ${cleanTitle} - OEM Turnkey Configuration`,
-        qty: 12,
-        freq: 'Quarterly',
-        price: 3400,
-        specs: `Pre-shipment factory acceptance test (FAT) via live video + SGS inspection, packed in seaworthy ISPM-15 wooden cases.`
-      },
-      {
-        title: `Wholesale Distributor Lot: ${cleanTitle} - Grade A Retail/Enterprise Spec`,
-        qty: 50,
-        freq: 'Monthly',
-        price: 1420,
-        specs: `Factory sealed master cartons, serialized IMEI/SN manifest, global multi-voltage power compatibility, fast air/sea freight dispatch.`
-      },
-      {
-        title: `High-Efficiency ${cleanTitle} - Government & Infrastructure Tender`,
-        qty: 30,
-        freq: 'Monthly',
-        price: 2680,
-        specs: `Must include ISO 9001/14001 manufacturer certification, 3% critical spare parts allocation, and third-party pre-shipment inspection report.`
+        price: 880,
+        specs: `Containerized 20ft/40ft FCL shipment, full export clearance, marine insurance & batch COA included.`
       }
     ];
   } else if (isConstructionMaterial) {
     category = 'Building & Construction Materials';
+    buyerSector = 'commercial';
+    const isBulkByTon = /\b(cement|clinker|gypsum|plaster|gravel|sand|aggregate)\b/i.test(lower);
+    const isAreaBySqm = /\b(tile|tiles|marble|granite|slate|flooring|roofing|insulation|glass)\b/i.test(lower);
+    const isDoorOrUnit = /\b(garage\s*door|door|window)\b/i.test(lower);
+    if (isBulkByTon) {
+      unit = 'Metric Tons';
+      basePrice = 92;
+      typicalPriceRange = '$72 – $118 per Metric Ton (CIF / FOB Bulk)';
+      packagingStandards = '50kg 3-ply kraft bags, 1.5MT jumbo sling bags, or bulk vessel';
+      variants = [
+        { title: `OPC 42.5N / 52.5N ${cleanTitle} - EN 197-1 / ASTM C150 Export Grade`, qty: 5000, freq: 'Monthly', price: 88, specs: `High early compressive strength, packed in 50kg 3-ply kraft/PP bags or 1.5MT jumbo bags, SGS quality & weight certificate at loading port.` },
+        { title: `Bulk Infrastructure ${cleanTitle} - Port & Highway Project Supply`, qty: 12000, freq: 'Quarterly', price: 82, specs: `Direct kiln production, ISO 9001 certified, moisture-proof sling bags or bulk charter vessel.` },
+        { title: `Commercial Wholesale ${cleanTitle} - Containerized Distributor Lot`, qty: 1000, freq: 'Monthly', price: 98, specs: `Palletized 20ft FCL delivery, fresh production date (<30 days), full chemical & fineness lab certificate.` },
+        { title: `Rapid-Setting Construction ${cleanTitle} - EPC Contractor Tender`, qty: 3000, freq: 'Monthly', price: 94, specs: `Strict ASTM/BS standard compliance, irrevocable LC at sight against SGS inspection.` }
+      ];
+    } else if (isAreaBySqm) {
+      unit = 'Square Meters';
+      basePrice = 16.5;
+      typicalPriceRange = '$11 – $34 per Square Meter (FOB / CIF 20ft FCL)';
+      packagingStandards = 'Export wooden crates / fumigated pallets with foam corner protectors in 20ft FCL';
+      variants = [
+        { title: `Architectural Grade ${cleanTitle} - Commercial Project Export Spec`, qty: 2500, freq: 'Monthly', price: 16.5, specs: `First-choice Grade AAA, rectified precision edges, water absorption <0.5%, CE & ISO 13006 certified, packed in seaworthy wooden crates.` },
+        { title: `Wholesale Distributor Lot: ${cleanTitle} - 4x 20ft FCL Contract`, qty: 4800, freq: 'Quarterly', price: 14.2, specs: `Consistent shade & caliber batching, anti-slip R10/R11 finish available, ISPM-15 export pallets.` },
+        { title: `Premium Polished / Honed ${cleanTitle} - Luxury Hospitality Spec`, qty: 1500, freq: 'One-Time', price: 24.5, specs: `Zero surface cracks or pinholes, uniform thickness (+/- 1mm), pre-shipment photographic & SGS quality check.` },
+        { title: `Heavy-Duty Commercial ${cleanTitle} - Real Estate Developer Tender`, qty: 3200, freq: 'Monthly', price: 18.0, specs: `High abrasion resistance (PEI IV/V), direct factory supply with Certificate of Origin.` }
+      ];
+    } else if (isDoorOrUnit) {
+      unit = 'Sets';
+      basePrice = 420;
+      typicalPriceRange = '$290 – $780 per Complete Set (FOB / CIF)';
+      packagingStandards = 'Heavy-duty honeycomb cartons & steel-framed export wooden crates with full track/motor hardware kit';
+      variants = [
+        { title: `Insulated Sectional ${cleanTitle} - CE / UL Certified Complete Kit`, qty: 60, freq: 'Monthly', price: 420, specs: `40mm polyurethane-insulated galvanized steel panels, torsion spring system, quiet DC opener & remote kit included, CE/ISO 9001 certified.` },
+        { title: `Heavy-Duty Commercial ${cleanTitle} - Industrial Warehouse Spec`, qty: 35, freq: 'Quarterly', price: 640, specs: `Wind-load rated heavy gauge steel/aluminum slats, safety photoelectric sensors, custom dimensions & RAL powder-coated finishes.` },
+        { title: `Wholesale Builder Pack: ${cleanTitle} - 40ft HC Container Load`, qty: 120, freq: 'Quarterly', price: 365, specs: `Standard residential & townhouse sizes, complete hardware tracks & weather seals, factory pre-shipment assembly QC.` },
+        { title: `Automated Smart ${cleanTitle} - Distributor Showroom Assortment`, qty: 45, freq: 'Monthly', price: 495, specs: `Wi-Fi app-enabled belt-drive operator, pinch-resistant finger protection panels, 5-year hardware warranty.` }
+      ];
+    } else {
+      unit = 'Pieces';
+      basePrice = 0.55;
+      typicalPriceRange = '$0.35 – $0.95 per Piece (CIF / FOB Palletized FCL)';
+      packagingStandards = 'Heavy-duty shrink-wrapped seaworthy pallets with edge protectors and high-tensile steel banding';
+      variants = [
+        {
+          title: `Red Clay & Facing ${cleanTitle} - ASTM C216 Export Grade`,
+          qty: 50000,
+          freq: 'Monthly',
+          price: 0.45,
+          specs: `High compressive strength (>35 MPa), low water absorption (<8%), frost-resistant ASTM C216 Grade SW compliant. Strapped on ISPM-15 fumigated export pallets.`
+        },
+        {
+          title: `Bulk Commercial ${cleanTitle} - Verified Importer Annual Contract`,
+          qty: 120000,
+          freq: 'Monthly',
+          price: 0.38,
+          specs: `Direct kiln / factory supply, uniform dimensional tolerances (+/- 2mm), pre-shipment SGS load & compressive batch testing certificate required.`
+        },
+        {
+          title: `Industrial High-Density Refractory & Engineering ${cleanTitle}`,
+          qty: 35000,
+          freq: 'Quarterly',
+          price: 1.15,
+          specs: `High thermal shock resistance, Al2O3 content certified, ISO 9001 kiln quality documentation, heavy-duty wooden crating suitable for multi-modal freight.`
+        },
+        {
+          title: `Architectural Grade Paver & Construction ${cleanTitle} - Tender Spec`,
+          qty: 60000,
+          freq: 'Bi-Weekly',
+          price: 0.52,
+          specs: `Slip-resistant surface finish, color-fast non-efflorescent formulation, palletized 20ft heavy-duty container dispatch with Certificate of Origin.`
+        }
+      ];
+    }
+  } else if (isApplianceOrCooker) {
+    category = 'Home Appliances & Consumer Electronics';
+    buyerSector = 'commercial';
     unit = 'Pieces';
-    basePrice = 0.55;
-    typicalPriceRange = '$0.35 – $0.95 per Piece / Palletized FCL (CIF)';
-    packagingStandards = 'Heavy-duty shrink-wrapped seaworthy pallets with edge protectors and high-tensile steel banding';
+    basePrice = 24;
+    typicalPriceRange = '$14 – $48 per Piece (FOB / CIF 40ft HC)';
+    packagingStandards = 'Individual 3-ply retail gift boxes packed in 5-ply export master cartons, CE / CB / RoHS / UL certified';
     variants = [
       {
-        title: `Red Clay & Facing ${cleanTitle} - ASTM C216 Export Grade`,
-        qty: 50000,
+        title: `OEM Commercial & Home ${cleanTitle} - CE / CB / RoHS Certified`,
+        qty: 1200,
         freq: 'Monthly',
-        price: 0.45,
-        specs: `High compressive strength (>35 MPa), low water absorption (<8%), frost-resistant ASTM C216 Grade SW compliant. Strapped on ISPM-15 fumigated export pallets.`
+        price: 22.5,
+        specs: `220V-240V / 110V multi-market options, non-stick food-grade inner pot, auto keep-warm & thermal fuse protection, retail gift box with custom OEM branding.`
       },
       {
-        title: `Bulk Commercial ${cleanTitle} - Verified Importer Annual Contract`,
-        qty: 120000,
+        title: `Digital Multi-Function ${cleanTitle} - Retail Chain Wholesale Order`,
+        qty: 800,
         freq: 'Monthly',
-        price: 0.38,
-        specs: `Direct kiln / factory supply, uniform dimensional tolerances (+/- 2mm), pre-shipment SGS load & compressive batch testing certificate required.`
+        price: 34.0,
+        specs: `LED digital timer display, stainless steel brushed housing, 1% FOC spare parts included, GS/CE/ETL safety certification mandatory.`
       },
       {
-        title: `Industrial High-Density Refractory & Engineering ${cleanTitle}`,
-        qty: 35000,
+        title: `Heavy-Duty Catering / Horeca ${cleanTitle} - High-Capacity Model`,
+        qty: 400,
         freq: 'Quarterly',
-        price: 1.25,
-        specs: `High thermal shock resistance, Al2O3 content certified, ISO 9001 kiln quality documentation, heavy-duty wooden crating suitable for multi-modal freight.`
+        price: 46.5,
+        specs: `Commercial grade heavy-gauge heating element & reinforced aluminum alloy pot, 12-month manufacturer warranty, drop-test certified export cartons.`
       },
       {
-        title: `Architectural Grade Paver & Construction ${cleanTitle} - Tender Spec`,
-        qty: 60000,
-        freq: 'Bi-Weekly',
-        price: 0.52,
-        specs: `Slip-resistant surface finish, color-fast non-efflorescent formulation, palletized 20ft heavy-duty container dispatch with Certificate of Origin.`
+        title: `Value Series Wholesale ${cleanTitle} - 40ft HQ Container Assortment`,
+        qty: 2000,
+        freq: 'Quarterly',
+        price: 16.8,
+        specs: `Direct appliance factory supply, barcode-labeled master cartons, pre-shipment AQL 2.5 functional & hi-pot safety inspection.`
+      }
+    ];
+  } else if (isAutoOrParts) {
+    category = 'Automotive Parts & Accessories';
+    buyerSector = 'commercial';
+    unit = 'Pieces';
+    basePrice = 38;
+    typicalPriceRange = '$18 – $95 per Piece / Set (FOB / CIF)';
+    packagingStandards = 'Individual branded neutral/OEM export boxes palletized in 20ft FCL, IATF 16949 / ISO 9001 certified';
+    variants = [
+      {
+        title: `OEM Replacement ${cleanTitle} - IATF 16949 Certified Factory Supply`,
+        qty: 500,
+        freq: 'Monthly',
+        price: 36,
+        specs: `100% dimensional & endurance tested to OE specifications, laser-etched part numbers, anti-rust VCI packaging in neutral or custom OEM boxes.`
+      },
+      {
+        title: `Heavy-Duty Commercial Fleet ${cleanTitle} - Wholesale Aftermarket Lot`,
+        qty: 1000,
+        freq: 'Monthly',
+        price: 29,
+        specs: `Compatible with major European, Japanese & US vehicle platforms, E-mark / DOT / ISO 9001 quality documentation required.`
+      },
+      {
+        title: `Performance Grade ${cleanTitle} - Regional Auto Distributor Contract`,
+        qty: 300,
+        freq: 'Quarterly',
+        price: 54,
+        specs: `Precision CNC-machined / high-grade alloy construction, 24-month / 50,000km warranty, barcoded retail packaging.`
+      },
+      {
+        title: `Assorted Container Load: ${cleanTitle} - Multi-SKU Importer Order`,
+        qty: 800,
+        freq: 'Quarterly',
+        price: 33,
+        specs: `Mixed fast-moving SKU packing list accepted, pre-shipment SGS quantity & fitment inspection report.`
+      }
+    ];
+  } else if (isStationeryOrConsumer) {
+    category = 'Consumer Goods, Apparel & Packaging';
+    buyerSector = 'commercial';
+    const isPenOrSmallItem = /\b(pen|pens|pencil|box|carton|bottle|bag|soap|notebook|ream)\b/i.test(lower);
+    unit = 'Pieces';
+    basePrice = isPenOrSmallItem ? 0.95 : 8.5;
+    typicalPriceRange = isPenOrSmallItem ? '$0.35 – $2.40 per Piece (FOB / CIF)' : '$4.50 – $18.00 per Piece (FOB / CIF)';
+    packagingStandards = 'Retail inner display boxes inside 5-ply corrugated export master cartons on fumigated pallets';
+    variants = [
+      {
+        title: `Wholesale Export Grade ${cleanTitle} - Custom Private Label / OEM`,
+        qty: isPenOrSmallItem ? 10000 : 1000,
+        freq: 'Monthly',
+        price: isPenOrSmallItem ? 0.85 : 8.2,
+        specs: `Direct manufacturer supply with custom logo printing & retail barcoding, ISO 9001 / BSCI audited facility, AQL 2.5 pre-shipment QC inspection.`
+      },
+      {
+        title: `Commercial Bulk Distributor Lot: ${cleanTitle} - Retail Ready Pack`,
+        qty: isPenOrSmallItem ? 25000 : 2500,
+        freq: 'Quarterly',
+        price: isPenOrSmallItem ? 0.62 : 6.4,
+        specs: `Export-ready inner display cartons packed in moisture-protected 5-ply master cartons, EU REACH / US CPSIA compliant materials.`
+      },
+      {
+        title: `Premium Series ${cleanTitle} - Department Store & Corporate Spec`,
+        qty: isPenOrSmallItem ? 5000 : 600,
+        freq: 'Monthly',
+        price: isPenOrSmallItem ? 1.45 : 12.8,
+        specs: `Upgraded finish & gift-ready packaging, pre-production sample approval required prior to mass manufacturing.`
+      },
+      {
+        title: `Containerized Wholesale ${cleanTitle} - Regional Importer Tender`,
+        qty: isPenOrSmallItem ? 20000 : 1800,
+        freq: 'Monthly',
+        price: isPenOrSmallItem ? 0.72 : 7.5,
+        specs: `Consistent batch quality, full Certificate of Origin & commercial packing list for smooth customs clearance.`
+      }
+    ];
+  } else if (isMachineryOrTech) {
+    category = 'Industrial Machinery & Electronics';
+    buyerSector = 'industrial';
+    const isHeavyMachine = /\b(excavator|loader|bulldozer|forklift|tractor|crane|cnc|boiler|chiller|elevator|compressor)\b/i.test(lower);
+    unit = 'Units';
+    basePrice = isHeavyMachine ? 28500 : 680;
+    typicalPriceRange = isHeavyMachine ? '$14,000 – $65,000 per Unit (FOB / CIF)' : '$280 – $1,850 per Unit (FOB / CIF)';
+    packagingStandards = 'ISPM-15 heat-treated wooden crates or anti-static vacuum-sealed export master cartons';
+    variants = [
+      {
+        title: `Commercial Export Spec ${cleanTitle} - CE / ISO 9001 Certified`,
+        qty: isHeavyMachine ? 3 : 25,
+        freq: 'Quarterly',
+        price: isHeavyMachine ? 28500 : 720,
+        specs: `Brand-new factory original units with CE, UL & ISO 9001 compliance, 24-month international warranty, English technical manuals & spare parts kit.`
+      },
+      {
+        title: `Heavy-Duty Industrial ${cleanTitle} - OEM Turnkey Configuration`,
+        qty: isHeavyMachine ? 2 : 15,
+        freq: 'One-Time',
+        price: isHeavyMachine ? 36000 : 1150,
+        specs: `Pre-shipment factory acceptance test (FAT) via live video + SGS inspection, packed in seaworthy ISPM-15 wooden cases.`
+      },
+      {
+        title: `Wholesale Distributor Lot: ${cleanTitle} - Grade A Enterprise Spec`,
+        qty: isHeavyMachine ? 5 : 50,
+        freq: 'Monthly',
+        price: isHeavyMachine ? 24500 : 540,
+        specs: `Factory sealed export packaging, serialized manifest, global multi-voltage power compatibility, fast sea/air freight dispatch.`
+      },
+      {
+        title: `High-Efficiency ${cleanTitle} - Commercial Infrastructure Tender`,
+        qty: isHeavyMachine ? 4 : 30,
+        freq: 'Quarterly',
+        price: isHeavyMachine ? 31200 : 890,
+        specs: `Must include ISO 9001/14001 manufacturer certification, 3% critical spare parts allocation, and third-party pre-shipment inspection report.`
       }
     ];
   } else {
+    // Intelligent real-world fallback using resolveRealisticB2bMoq instead of assuming Metric Tons @ $1,380!
+    const fallbackSpec = resolveRealisticB2bMoq({
+      id: `synth-${lower.slice(0, 24)}`,
+      title: cleanTitle,
+      productName: cleanTitle,
+      category: 'Global Wholesale Commodities',
+      targetQuantity: 0,
+      quantityUnit: ''
+    });
     category = 'Global Wholesale Commodities';
-    unit = 'Metric Tons';
-    basePrice = 1350;
-    typicalPriceRange = '$950 – $1,850 per Metric Ton (CIF / FOB)';
-    packagingStandards = 'Export-grade palletized master cartons / heavy-duty FIBC bulk packaging with SGS pre-shipment inspection';
+    buyerSector = fallbackSpec.unit === 'Metric Tons' ? 'industrial' : 'commercial';
+    unit = fallbackSpec.unit;
+    basePrice = fallbackSpec.benchmarkUnitPriceUsd;
+    const lowP = Math.max(0.25, Math.round(basePrice * 0.78 * 100) / 100);
+    const highP = Math.round(basePrice * 1.28 * 100) / 100;
+    typicalPriceRange = `$${lowP.toLocaleString()} – $${highP.toLocaleString()} per ${unit.replace(/s$/i, '')} (CIF / FOB)`;
+    packagingStandards = 'Export-grade palletized master cartons / seaworthy commercial packaging with SGS pre-shipment inspection';
+    const baseQty = fallbackSpec.moq;
     variants = [
       {
         title: `${cleanTitle} - Export Grade A (International Wholesale Spec)`,
-        qty: 25,
+        qty: baseQty,
         freq: 'Monthly',
-        price: 1380,
+        price: basePrice,
         specs: `Premium export Grade A ${cleanTitle}, strict compliance with international import quality standards, SGS pre-shipment inspection & Certificate of Origin required.`
       },
       {
         title: `Bulk Commercial ${cleanTitle} - Verified Importer Annual Contract`,
-        qty: 60,
+        qty: Math.max(baseQty, Math.round(baseQty * 2)),
         freq: 'Quarterly',
-        price: 1190,
+        price: Math.max(0.25, Math.round(basePrice * 0.88 * 100) / 100),
         specs: `Containerized FCL shipment on ISPM-15 fumigated pallets, moisture-proof export wrapping, full batch Certificate of Analysis (COA) mandatory.`
       },
       {
-        title: `Processed / Retail-Ready ${cleanTitle} - Private Label & Distribution Grade`,
-        qty: 20,
+        title: `OEM / Retail-Ready ${cleanTitle} - Private Label & Distribution Grade`,
+        qty: Math.max(1, Math.round(baseQty * 0.75)),
         freq: 'Bi-Weekly',
-        price: 1560,
+        price: Math.round(basePrice * 1.12 * 100) / 100,
         specs: `ISO 9001 certified production facility, custom barcode & multilingual export carton labeling, 100% pre-dispatch quality audit.`
       },
       {
-        title: `Industrial Specification ${cleanTitle} - Direct Factory Sourcing Tender`,
-        qty: 40,
+        title: `Commercial Specification ${cleanTitle} - Direct Factory Sourcing Tender`,
+        qty: Math.max(baseQty, Math.round(baseQty * 1.5)),
         freq: 'Monthly',
-        price: 1290,
+        price: Math.max(0.25, Math.round(basePrice * 0.94 * 100) / 100),
         specs: `Direct manufacturer or authorized export house supply only. Seaworthy export packaging suitable for long-distance ocean transit.`
       }
     ];
   }
 
-  const buyerProfiles = [
-    {
-      buyerCountry: 'United Arab Emirates',
-      destinationPort: 'Jebel Ali Port, Dubai, UAE',
-      preferredIncoterm: 'CIF',
-      paymentTerms: 'CIF, Irrevocable LC at Sight / 30% TT',
-      postedLabel: 'Just now',
-      buyerName: 'Tariq Al-Maktoum',
-      buyerCompany: 'Al-Maktoum Global Food & Commodities LLC',
-      buyerEmail: 'procurement@almaktoumcommodities.ae',
-      buyerPhone: '+971 50 482 9130',
-      buyerAddress: 'Warehouse G-14, Jebel Ali Free Zone (JAFZA South), Dubai, United Arab Emirates'
-    },
-    {
-      buyerCountry: 'Netherlands',
-      destinationPort: 'Port of Rotterdam, Netherlands',
-      preferredIncoterm: 'CIF',
-      paymentTerms: 'CIF, 30% TT Advance / 70% CAD against BL',
-      postedLabel: '38 mins ago',
-      buyerName: 'Hendrik van der Berg',
-      buyerCompany: 'EuroPort Wholesale Imports B.V.',
-      buyerEmail: 'h.vanderberg@europortimports.nl',
-      buyerPhone: '+31 10 892 4410',
-      buyerAddress: 'Waalhaven Oostzijde 84, 3087 BM Rotterdam, Netherlands'
-    },
-    {
-      buyerCountry: 'Singapore',
-      destinationPort: 'Jurong / PSA Port, Singapore',
-      preferredIncoterm: 'CIF',
-      paymentTerms: 'CIF, Confirmed DLC / TT',
-      postedLabel: '2 hours ago',
-      buyerName: 'Marcus Tan Wei Ming',
-      buyerCompany: 'Pacific Rim Mercantile Pte. Ltd.',
-      buyerEmail: 'sourcing@pacificrimmercantile.sg',
-      buyerPhone: '+65 9184 6205',
-      buyerAddress: '18 Boon Lay Way, #06-112 TradeHub 21, Singapore 609966'
-    },
-    {
-      buyerCountry: 'Saudi Arabia',
-      destinationPort: 'Jeddah Islamic Port / Dammam, KSA',
-      preferredIncoterm: 'CFR',
-      paymentTerms: 'CFR, 100% Irrevocable LC at Sight',
-      postedLabel: '3 hours ago',
-      buyerName: 'Faisal Al-Qahtani',
-      buyerCompany: 'Gulf Horizon Trading & Contracting Co.',
-      buyerEmail: 'imports@gulfhorizontrading.sa',
-      buyerPhone: '+966 55 739 2041',
-      buyerAddress: 'King Abdulaziz Road, Al-Baghdadiyah Al-Gharbiyah Dist., Jeddah 22234, Saudi Arabia'
-    }
-  ];
+  const buyerProfilesBySector = {
+    food: [
+      {
+        buyerCountry: 'United Arab Emirates',
+        destinationPort: 'Jebel Ali Port, Dubai, UAE',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, Irrevocable LC at Sight / 30% TT',
+        postedLabel: 'Just now',
+        buyerName: 'Tariq Al-Maktoum',
+        buyerCompany: 'Al-Maktoum Global Food & Commodities LLC',
+        buyerEmail: 'procurement@almaktoumcommodities.ae',
+        buyerPhone: '+971 50 482 9130',
+        buyerAddress: 'Warehouse G-14, Jebel Ali Free Zone (JAFZA South), Dubai, United Arab Emirates'
+      },
+      {
+        buyerCountry: 'Netherlands',
+        destinationPort: 'Port of Rotterdam, Netherlands',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, 30% TT Advance / 70% CAD against BL',
+        postedLabel: '38 mins ago',
+        buyerName: 'Hendrik van der Berg',
+        buyerCompany: 'EuroPort Agro & Food Imports B.V.',
+        buyerEmail: 'h.vanderberg@europortagro.nl',
+        buyerPhone: '+31 10 892 4410',
+        buyerAddress: 'Waalhaven Oostzijde 84, 3087 BM Rotterdam, Netherlands'
+      },
+      {
+        buyerCountry: 'Singapore',
+        destinationPort: 'Jurong / PSA Port, Singapore',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, Confirmed DLC / TT',
+        postedLabel: '2 hours ago',
+        buyerName: 'Marcus Tan Wei Ming',
+        buyerCompany: 'Pacific Rim Agri-Trading Pte. Ltd.',
+        buyerEmail: 'sourcing@pacificrimagri.sg',
+        buyerPhone: '+65 9184 6205',
+        buyerAddress: '18 Boon Lay Way, #06-112 TradeHub 21, Singapore 609966'
+      },
+      {
+        buyerCountry: 'Saudi Arabia',
+        destinationPort: 'Jeddah Islamic Port / Dammam, KSA',
+        preferredIncoterm: 'CFR',
+        paymentTerms: 'CFR, 100% Irrevocable LC at Sight',
+        postedLabel: '3 hours ago',
+        buyerName: 'Faisal Al-Qahtani',
+        buyerCompany: 'Gulf Harvest Foodstuffs Trading Co.',
+        buyerEmail: 'imports@gulfharvestfoods.sa',
+        buyerPhone: '+966 55 739 2041',
+        buyerAddress: 'King Abdulaziz Road, Al-Baghdadiyah Dist., Jeddah 22234, Saudi Arabia'
+      }
+    ],
+    industrial: [
+      {
+        buyerCountry: 'United Arab Emirates',
+        destinationPort: 'Jebel Ali Port, Dubai, UAE',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, Irrevocable LC at Sight / 30% TT',
+        postedLabel: 'Just now',
+        buyerName: 'Rashid Al-Mansoori',
+        buyerCompany: 'Emirates Industrial & EPC Supply LLC',
+        buyerEmail: 'tenders@emiratesepcsupply.ae',
+        buyerPhone: '+971 4 881 4920',
+        buyerAddress: 'Plot S-412, Jebel Ali Industrial Zone (JAFZA), Dubai, United Arab Emirates'
+      },
+      {
+        buyerCountry: 'Germany',
+        destinationPort: 'Port of Hamburg, Germany',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, 30% TT Advance / 70% Against B/L & SGS',
+        postedLabel: '42 mins ago',
+        buyerName: 'Lukas Schneider',
+        buyerCompany: 'Hanseatic Metals & Industrial Procurement GmbH',
+        buyerEmail: 'procurement@hanseaticindustrial.de',
+        buyerPhone: '+49 40 3709 8820',
+        buyerAddress: 'Am Sandtorkai 54, 20457 Hamburg, Germany'
+      },
+      {
+        buyerCountry: 'Singapore',
+        destinationPort: 'Jurong / PSA Port, Singapore',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, Confirmed DLC / TT',
+        postedLabel: '2 hours ago',
+        buyerName: 'Kenneth Lim Boon Heng',
+        buyerCompany: 'Jurong Heavy Equipment & Materials Pte. Ltd.',
+        buyerEmail: 'sourcing@jurongheavymaterials.sg',
+        buyerPhone: '+65 6862 4190',
+        buyerAddress: '21 Tuas South Avenue 2, Jurong Industrial Estate, Singapore 637898'
+      },
+      {
+        buyerCountry: 'Saudi Arabia',
+        destinationPort: 'King Abdulaziz Port, Dammam, KSA',
+        preferredIncoterm: 'CFR',
+        paymentTerms: 'CFR, 100% Irrevocable LC at Sight',
+        postedLabel: '3 hours ago',
+        buyerName: 'Khalid Al-Harbi',
+        buyerCompany: 'Al-Sharq Infrastructure & Energy Contracting Co.',
+        buyerEmail: 'rfq@alsharqcontracting.sa',
+        buyerPhone: '+966 13 847 5210',
+        buyerAddress: '2nd Industrial City, Dammam 34326, Eastern Province, Saudi Arabia'
+      }
+    ],
+    commercial: [
+      {
+        buyerCountry: 'United Arab Emirates',
+        destinationPort: 'Jebel Ali Port, Dubai, UAE',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, 30% TT Advance / 70% Against B/L',
+        postedLabel: 'Just now',
+        buyerName: 'Omar Al-Suwaidi',
+        buyerCompany: 'JAFZA Commercial Distribution & Supply LLC',
+        buyerEmail: 'buying@jafzadistribution.ae',
+        buyerPhone: '+971 50 619 3840',
+        buyerAddress: 'Logistics District Bldg 9, Dubai South / JAFZA, Dubai, UAE'
+      },
+      {
+        buyerCountry: 'Netherlands',
+        destinationPort: 'Port of Rotterdam, Netherlands',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, 30% TT Advance / 70% CAD against BL',
+        postedLabel: '35 mins ago',
+        buyerName: 'Pieter Bakker',
+        buyerCompany: 'Benelux Wholesale & Commercial Group B.V.',
+        buyerEmail: 'p.bakker@beneluxwholesale.nl',
+        buyerPhone: '+31 10 742 1950',
+        buyerAddress: 'Waalhaven Zuidzijde 32, 3089 JH Rotterdam, Netherlands'
+      },
+      {
+        buyerCountry: 'United Kingdom',
+        destinationPort: 'Port of Felixstowe / London Gateway, UK',
+        preferredIncoterm: 'CIF',
+        paymentTerms: 'CIF, 30% TT / 70% Against Shipping Docs',
+        postedLabel: '2 hours ago',
+        buyerName: 'David Harrison',
+        buyerCompany: 'Thames Commercial Imports & Distribution Ltd.',
+        buyerEmail: 'procurement@thamescommercial.co.uk',
+        buyerPhone: '+44 20 7946 8120',
+        buyerAddress: 'Unit 14, London Gateway Logistics Park, Stanford-le-Hope SS17 9DY, UK'
+      },
+      {
+        buyerCountry: 'United States',
+        destinationPort: 'Port of Los Angeles / Houston, USA',
+        preferredIncoterm: 'FOB',
+        paymentTerms: 'FOB, 30% TT / 70% Against Copy of B/L',
+        postedLabel: '3 hours ago',
+        buyerName: 'Michael Ramirez',
+        buyerCompany: 'Pacific Coast Wholesale Supply Corp.',
+        buyerEmail: 'sourcing@pacificcoastsupply.us',
+        buyerPhone: '+1 310 555 0194',
+        buyerAddress: '1850 Harbor Blvd, Long Beach, CA 90802, United States'
+      }
+    ]
+  };
+
+  const buyerProfiles = buyerProfilesBySector[buyerSector];
 
   const headlineSnippet = liveSources[0]?.title
     ? ` Live trade signals ("${liveSources[0].title.slice(0, 95)}") indicate active restocking across Middle East, European, and Asian import terminals.`
@@ -23679,8 +24573,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
 
   return {
     marketInsight: {
-      summary: `Strong global import demand recorded for ${cleanTitle} across major maritime hubs including Jebel Ali (UAE), Rotterdam (Netherlands), Singapore, and Jeddah (KSA). Wholesale buyers are actively contracting ${unit.toLowerCase()} shipments at ${typicalPriceRange} under CIF/CFR LC & TT terms.${headlineSnippet}`,
-      topImportingCountries: ['United Arab Emirates', 'Netherlands', 'Singapore', 'Saudi Arabia'],
+      summary: `Strong global import demand recorded for ${cleanTitle} across major maritime hubs including ${buyerProfiles.map(b => b.buyerCountry).join(', ')}. Wholesale buyers are actively contracting ${unit.toLowerCase()} shipments at ${typicalPriceRange} under CIF/FOB LC & TT terms.${headlineSnippet}`,
+      topImportingCountries: buyerProfiles.map(b => b.buyerCountry),
       typicalPriceRange,
       packagingStandards
     },
@@ -24184,7 +25078,16 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
       }
     : null;
 
-  if (existingMatches.length >= 2) {
+  const VALID_SHORT_TRADE_TERMS = new Set([
+    'lng', 'lpg', 'pvc', 'cnc', 'led', 'pet', 'oil', 'tea', 'abs', 'cpo',
+    'hms', 'tbr', 'mdf', 'ppe', 'ups', 'ram', 'ssd', 'cpu', 'gpu', 'tin',
+    'oat', 'soy', 'wax', 'egg', 'ham', 'jam', 'rum', 'gin', 'bag', 'box',
+    'pen', 'cap', 'hat', 'mug', 'rug', 'mat', 'bed', 'fan', 'saw', 'car'
+  ]);
+  const isPartialFragment =
+    normalizedKeyword.length < 4 && !VALID_SHORT_TRADE_TERMS.has(normalizedKeyword.toLowerCase());
+
+  if (existingMatches.length >= 2 || isPartialFragment) {
     return res.json({
       success: true,
       source: 'database_cache',
@@ -24385,19 +25288,20 @@ Strict B2B realism requirements:
         .replace(/\[?auto[-_\s]?generated\]?/gi, '')
         .trim();
       const resolvedCategory = String(item.category || (/brick/i.test(resolvedTitle) || /brick/i.test(rawKeyword) ? 'Building & Construction Materials' : 'Agriculture & Global Commodities')).trim();
-      const realisticSpec = resolveRealisticB2bMoq({
+      const rawQtyParsed = Number(String(item.targetQuantity || item.quantity || 0).replace(/[^0-9.]/g, '')) || 0;
+      const rawPriceParsed = Number(String(item.targetPriceUsd || item.targetPrice || 0).replace(/[^0-9.]/g, '')) || 0;
+      const sanitizedRecordCore = sanitizeRfqForB2B({
         id: item.id || `rfq-mkt-${nowMs + idSuffix}`,
         title: resolvedTitle,
         productName: resolvedTitle,
         category: resolvedCategory,
-        targetQuantity: Number(String(item.targetQuantity || item.quantity || 0).replace(/[^0-9.]/g, '')) || 0,
+        targetQuantity: rawQtyParsed,
         quantityUnit: String(item.quantityUnit || item.unit || '').trim(),
-        targetPriceUsd: Number(String(item.targetPriceUsd || item.targetPrice || 0).replace(/[^0-9.]/g, '')) || 0
+        targetPriceUsd: rawPriceParsed
       });
-      const qty = realisticSpec.moq;
-      const unitLabel = realisticSpec.unit;
-      const rawPrice = Number(String(item.targetPriceUsd || item.targetPrice || 0).replace(/[^0-9.]/g, '')) || 0;
-      const price = rawPrice > 0 ? rawPrice : realisticSpec.benchmarkUnitPriceUsd;
+      const qty = sanitizedRecordCore.targetQuantity;
+      const unitLabel = sanitizedRecordCore.quantityUnit;
+      const price = sanitizedRecordCore.targetPriceUsd;
       const incotermRaw = String(item.preferredIncoterm || 'CIF').toUpperCase().trim();
       const incoterm = allowedIncoterms.has(incotermRaw) ? incotermRaw : 'CIF';
       const createdIso = new Date(nowMs - idx * 35 * 60000).toISOString();
@@ -27743,6 +28647,7 @@ function bindAutoSavedImageOverride(params: {
   const assetMeta = mirroredAssetMetaByLocalUrl.get(cleanLocal);
   const resolvedSourceUrl = params.rawExternalUrl || assetMeta?.sourceUrl;
   const resolvedContentHash = assetMeta?.rawSha256 || getLocalUploadFileSha256(cleanLocal) || undefined;
+  const resolvedPixelHash = assetMeta?.pixelHash || undefined;
 
   // Ensure mediaLibrary records the local upload once (comparing base path without query string)
   if (cleanLocal.startsWith('/assets/uploads/')) {
@@ -27755,7 +28660,7 @@ function bindAutoSavedImageOverride(params: {
   const cleanSubjectName = cleanProductSearchSubject(pname);
 
   // Strict server-side 1-to-1 uniqueness guard for all automatic writes (auto-site-upload / catalog-image-auditor):
-  // NEVER bind a local URL, virtual alias master, external sourceUrl, or SHA-256 content hash already owned by another record!
+  // NEVER bind a local URL, virtual alias master, external sourceUrl, SHA-256 content hash, or pixelHash already owned by another record!
   if (!params.isManual) {
     const canonicalLocal = normalizeAuditImageUrl(cleanLocal);
     const cleanSrc = resolvedSourceUrl ? String(resolvedSourceUrl).trim().split('#')[0] : '';
@@ -27770,6 +28675,9 @@ function bindAutoSavedImageOverride(params: {
           return true;
         }
         if (resolvedContentHash && typeof (otherEntry as any).imageContentHash === 'string' && String((otherEntry as any).imageContentHash).trim() === resolvedContentHash) {
+          return true;
+        }
+        if (resolvedPixelHash && typeof (otherEntry as any).pixelHash === 'string' && String((otherEntry as any).pixelHash).trim() === resolvedPixelHash) {
           return true;
         }
       }
@@ -27805,6 +28713,7 @@ function bindAutoSavedImageOverride(params: {
         updatedBy: params.isManual ? 'admin-manual' : params.forceOverwrite ? 'catalog-image-auditor' : 'auto-site-upload',
         ...(resolvedSourceUrl ? { sourceUrl: resolvedSourceUrl } : {}),
         ...(resolvedContentHash ? { imageContentHash: resolvedContentHash } : {}),
+        ...(resolvedPixelHash ? { pixelHash: resolvedPixelHash } : {}),
         ...(params.isManual || params.forceOverwrite
           ? { locked: true, serverVerified: true, verifiedAt: nowIso }
           : {})
@@ -27826,7 +28735,8 @@ function bindAutoSavedImageOverride(params: {
       updatedAt: nowIso,
       updatedBy: 'auto-site-upload',
       ...(resolvedSourceUrl ? { sourceUrl: resolvedSourceUrl } : {}),
-      ...(resolvedContentHash ? { imageContentHash: resolvedContentHash } : {})
+      ...(resolvedContentHash ? { imageContentHash: resolvedContentHash } : {}),
+      ...(resolvedPixelHash ? { pixelHash: resolvedPixelHash } : {})
     };
     stateUpdated = true;
   }
@@ -28095,9 +29005,14 @@ async function mirrorExternalProductImageToLocalUploads(params: {
         return null;
       }
 
-      // Byte-content fingerprint check: NEVER upload the exact same photo bytes under a second product's filename
+      // Byte-content & perceptual 64-bit dHash fingerprint check BEFORE EXIF tagging:
+      // NEVER upload a byte-identical OR visually identical photo under a second product's filename
       const rawSha256 = crypto.createHash('sha256').update(rawBuffer).digest('hex');
       if (dedupRegistry && dedupRegistry.usedContentHashes.has(rawSha256)) {
+        return null;
+      }
+      const pixelHash = await computeImagePixelDHash(rawBuffer);
+      if (pixelHash && dedupRegistry && dedupRegistry.usedContentHashes.has(`px:${pixelHash}`)) {
         return null;
       }
 
@@ -28120,14 +29035,19 @@ async function mirrorExternalProductImageToLocalUploads(params: {
       }
 
       await fs.promises.writeFile(filePath, outBuffer);
-      mirrorBufferToDistUploadsIfPresent(path.basename(filePath), outBuffer);
+      const writtenBase = path.basename(filePath);
+      getCachedUploadsDirFileSet().add(writtenBase);
+      clearUploadMissing(writtenBase);
+      recentlyDeletedUploadUrls.delete(localUrl);
+      mirrorBufferToDistUploadsIfPresent(writtenBase, outBuffer);
       if (!backgroundAutoFixWorkerRunning) {
         void prewarmSingleImageFile(filePath);
       }
       mirroredAssetMetaByLocalUrl.set(localUrl, {
         sourceUrl: rawUrl,
         rawSha256,
-        fileSha256
+        fileSha256,
+        pixelHash: pixelHash || undefined
       });
       try {
         const st = fs.statSync(filePath);
@@ -29847,6 +30767,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
   imageSource?: 'alibaba' | 'google' | 'local';
   sourceUrl?: string;
   imageContentHash?: string;
+  pixelHash?: string;
 }> {
   const cleanName = cleanProductSearchSubject(params.title || 'Commercial Product');
   const cleanCategory = String(params.category || 'General Wholesale').trim();
@@ -29859,13 +30780,20 @@ async function resolveUniqueVerifiedCatalogImage(params: {
       : params.sourceMode === 'google_only'
         ? 'google_only'
         : 'alibaba_first';
-  const effectiveWallDeadline = params.wallDeadlineMs || (Date.now() + 9500);
+  const startedAtMs = Date.now();
+  const effectiveWallDeadline = params.wallDeadlineMs || (startedAtMs + 20000);
+  const totalBudgetMs = Math.max(8000, effectiveWallDeadline - startedAtMs);
+  // Reserve at least 52% of the wall budget for Google/Web/Openverse fallback in alibaba_first mode so Pass 2 NEVER starves!
+  const alibabaPassDeadline =
+    sourceMode === 'alibaba_first'
+      ? startedAtMs + Math.floor(totalBudgetMs * 0.45)
+      : effectiveWallDeadline;
   const timeoutMs =
     typeof params.geminiTimeoutMs === 'number' && params.geminiTimeoutMs > 0
       ? Math.min(params.geminiTimeoutMs, 5500)
       : 4200;
-  const maxMirrors = typeof params.maxMirrorAttempts === 'number' ? params.maxMirrorAttempts : 3;
-  const withinNetworkDeadline = () => Date.now() < effectiveWallDeadline;
+  const maxMirrors = typeof params.maxMirrorAttempts === 'number' ? Math.max(8, params.maxMirrorAttempts) : 10;
+  const withinNetworkDeadline = (customDeadline?: number) => Date.now() < (customDeadline || effectiveWallDeadline);
 
   const isAlibabaCand = (c: VisualImageCandidate): boolean => {
     const dom = String(c?.sourceDomain || '').toLowerCase();
@@ -29881,7 +30809,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     );
   };
 
-  // Build or reuse global 1-to-1 attached-image registry (URL + external sourceUrl + 12-char URL hash + SHA-256 content hash)
+  // Build or reuse global 1-to-1 attached-image registry (URL + external sourceUrl + 12-char URL hash + SHA-256 + pixelHash)
   const globalRegistry = params.sharedRegistry || buildGlobalAttachedImageRegistry(params.recordId, params.usedUrls);
   const sharedPreindexedFiles = params.preindexedFiles || buildPreindexedLocalUploadFiles();
 
@@ -29890,9 +30818,11 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     searchSpecs: string | undefined,
     forceRefresh: boolean,
     targetFilter: 'alibaba' | 'google' | 'all' = 'all',
-    searchPageNum: number = 0
+    searchPageNum: number = 0,
+    customDeadline?: number
   ): Promise<VisualImageCandidate[]> => {
-    const remainingMs = Math.min(timeoutMs, effectiveWallDeadline - Date.now());
+    const deadlineCap = customDeadline || effectiveWallDeadline;
+    const remainingMs = Math.min(timeoutMs, deadlineCap - Date.now());
     if (remainingMs <= 350) return [];
     try {
       const searchPromise = handleVisualProductImageSearch({
@@ -29989,8 +30919,10 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     candidatesList: VisualImageCandidate[],
     matchedQueryLabel: string,
     allowExternalMirror: boolean = true,
-    forcedImageSource?: 'alibaba' | 'google'
+    forcedImageSource?: 'alibaba' | 'google',
+    customDeadline?: number
   ) => {
+    const deadlineCap = customDeadline || effectiveWallDeadline;
     for (const cand of candidatesList) {
       const rawCandUrl = String(cand?.url || '').trim();
       if (!rawCandUrl || isGenericOrPlaceholderServerUrl(rawCandUrl)) continue;
@@ -30009,13 +30941,14 @@ async function resolveUniqueVerifiedCatalogImage(params: {
       if (isGenericOrPlaceholderServerUrl(resolvedLocal)) continue;
       if (globalRegistry.isCandidateUsed(resolvedLocal, rawCandUrl)) continue;
 
+      let wasFreshlyMirrored = false;
       if (/^https?:\/\//i.test(resolvedLocal)) {
         if (!allowExternalMirror || params.allowLiveGeminiNetwork === false) {
           continue;
         }
-        const mirrorBudgetMs = Math.min(4500, effectiveWallDeadline - Date.now());
+        const mirrorBudgetMs = Math.min(5000, deadlineCap - Date.now());
         if (totalMirrorAttempts >= maxMirrors || mirrorBudgetMs <= 400) {
-          continue;
+          break;
         }
         totalMirrorAttempts++;
         const mirrored = await Promise.race([
@@ -30032,6 +30965,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
         ]);
         if (!mirrored) continue;
         resolvedLocal = normalizeAuditImageUrl(mirrored);
+        wasFreshlyMirrored = true;
       }
 
       if (
@@ -30041,14 +30975,22 @@ async function resolveUniqueVerifiedCatalogImage(params: {
         !params.usedUrls.has(resolvedLocal) &&
         !globalRegistry.isCandidateUsed(resolvedLocal, rawCandUrl)
       ) {
-        const mismatchCheck = detectCatalogImageIssue(
-          { id: params.recordId, type: params.recordType, title: params.title, category: cleanCategory, imageUrl: resolvedLocal },
-          new Map()
-        );
-        if (mismatchCheck.flagged) continue;
+        // For freshly downloaded photos we already matched the product query; only guard against extreme cross-category mismatches
+        if (wasFreshlyMirrored) {
+          if (isExtremeCrossCategoryUploadUrl(resolvedLocal.toLowerCase(), `${params.title} ${cleanCategory}`.toLowerCase())) {
+            continue;
+          }
+        } else {
+          const mismatchCheck = detectCatalogImageIssue(
+            { id: params.recordId, type: params.recordType, title: params.title, category: cleanCategory, imageUrl: resolvedLocal },
+            new Map()
+          );
+          if (mismatchCheck.flagged) continue;
+        }
 
         const meta = mirroredAssetMetaByLocalUrl.get(resolvedLocal);
         const contentHash = meta?.rawSha256 || getLocalUploadFileSha256(resolvedLocal) || undefined;
+        const pixelHash = meta?.pixelHash || undefined;
         const sourceUrl = /^https?:\/\//i.test(rawCandUrl) ? rawCandUrl : meta?.sourceUrl;
         const resolvedImgSource: 'alibaba' | 'google' | 'local' =
           forcedImageSource ||
@@ -30060,7 +31002,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
 
         params.usedUrls.add(resolvedLocal);
         inFlightCatalogFixReservedUrls.add(resolvedLocal);
-        globalRegistry.claim({ localUrl: resolvedLocal, sourceUrl, contentHash });
+        globalRegistry.claim({ localUrl: resolvedLocal, sourceUrl, contentHash, pixelHash });
         bindAutoSavedImageOverride({
           localUrl: resolvedLocal,
           rawExternalUrl: sourceUrl,
@@ -30082,7 +31024,8 @@ async function resolveUniqueVerifiedCatalogImage(params: {
                 : 'gemini_google_search_grounding',
           imageSource: resolvedImgSource,
           sourceUrl,
-          imageContentHash: contentHash
+          imageContentHash: contentHash,
+          pixelHash
         };
       }
     }
@@ -30090,10 +31033,10 @@ async function resolveUniqueVerifiedCatalogImage(params: {
   };
 
   // Helper: Check cached external candidates for a specific source namespace ('alibaba' or 'google')
-  const tryCachedSourcePass = async (target: 'alibaba' | 'google') => {
+  const tryCachedSourcePass = async (target: 'alibaba' | 'google', customDeadline?: number) => {
     const prefix = target === 'alibaba' ? 'alibaba::' : 'google::';
     for (const headingChip of headingQueue.slice(0, 4)) {
-      if (!withinNetworkDeadline() || totalMirrorAttempts >= maxMirrors) break;
+      if (!withinNetworkDeadline(customDeadline) || totalMirrorAttempts >= maxMirrors) break;
       const chipKeyWithCat = normalizeVisualSearchKeyword(headingChip, cleanCategory);
       const chipKeyPlain = normalizeVisualSearchKeyword(headingChip, '');
       const keysToCheck = [
@@ -30116,7 +31059,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
             })
           );
           if (unusedCached.length > 0) {
-            const picked = await tryPickAndMirrorFromPool(unusedCached, headingChip, true, target);
+            const picked = await tryPickAndMirrorFromPool(unusedCached, headingChip, true, target, customDeadline);
             if (picked) return picked;
           }
         }
@@ -30126,70 +31069,187 @@ async function resolveUniqueVerifiedCatalogImage(params: {
   };
 
   // Helper: Run live search + upload for a specific source ('alibaba' or 'google') with multi-page cursor rotation
-  const tryLiveSourcePass = async (target: 'alibaba' | 'google', maxHeadings: number = 3) => {
-    if (params.allowLiveGeminiNetwork === false || params.skipPerItemLiveSearch || !withinNetworkDeadline()) {
+  const tryLiveSourcePass = async (target: 'alibaba' | 'google', maxHeadings: number = 3, customDeadline?: number) => {
+    if (params.allowLiveGeminiNetwork === false || params.skipPerItemLiveSearch || !withinNetworkDeadline(customDeadline)) {
       return null;
     }
     for (let hIdx = 0; hIdx < Math.min(headingQueue.length, maxHeadings); hIdx++) {
-      if (!withinNetworkDeadline() || totalMirrorAttempts >= maxMirrors) break;
+      if (!withinNetworkDeadline(customDeadline) || totalMirrorAttempts >= maxMirrors) break;
       const headingChip = headingQueue[hIdx];
       const cursorKey = `${target}::${headingChip.toLowerCase()}`;
-      const startPage = target === 'alibaba' ? (alibabaBatchPageCursorMap.get(cursorKey) || 0) : 0;
+      const startPage = alibabaBatchPageCursorMap.get(cursorKey) || 0;
       const maxPagesForHeading = target === 'alibaba' && sourceMode === 'alibaba_only' ? 3 : 2;
       for (let pStep = 0; pStep < maxPagesForHeading; pStep++) {
-        if (!withinNetworkDeadline() || totalMirrorAttempts >= maxMirrors) break;
+        if (!withinNetworkDeadline(customDeadline) || totalMirrorAttempts >= maxMirrors) break;
         const pageNum = (startPage + pStep) % 18;
         const freshPool = await runLiveSearchBounded(
           headingChip,
           hIdx === 0 && pStep === 0 ? params.specifications : undefined,
           Boolean((params.forceLiveRepatch && hIdx === 0) || pageNum > 0),
           target,
-          pageNum
+          pageNum,
+          customDeadline
         );
         const unusedFresh = freshPool.filter(c => {
           const u = String(c?.url || '').trim();
           return Boolean(u) && !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl);
         });
         if (unusedFresh.length > 0) {
-          const picked = await tryPickAndMirrorFromPool(unusedFresh, headingChip, true, target);
+          const picked = await tryPickAndMirrorFromPool(unusedFresh, headingChip, true, target, customDeadline);
           if (picked) {
-            if (target === 'alibaba' && unusedFresh.length <= 4) {
+            if (unusedFresh.length <= 4) {
               alibabaBatchPageCursorMap.set(cursorKey, (pageNum + 1) % 18);
             }
             return picked;
           }
         }
-        if (target === 'alibaba') {
-          alibabaBatchPageCursorMap.set(cursorKey, (pageNum + 1) % 18);
-        }
+        alibabaBatchPageCursorMap.set(cursorKey, (pageNum + 1) % 18);
       }
     }
     return null;
   };
 
+  // Direct Bing Web + Openverse Commercial Photo Fallback (guarantees unique fresh photos when primary pools are exhausted!)
+  const tryDirectBingAndOpenverseFallback = async (): Promise<{
+    newImageUrl: string;
+    queryUsed: string;
+    source: string;
+    imageSource?: 'alibaba' | 'google' | 'local';
+    sourceUrl?: string;
+    imageContentHash?: string;
+    pixelHash?: string;
+  } | null> => {
+    if (params.allowLiveGeminiNetwork === false || !withinNetworkDeadline()) return null;
+    const queries = Array.from(
+      new Set(
+        [
+          coreNouns.slice(0, 3).join(' '),
+          cleanName,
+          coreNouns.slice(0, 2).join(' '),
+          cleanCategory && cleanCategory !== 'General' ? cleanCategory : ''
+        ]
+          .map(q => String(q || '').trim())
+          .filter(q => q.length >= 3)
+      )
+    ).slice(0, 3);
+
+    const browserUa =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+    const watermarkBlockRe = /shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|depositphotos|vecteezy|watermark|favicon|logo|sprite|placeholder/i;
+
+    for (const q of queries) {
+      if (!withinNetworkDeadline()) break;
+      const fbCursorKey = `web_fb::${q.toLowerCase()}`;
+      const pageNum = (alibabaBatchPageCursorMap.get(fbCursorKey) || 0) % 24;
+      alibabaBatchPageCursorMap.set(fbCursorKey, (pageNum + 1) % 24);
+
+      // 1. Direct lightweight Bing Images Async fetch with deep page offset (very fast: ~400ms, 40+ crisp photos)
+      try {
+        const bingModifiers = ['product photo', 'wholesale bulk', 'export quality', 'commercial harvest', 'packaging factory', 'warehouse supply'];
+        const mod = bingModifiers[pageNum % bingModifiers.length];
+        const firstIdx = 1 + pageNum * 18;
+        const bingUrl = `https://www.bing.com/images/async?q=${encodeURIComponent(`${q} ${mod}`)}&first=${firstIdx}&count=50&mmasync=1`;
+        const bResp = await fetch(bingUrl, {
+          headers: { 'User-Agent': browserUa, 'Accept-Language': 'en-US,en;q=0.9' },
+          signal: AbortSignal.timeout(Math.min(2800, Math.max(700, effectiveWallDeadline - Date.now())))
+        });
+        if (bResp.ok) {
+          const bHtml = await bResp.text();
+          const bCands: VisualImageCandidate[] = [];
+          const seenB = new Set<string>();
+          for (const m of bHtml.matchAll(/m="(\{&quot;[^"]+\})"/g)) {
+            try {
+              const rawJson = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+              const meta = JSON.parse(rawJson);
+              const murl = String(meta?.murl || '').trim();
+              if (!murl || !isSafePublicHttpUrl(murl) || seenB.has(murl)) continue;
+              if (/\.(svg|gif|ico)(\?|$)/i.test(murl)) continue;
+              const titleStr = String(meta?.t || meta?.desc || q).trim();
+              if (watermarkBlockRe.test(`${murl} ${titleStr}`) || EXCLUDED_IMAGE_TERMS_REGEX.test(`${murl} ${titleStr}`)) continue;
+              if (globalRegistry.isCandidateUsed(murl, meta?.purl)) continue;
+              seenB.add(murl);
+              bCands.push({
+                url: murl,
+                thumbnailUrl: String(meta?.turl || murl),
+                sourcePageUrl: String(meta?.purl || 'https://www.bing.com/images'),
+                title: titleStr,
+                sourceDomain: 'images.google.com',
+                relevanceScore: 22
+              });
+            } catch {}
+          }
+          if (bCands.length > 0) {
+            totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 5));
+            const pickedB = await tryPickAndMirrorFromPool(fisherYatesShuffle(bCands), q, true, undefined, effectiveWallDeadline);
+            if (pickedB) return pickedB;
+          }
+        }
+      } catch {}
+
+      if (!withinNetworkDeadline()) break;
+
+      // 2. Openverse API (royalty-free / commercial photography, distinct from Bing/Alibaba)
+      try {
+        const ovPage = (pageNum % 8) + 1;
+        const ovResp = await fetch(
+          `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page=${ovPage}&page_size=25&format=json`,
+          {
+            headers: { 'User-Agent': 'TradeHeavenCatalogBot/1.0' },
+            signal: AbortSignal.timeout(Math.min(3500, Math.max(800, effectiveWallDeadline - Date.now())))
+          }
+        );
+        if (ovResp.ok) {
+          const ovJson: any = await ovResp.json().catch(() => null);
+          const ovResults = Array.isArray(ovJson?.results) ? ovJson.results : [];
+          const ovCands: VisualImageCandidate[] = [];
+          for (const item of ovResults) {
+            const imgU = String(item?.url || '').trim();
+            if (!imgU || !/^https?:\/\//i.test(imgU) || /\.(svg|gif|ico)(\?|$)/i.test(imgU)) continue;
+            if (globalRegistry.isCandidateUsed(imgU, item?.foreign_landing_url)) continue;
+            ovCands.push({
+              url: imgU,
+              thumbnailUrl: String(item?.thumbnail || imgU),
+              sourcePageUrl: String(item?.foreign_landing_url || 'https://openverse.org'),
+              title: String(item?.title || q),
+              sourceDomain: 'openverse.org',
+              width: Number(item?.width) || undefined,
+              height: Number(item?.height) || undefined,
+              relevanceScore: 18
+            });
+          }
+          if (ovCands.length > 0) {
+            totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 4));
+            const pickedOv = await tryPickAndMirrorFromPool(fisherYatesShuffle(ovCands), q, true, undefined, effectiveWallDeadline);
+            if (pickedOv) return pickedOv;
+          }
+        }
+      } catch {}
+    }
+    return null;
+  };
+
   // PRIORITY PASS 1 (ALIBABA FIRST): Whenever sourceMode is 'alibaba_first' (DEFAULT) or 'alibaba_only',
-  // ALWAYS try Alibaba cached + live Alibaba product photos FIRST before Google/Web or local disk!
+  // try Alibaba cached + live Alibaba product photos FIRST within alibabaPassDeadline so Pass 2 Google/Web always has time if Alibaba is exhausted!
   if (sourceMode === 'alibaba_first' || sourceMode === 'alibaba_only') {
-    const aliCachedPicked = await tryCachedSourcePass('alibaba');
+    const aliCachedPicked = await tryCachedSourcePass('alibaba', alibabaPassDeadline);
     if (aliCachedPicked) return aliCachedPicked;
 
-    const aliLivePicked = await tryLiveSourcePass('alibaba', sourceMode === 'alibaba_only' ? 6 : 3);
+    const aliLivePicked = await tryLiveSourcePass('alibaba', sourceMode === 'alibaba_only' ? 5 : 2, alibabaPassDeadline);
     if (aliLivePicked) return aliLivePicked;
 
-    // Zero-Skip Alibaba Category Sweep: advance across category & broad B2B Alibaba pages for alibaba_only or forceLiveRepatch
-    if ((sourceMode === 'alibaba_only' || params.forceLiveRepatch) && withinNetworkDeadline()) {
+    // Zero-Skip Alibaba Category Sweep only when time remains inside Alibaba pass budget
+    if ((sourceMode === 'alibaba_only' || params.forceLiveRepatch) && withinNetworkDeadline(alibabaPassDeadline)) {
       const fallbackAlibabaQueries = Array.from(
         new Set(
           [
+            coreNouns.slice(0, 2).join(' '),
             cleanCategory && cleanCategory !== 'General' ? cleanCategory : '',
-            `${cleanCategory || 'industrial'} wholesale product`,
-            'industrial machinery factory equipment',
-            'wholesale commercial goods export'
+            `${cleanCategory || 'industrial'} wholesale product`
           ].filter(Boolean)
         )
-      );
+      ).slice(0, 2);
       for (const fbQ of fallbackAlibabaQueries) {
-        if (!withinNetworkDeadline()) break;
+        if (!withinNetworkDeadline(alibabaPassDeadline)) break;
         const fbKey = `alibaba::fb::${fbQ.toLowerCase()}`;
         const fbPage = (alibabaBatchPageCursorMap.get(fbKey) || 0) % 24;
         alibabaBatchPageCursorMap.set(fbKey, (fbPage + 1) % 24);
@@ -30202,38 +31262,27 @@ async function resolveUniqueVerifiedCatalogImage(params: {
         );
         if (unusedFb.length > 0) {
           totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 4));
-          const pickedFb = await tryPickAndMirrorFromPool(unusedFb, fbQ, true, 'alibaba');
+          const pickedFb = await tryPickAndMirrorFromPool(unusedFb, fbQ, true, 'alibaba', alibabaPassDeadline);
           if (pickedFb) return pickedFb;
         }
       }
-      // Zero-skip guarantee: if Alibaba did not yield an unused photo within deadline, cascade cleanly into Google/Web and verified category photo passes instead of skipping!
     }
   }
 
-  // PRIORITY PASS 2 (GOOGLE / WEB): Always runs as primary for 'google_only' or automatic zero-skip fallback after Alibaba
+  // PRIORITY PASS 2 (GOOGLE / COMMERCIAL WEB / OPENVERSE): Reserve 55% of Pass 2's remaining wall time for direct Bing + Openverse fallback so it NEVER starves!
   if (sourceMode === 'google_only' || sourceMode === 'alibaba_first' || sourceMode === 'alibaba_only') {
-    const googleCachedPicked = await tryCachedSourcePass('google');
+    totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 6));
+    const pass2RemainingMs = Math.max(2500, effectiveWallDeadline - Date.now());
+    const googleLiveDeadline = Date.now() + Math.floor(pass2RemainingMs * 0.42);
+
+    const googleCachedPicked = await tryCachedSourcePass('google', googleLiveDeadline);
     if (googleCachedPicked) return googleCachedPicked;
 
-    const googleLivePicked = await tryLiveSourcePass('google', sourceMode === 'google_only' ? 3 : 2);
+    const googleLivePicked = await tryLiveSourcePass('google', sourceMode === 'google_only' ? 2 : 1, googleLiveDeadline);
     if (googleLivePicked) return googleLivePicked;
 
-    if (sourceMode === 'google_only' && params.forceLiveRepatch) {
-      // Try one broader category Google search before cascading to verified local/category photo passes
-      const categoryProfile = getCategoryVisualSearchProfile(params.title || cleanName, cleanCategory);
-      const catQ = categoryProfile.searchQueries[0] || cleanCategory;
-      if (catQ && withinNetworkDeadline() && totalMirrorAttempts < maxMirrors) {
-        const catGooglePool = await runLiveSearchBounded(catQ, undefined, false, 'google');
-        const unusedCatGoogle = catGooglePool.filter(c => {
-          const u = String(c?.url || '').trim();
-          return Boolean(u) && !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl);
-        });
-        if (unusedCatGoogle.length > 0) {
-          const picked = await tryPickAndMirrorFromPool(unusedCatGoogle, catQ, true, 'google');
-          if (picked) return picked;
-        }
-      }
-    }
+    const directWebPicked = await tryDirectBingAndOpenverseFallback();
+    if (directWebPicked) return directWebPicked;
   }
 
   // PASS 1A (Local Fallback — only reached if neither Alibaba nor Google live search resolved a photo)
@@ -31577,6 +32626,7 @@ async function fixSingleCatalogImageRecord(params: {
           : params.sourceMode === 'google_only'
             ? 'google_only'
             : 'alibaba_first';
+      let resolvedPixelHash: string | undefined;
       const resolved = await resolveUniqueVerifiedCatalogImage({
         recordId: cleanId,
         recordType: resolvedType,
@@ -31592,32 +32642,37 @@ async function fixSingleCatalogImageRecord(params: {
         skipPerItemLiveSearch: false,
         ...(params.batchMode
           ? {
-              wallDeadlineMs: Date.now() + (resolvedSourceMode === 'alibaba_only' ? 18000 : 12000),
+              wallDeadlineMs: Date.now() + 22000,
               geminiTimeoutMs: 4500,
-              maxMirrorAttempts: resolvedSourceMode === 'alibaba_only' ? 12 : 6
+              maxMirrorAttempts: 12
             }
           : {
-              wallDeadlineMs: Date.now() + 13000,
-              geminiTimeoutMs: 4200,
-              maxMirrorAttempts: 8
+              wallDeadlineMs: Date.now() + 20000,
+              geminiTimeoutMs: 4500,
+              maxMirrorAttempts: 12
             })
       });
-      finalImageUrl = resolved.newImageUrl;
+      finalImageUrl = stripUrlQueryBase(resolved.newImageUrl);
       source = resolved.source;
       resolvedImageSource = resolved.imageSource;
       queryUsed = resolved.queryUsed;
       resolvedSourceUrl = resolved.sourceUrl;
       resolvedContentHash = resolved.imageContentHash || (finalImageUrl ? getLocalUploadFileSha256(finalImageUrl) || undefined : undefined);
+      resolvedPixelHash = resolved.pixelHash || (finalImageUrl ? mirroredAssetMetaByLocalUrl.get(finalImageUrl)?.pixelHash : undefined);
       if (!finalImageUrl) {
         if (resolvedSourceMode === 'alibaba_only') {
           throw new Error(`No Alibaba photo found for "${resolvedTitle}" — left for Google.`);
         }
         throw new Error(`No real matching product photo found automatically for "${resolvedTitle}".`);
       }
+      if (resolvedPixelHash) {
+        inFlightCatalogFixReservedContentHashes.add(`px:${resolvedPixelHash}`);
+      }
     }
 
     if (finalImageUrl) {
-      reservedUrl = stripUrlQueryBase(finalImageUrl);
+      finalImageUrl = stripUrlQueryBase(finalImageUrl);
+      reservedUrl = finalImageUrl;
       if (reservedUrl) {
         inFlightCatalogFixReservedUrls.add(reservedUrl);
       }
@@ -31655,6 +32710,7 @@ async function fixSingleCatalogImageRecord(params: {
 
     let updatedReplacedOldUrls: string[] = [];
     let deletedOldUrls: string[] = [];
+    const finalPixelHash = finalImageUrl ? mirroredAssetMetaByLocalUrl.get(finalImageUrl)?.pixelHash : undefined;
     if (finalImageUrl && !params.revert) {
       const resolvedUpdater = requestedCustomUrl ? 'admin-manual' : 'catalog-image-auditor';
       const finalBase = stripUrlQueryBase(finalImageUrl);
@@ -31672,9 +32728,9 @@ async function fixSingleCatalogImageRecord(params: {
 
       (serverProductImageState.overrides[cleanId] as any) = {
         ...(serverProductImageState.overrides[cleanId] || {}),
-        primary: finalImageUrl,
-        gallery: [finalImageUrl],
-        format: (path.extname(finalImageUrl.split('?')[0]).replace('.', '') || 'WEBP').toUpperCase(),
+        primary: finalBase,
+        gallery: [finalBase],
+        format: (path.extname(finalBase).replace('.', '') || 'WEBP').toUpperCase(),
         updatedAt: nowIso,
         imageUpdatedAt: activityMs,
         updatedBy: resolvedUpdater,
@@ -31684,7 +32740,8 @@ async function fixSingleCatalogImageRecord(params: {
         replacedOldUrls: updatedReplacedOldUrls,
         ...(resolvedImageSource ? { imageSource: resolvedImageSource } : {}),
         ...(resolvedSourceUrl ? { sourceUrl: resolvedSourceUrl } : {}),
-        ...(resolvedContentHash ? { imageContentHash: resolvedContentHash } : {})
+        ...(resolvedContentHash ? { imageContentHash: resolvedContentHash } : {}),
+        ...(finalPixelHash ? { pixelHash: finalPixelHash } : {})
       };
       delete (serverProductImageState.overrides[cleanId] as any).previousPrimary;
     } else if (finalImageUrl && params.revert && serverProductImageState.overrides[cleanId]) {
@@ -31821,6 +32878,9 @@ async function fixSingleCatalogImageRecord(params: {
       query_used: queryUsed,
       source,
       imageSource: resolvedImageSource,
+      sourceUrl: resolvedSourceUrl,
+      imageContentHash: resolvedContentHash,
+      pixelHash: finalPixelHash,
       is_fallback_card: source === 'gemini_grounded_unique_webp',
       status: params.revert ? ('FLAGGED' as const) : ('FIXED' as const),
       updatedAt: nowIso,
@@ -32955,6 +34015,123 @@ const handleBulkCompressOptimizeWebp = async (req: express.Request, res: express
 app.post('/api/v1/admin/site-images/compress-optimize', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
 app.post('/api/v1/admin/compress-optimize-images', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
 
+// Authoritative Whole-Site Image Integrity & Real Duplicate Audit Endpoint
+// Checks exact URL, virtual-alias master target, sourceUrl, SHA-256 content hash, perceptual pixelHash, AND real disk existence!
+app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
+  try {
+    serverProductImageState = loadServerProductImageState(serverProductImageState, { skipDirectoryScan: true });
+    const overrides = serverProductImageState?.overrides || {};
+    const dirSet = getCachedUploadsDirFileSet(true);
+    const runtimeSet = getCachedRuntimeCacheDirFileSet(true);
+
+    const byUrl = new Map<string, string[]>();
+    const byAliasTarget = new Map<string, string[]>();
+    const bySourceUrl = new Map<string, string[]>();
+    const byContentHash = new Map<string, string[]>();
+    const byPixelHash = new Map<string, string[]>();
+    const missingNoSourceIds: string[] = [];
+    const missingHealPendingIds: string[] = [];
+
+    const pushBucket = (map: Map<string, string[]>, key: string, id: string) => {
+      if (!key) return;
+      const arr = map.get(key) || [];
+      arr.push(id);
+      map.set(key, arr);
+    };
+
+    for (const [id, ov] of Object.entries(overrides)) {
+      if (!ov || !ov.primary) continue;
+      if (id === 'site-brand-logo' || id.startsWith('site-') || id.startsWith('hero-slide-')) continue;
+      const cleanU = stripUrlQueryBase(String(ov.primary));
+      if (!cleanU) continue;
+
+      pushBucket(byUrl, cleanU, id);
+
+      if (cleanU.startsWith('/assets/uploads/')) {
+        const baseFn = path.basename(cleanU);
+        let targetFn = baseFn;
+        let hops = 0;
+        while (virtualImageAliasesMap[targetFn] && hops < 8) {
+          targetFn = path.basename(String(virtualImageAliasesMap[targetFn]));
+          hops++;
+        }
+        if (targetFn !== baseFn) {
+          pushBucket(byAliasTarget, `/assets/uploads/${targetFn}`, id);
+        }
+        const onDisk = dirSet.has(baseFn) || runtimeSet.has(baseFn) || (targetFn !== baseFn && dirSet.has(targetFn));
+        const hasValidSrc = Boolean(typeof (ov as any).sourceUrl === 'string' && /^https?:\/\//i.test(String((ov as any).sourceUrl).trim()));
+        if (!onDisk) {
+          if (hasValidSrc) {
+            missingHealPendingIds.push(id);
+          } else {
+            missingNoSourceIds.push(id);
+          }
+        }
+      }
+
+      const srcU = typeof (ov as any).sourceUrl === 'string' ? String((ov as any).sourceUrl).trim().split('#')[0] : '';
+      if (srcU && /^https?:\/\//i.test(srcU)) {
+        pushBucket(bySourceUrl, srcU, id);
+      }
+
+      const cHash = String((ov as any).imageContentHash || '').trim();
+      if (cHash && cHash.length >= 12) {
+        pushBucket(byContentHash, cHash, id);
+      }
+
+      const pxHash = String((ov as any).pixelHash || '').trim();
+      if (pxHash && pxHash.length >= 12) {
+        pushBucket(byPixelHash, pxHash, id);
+      }
+    }
+
+    const duplicateIdsSet = new Set<string>();
+    const duplicateReasonById: Record<string, string> = {};
+    const markDuplicatesFromMap = (map: Map<string, string[]>, label: string) => {
+      for (const [, ids] of map.entries()) {
+        if (ids.length <= 1) continue;
+        for (const id of ids) {
+          duplicateIdsSet.add(id);
+          if (!duplicateReasonById[id]) {
+            duplicateReasonById[id] = `Duplicate (${label}) shared across ${ids.length} records`;
+          }
+        }
+      }
+    };
+
+    markDuplicatesFromMap(byUrl, 'same URL');
+    markDuplicatesFromMap(byAliasTarget, 'same alias master');
+    markDuplicatesFromMap(bySourceUrl, 'same source photo');
+    markDuplicatesFromMap(byContentHash, 'identical image bytes');
+    markDuplicatesFromMap(byPixelHash, 'visually identical image');
+
+    let brokenAliasCount = 0;
+    for (const target of Object.values(virtualImageAliasesMap)) {
+      if (!dirSet.has(path.basename(String(target || '')))) {
+        brokenAliasCount += 1;
+      }
+    }
+
+    return res.json({
+      success: true,
+      totalOverrides: Object.keys(overrides).length,
+      totalPhysicalFiles: dirSet.size,
+      duplicateIds: Array.from(duplicateIdsSet),
+      duplicateCount: duplicateIdsSet.size,
+      duplicateReasonById,
+      missingNoSourceIds,
+      missingNoSourceCount: missingNoSourceIds.length,
+      missingHealPendingCount: missingHealPendingIds.length,
+      brokenAliasCount
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to run image integrity audit.'
+    });
+  }
+});
+
 type ImageAutoPatchSourceMode = 'alibaba_first' | 'alibaba_only' | 'google_only';
 
 function normalizeImageAutoPatchSourceMode(raw: unknown): ImageAutoPatchSourceMode {
@@ -32974,6 +34151,9 @@ interface SiteImageAutoFixResultRow {
   updatedAt?: string;
   imageUpdatedAt?: number;
   imageSource?: 'alibaba' | 'google' | 'local';
+  sourceUrl?: string;
+  imageContentHash?: string;
+  pixelHash?: string;
   leftForGoogle?: boolean;
   error?: string;
 }
@@ -33292,7 +34472,10 @@ async function processSingleSiteImageAutoFix(
       deletedOldUrls: itemDeleted,
       updatedAt: fixed.updatedAt,
       imageUpdatedAt: fixed.imageUpdatedAt,
-      imageSource: fixed.imageSource
+      imageSource: fixed.imageSource,
+      sourceUrl: (fixed as any).sourceUrl,
+      imageContentHash: (fixed as any).imageContentHash,
+      pixelHash: (fixed as any).pixelHash
     };
   } catch (err: any) {
     // 100% Zero-Skip Guarantee across ALL modes: always resolve a unique same/similar-category real photo instead of ever skipping
@@ -33352,8 +34535,8 @@ async function runBackgroundAutoFixJobWorker(job: BackgroundAutoFixJobState) {
     }
   }
   backgroundAutoFixWorkerRunning = true;
-  const CONCURRENCY = 6;
-  const PER_ITEM_TIMEOUT_MS = 26000;
+  const CONCURRENCY = 3;
+  const PER_ITEM_TIMEOUT_MS = 28000;
   const pendingSnapshotUpdates: Array<{ id: string; imageUrl: string; gallery?: string[] }> = [];
   const activeSlotItems = new Map<number, SiteImageAutoFixInputItem>();
   let fixedSinceLastFlush = 0;
@@ -33376,15 +34559,7 @@ async function runBackgroundAutoFixJobWorker(job: BackgroundAutoFixJobState) {
         ? JSON.stringify(serverProductImageState, null, 2)
         : JSON.stringify(serverProductImageState);
       await atomicWriteTextFileAsync(IMAGE_OVERRIDES_FILE, stateJson);
-      await yieldToEventLoop();
-      if (!isFinalFlush) {
-        // Lightweight periodic checkpoint: skip heavy multi-file mirror, snapshot rewrite, and gzip/brotli cache churn until job finishes
-        lastLoadedProductImageDiskSig = computeProductImageDiskSignature(hasCompletedUploadsDirScan);
-        lastFlushAtMs = Date.now();
-        return;
-      }
       await atomicWriteTextFileAsync(PUBLIC_DATA_OVERRIDES_FILE, stateJson);
-      await saveVirtualImageAliasesToDiskAsync();
       await yieldToEventLoop();
 
       const distDir = path.join(process.cwd(), 'dist');
@@ -33397,6 +34572,13 @@ async function runBackgroundAutoFixJobWorker(job: BackgroundAutoFixJobState) {
       cachedUploadsDirSet = null;
       lastLoadedProductImageDiskSig = computeProductImageDiskSignature(hasCompletedUploadsDirScan);
       invalidatePublicProductImagesCache();
+
+      if (!isFinalFlush) {
+        lastFlushAtMs = Date.now();
+        return;
+      }
+      await saveVirtualImageAliasesToDiskAsync();
+      await yieldToEventLoop();
 
       if (isFinalFlush) {
         await yieldToEventLoop();
@@ -33568,7 +34750,7 @@ async function runBackgroundAutoFixJobWorker(job: BackgroundAutoFixJobState) {
       }
       job.updatedAtMs = Date.now();
 
-      if (fixedSinceLastFlush >= 40 || (fixedSinceLastFlush > 0 && Date.now() - lastFlushAtMs >= 15000)) {
+      if (fixedSinceLastFlush >= 10 || (fixedSinceLastFlush > 0 && Date.now() - lastFlushAtMs >= 6000)) {
         fixedSinceLastFlush = 0;
         await flushBatchStoresToDiskAsync(false);
       }

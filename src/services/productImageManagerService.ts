@@ -54,6 +54,7 @@ export interface ProductImageOverrideEntry {
   sourceUrl?: string;
   masterUrl?: string;
   imageContentHash?: string;
+  pixelHash?: string;
 }
 
 export interface DuplicateImagePeer {
@@ -756,15 +757,19 @@ class ProductImageManagerService {
     if (!rawMap || typeof rawMap !== 'object') return out;
     for (const [k, v] of Object.entries(rawMap)) {
       if (!v || typeof v !== 'object' || !v.primary) continue;
-      const primary = normalizeProductAssetUrl(v.primary);
+      const rawPrimary = normalizeProductAssetUrl(v.primary);
+      const primary = rawPrimary.startsWith('/assets/uploads/') ? rawPrimary.split('?')[0] : rawPrimary;
       const isManual = (v.updatedBy || '') !== 'auto-site-upload';
       if (!primary || isBlockedAdminUploadedAssetUrl(primary) || (!isManual && this.isPlaceholderOverrideUrl(primary))) continue;
       const previousPrimary = v.previousPrimary && !isBlockedAdminUploadedAssetUrl(v.previousPrimary)
-        ? normalizeProductAssetUrl(v.previousPrimary)
+        ? normalizeProductAssetUrl(v.previousPrimary).split('?')[0]
         : undefined;
       const gallery = Array.isArray(v.gallery) && v.gallery.length > 0
         ? v.gallery
-            .map((u: string) => normalizeProductAssetUrl(u))
+            .map((u: string) => {
+              const nu = normalizeProductAssetUrl(u);
+              return nu.startsWith('/assets/uploads/') ? nu.split('?')[0] : nu;
+            })
             .filter((u: string) => Boolean(u) && !isBlockedAdminUploadedAssetUrl(u) && (isManual || !this.isPlaceholderOverrideUrl(u)))
         : [primary];
       const numericImgTs = this.parseTimestampMs(v.imageUpdatedAt);
@@ -786,6 +791,7 @@ class ProductImageManagerService {
         ...(v.sourceUrl ? { sourceUrl: String(v.sourceUrl) } : {}),
         ...(v.masterUrl ? { masterUrl: String(v.masterUrl) } : {}),
         ...(v.imageContentHash ? { imageContentHash: String(v.imageContentHash).trim() } : {}),
+        ...(v.pixelHash ? { pixelHash: String(v.pixelHash).trim() } : {}),
         ...(replacedOldUrls && replacedOldUrls.length > 0 ? { replacedOldUrls } : {})
       };
     }
@@ -1445,6 +1451,7 @@ class ProductImageManagerService {
       replacedOldUrls?: string[];
       deletedOldUrls?: string[];
       imageContentHash?: string;
+      pixelHash?: string;
       sourceUrl?: string;
       masterUrl?: string;
     }>
@@ -1470,7 +1477,8 @@ class ProductImageManagerService {
         }
       }
 
-      const cleanUrl = normalizeProductAssetUrl(rawUrl);
+      const normUrl = normalizeProductAssetUrl(rawUrl);
+      const cleanUrl = normUrl.startsWith('/assets/uploads/') ? normUrl.split('?')[0] : normUrl;
       if (!cleanUrl || cleanUrl === '(pending audit fix)' || cleanUrl === '(empty)') continue;
 
       const nowMs = Date.now();
@@ -1504,6 +1512,7 @@ class ProductImageManagerService {
       if (resolvedHash) {
         this.urlHashCache.set(cleanBase, resolvedHash);
       }
+      const resolvedPixelHash = item.pixelHash ? String(item.pixelHash).trim() : undefined;
 
       this.state.overrides[cleanId] = {
         primary: cleanUrl,
@@ -1524,6 +1533,7 @@ class ProductImageManagerService {
         ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
         ...(item.masterUrl ? { masterUrl: item.masterUrl } : {}),
         ...(resolvedHash ? { imageContentHash: resolvedHash } : {}),
+        ...(resolvedPixelHash ? { pixelHash: resolvedPixelHash } : {}),
         ...(mergedReplaced.length > 0 ? { replacedOldUrls: mergedReplaced } : {})
       };
       if (!item.revert) {
@@ -1845,11 +1855,15 @@ class ProductImageManagerService {
         const timer = ctrl ? window.setTimeout(() => ctrl.abort(), 3500) : null;
         try {
           const res = await fetch(cleanUrl, {
-            cache: 'force-cache',
+            cache: 'default',
             mode: cleanUrl.startsWith('/') ? 'same-origin' : 'cors',
             signal: ctrl ? ctrl.signal : undefined
           });
           if (res.ok) {
+            // Never record a server-synthesized fallback bucket photo's hash as the record's real image content hash!
+            if (res.headers.get('x-image-fallback') === '1') {
+              return null;
+            }
             const buf = await res.arrayBuffer();
             if (buf.byteLength > 0) {
               const hex = await this.computeSha256Hex(buf);
@@ -2203,8 +2217,8 @@ class ProductImageManagerService {
       }
     }
 
-    // 2. Check productTitle override (exact, case-insensitive, or key token match)
-    if (productTitle) {
+    // 2. Check productTitle override ONLY when no distinct catalog productId is supplied (prevents cross-item image bleed across separate IDs!)
+    if (productTitle && !productId) {
       const cleanTitle = productTitle.trim();
       const lowerTitle = cleanTitle.toLowerCase();
       const matchedEntry = this.state.overrides[cleanTitle] || this.state.overrides[lowerTitle];
@@ -2621,8 +2635,8 @@ class ProductImageManagerService {
   public async convertImageFile(
     file: File,
     targetFormat: OutputImageFormat = 'webp',
-    quality = 0.85,
-    maxDimension = 1400,
+    quality = 0.82,
+    maxDimension = 1280,
     autoWebpLossless = false,
     rotationDegrees = 0,
     filters?: Partial<ImageEditFilters>
@@ -2635,8 +2649,18 @@ class ProductImageManagerService {
     originalSizeBytes: number;
     losslessCompression: boolean;
   }> {
-    const effectiveTargetFormat: OutputImageFormat = autoWebpLossless ? 'webp' : targetFormat;
-    const effectiveQuality = autoWebpLossless ? 1.0 : quality;
+    const origExtHint = (file.name.split('.').pop() || 'jpg').toLowerCase();
+    const isVectorOrAnimated =
+      origExtHint === 'svg' ||
+      origExtHint === 'gif' ||
+      /image\/(svg\+xml|gif)/i.test(file.type || '');
+    // Always default raster uploads to fast web-optimized WebP (quality ~0.82) so uploads load instantaneously
+    const effectiveTargetFormat: OutputImageFormat = isVectorOrAnimated
+      ? 'original'
+      : autoWebpLossless || targetFormat === 'original' || !targetFormat
+        ? 'webp'
+        : targetFormat;
+    const effectiveQuality = Math.min(0.86, Math.max(0.68, autoWebpLossless ? 0.82 : quality));
     const normalizedRotation = (((Math.round(rotationDegrees / 90) * 90) % 360) + 360) % 360;
     const hasFilters = this.hasActiveFilters(filters);
     const cssFilter = this.buildCssFilterString(filters);
@@ -2648,17 +2672,14 @@ class ProductImageManagerService {
         const rawDataUrl = reader.result as string;
         const origExt = (file.name.split('.').pop() || 'jpg').toLowerCase();
 
-        // If user selected 'original' (and not autoWebpLossless and no rotation or filters) and file is <= 4MB in a web-safe format, keep raw DataURL directly
-        const isWebSafeOriginal =
-          ['jpg', 'jpeg', 'png', 'webp', 'svg', 'gif'].includes(origExt) ||
-          /image\/(jpeg|jpg|png|webp|svg\+xml|gif)/i.test(file.type || '');
+        // Keep vector SVGs, animated GIFs, or already-tiny (< 120 KB) WebP files untouched when no edits are requested
+        const isSmallAlreadyWebp =
+          (origExt === 'webp' || /image\/webp/i.test(file.type || '')) &&
+          file.size <= 120 * 1024;
         if (
-          !autoWebpLossless &&
           normalizedRotation === 0 &&
           !hasFilters &&
-          effectiveTargetFormat === 'original' &&
-          isWebSafeOriginal &&
-          file.size <= 4 * 1024 * 1024
+          (isVectorOrAnimated || (isSmallAlreadyWebp && effectiveTargetFormat === 'webp'))
         ) {
           return resolve({
             dataUrl: rawDataUrl,
@@ -2666,18 +2687,16 @@ class ProductImageManagerService {
               file.type ||
               (origExt === 'svg'
                 ? 'image/svg+xml'
-                : origExt === 'png'
-                  ? 'image/png'
-                  : origExt === 'webp'
-                    ? 'image/webp'
-                    : origExt === 'gif'
-                      ? 'image/gif'
-                      : 'image/jpeg'),
+                : origExt === 'webp'
+                  ? 'image/webp'
+                  : origExt === 'gif'
+                    ? 'image/gif'
+                    : 'image/jpeg'),
             extension: origExt === 'jpeg' ? 'jpg' : origExt,
             fileName: file.name,
             sizeBytes: file.size,
             originalSizeBytes: file.size,
-            losslessCompression: origExt === 'png' || origExt === 'webp'
+            losslessCompression: false
           });
         }
 
@@ -2704,10 +2723,9 @@ class ProductImageManagerService {
             canvas.height = swapDimensions ? width : height;
             const ctx = canvas.getContext('2d');
 
-            const finalFormat = autoWebpLossless
-              ? 'webp'
-              : effectiveTargetFormat === 'original'
-                ? (['png', 'webp'].includes(origExt) ? origExt : 'jpg')
+            const finalFormat =
+              effectiveTargetFormat === 'original'
+                ? 'webp'
                 : effectiveTargetFormat;
 
             const outputMime =
@@ -2752,31 +2770,31 @@ class ProductImageManagerService {
               fileName: `${baseFileName}.${finalFormat}`,
               sizeBytes: estimatedBytes,
               originalSizeBytes: file.size,
-              losslessCompression: Boolean(autoWebpLossless || finalFormat === 'png' || effectiveQuality >= 1.0)
+              losslessCompression: false
             });
           } catch {
-            // Fallback to original data URL if canvas fails
+            // Fallback to original data URL if canvas fails (server will still auto-convert to fast WebP)
             resolve({
               dataUrl: rawDataUrl,
-              mimeType: autoWebpLossless ? 'image/webp' : (file.type || 'image/jpeg'),
-              extension: autoWebpLossless ? 'webp' : (origExt === 'jpeg' ? 'jpg' : origExt),
-              fileName: autoWebpLossless ? `${file.name.replace(/\.[^/.]+$/, '')}.webp` : file.name,
+              mimeType: file.type || 'image/jpeg',
+              extension: origExt === 'jpeg' ? 'jpg' : origExt,
+              fileName: file.name,
               sizeBytes: file.size,
               originalSizeBytes: file.size,
-              losslessCompression: autoWebpLossless
+              losslessCompression: false
             });
           }
         };
         img.onerror = () => {
-          // Even if browser Image element can't decode an exotic format, still preserve raw DataURL
+          // Even if browser Image element can't decode an exotic format, send raw bytes so server converts to fast WebP
           resolve({
             dataUrl: rawDataUrl,
-            mimeType: autoWebpLossless ? 'image/webp' : (file.type || 'image/jpeg'),
-            extension: autoWebpLossless ? 'webp' : (origExt === 'jpeg' ? 'jpg' : origExt),
-            fileName: autoWebpLossless ? `${file.name.replace(/\.[^/.]+$/, '')}.webp` : file.name,
+            mimeType: file.type || 'image/jpeg',
+            extension: origExt === 'jpeg' ? 'jpg' : origExt,
+            fileName: file.name,
             sizeBytes: file.size,
             originalSizeBytes: file.size,
-            losslessCompression: autoWebpLossless
+            losslessCompression: false
           });
         };
         img.src = rawDataUrl;
@@ -2786,8 +2804,8 @@ class ProductImageManagerService {
   }
 
   /**
-   * Processes an uploaded File (in JPG or any format), optionally rotates by 90-degree increments,
-   * applies image filters (grayscale, sepia, brightness, contrast), and converts to WebP with lossless compression,
+   * Processes an uploaded File (in JPG, PNG, AVIF, etc.), optionally rotates by 90-degree increments,
+   * applies image filters (grayscale, sepia, brightness, contrast), automatically converts to fast web-optimized WebP,
    * uploads it to the Express backend (/public/assets/uploads/...), adds it to the Media Library, and assigns it.
    */
   public async uploadAndAssignImageFile(
@@ -2814,9 +2832,10 @@ class ProductImageManagerService {
     originalSizeBytes: number;
     losslessCompression: boolean;
   }> {
-    const useWebpLossless = Boolean(options?.autoWebpLossless);
-    const targetFormat: OutputImageFormat = useWebpLossless ? 'webp' : (options?.targetFormat || 'webp');
-    const quality = useWebpLossless ? 1.0 : (options?.quality ?? 0.85);
+    const targetFormat: OutputImageFormat = options?.targetFormat && options.targetFormat !== 'original'
+      ? options.targetFormat
+      : 'webp';
+    const quality = Math.min(0.86, Math.max(0.7, options?.quality ?? 0.82));
     const rotationDegrees = options?.rotationDegrees ?? 0;
 
     this.beginWrite();
@@ -2825,8 +2844,8 @@ class ProductImageManagerService {
         file,
         targetFormat,
         quality,
-        1400,
-        useWebpLossless,
+        1280,
+        false,
         rotationDegrees,
         options?.filters
       );

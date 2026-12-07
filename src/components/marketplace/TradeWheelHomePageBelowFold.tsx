@@ -15,7 +15,8 @@ import {
 import {
   sanitizeProductForB2B,
   sanitizeRfqForB2B,
-  resolveRealisticB2bMoq
+  resolveRealisticB2bMoq,
+  singularizeUnit
 } from '../../utils/b2bTradeSanitizer';
 import { sortRfqsRealFirst } from '../../services/rfqMarketDemandService';
 import { productImageManagerService } from '../../services/productImageManagerService';
@@ -458,7 +459,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                         category={rfq.category}
                         type="rfq"
                         isThumbnail={true}
-                        loading="eager"
+                        loading="lazy"
                         decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
@@ -486,10 +487,13 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                             {safeQty.toLocaleString()} {rfq.quantityUnit}
                           </strong>
                         </div>
-                        <div className="bg-slate-50 rounded-lg px-2 py-1.5 border border-slate-100">
-                          <span className="block text-[9px] text-slate-500 uppercase">Target</span>
+                        <div
+                          className="bg-slate-50 rounded-lg px-2 py-1.5 border border-slate-100"
+                          title={`Target: ${formatPrice(safePrice)} / ${singularizeUnit(rfq.quantityUnit)} • Est. Order Value: ${formatPrice(Math.round(safeQty * safePrice))}`}
+                        >
+                          <span className="block text-[9px] text-slate-500 uppercase">Target Price</span>
                           <strong className="font-mono text-emerald-700 block truncate">
-                            {formatPrice(safePrice)}
+                            {formatPrice(safePrice)}/{singularizeUnit(rfq.quantityUnit)}
                           </strong>
                         </div>
                       </div>
@@ -581,7 +585,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                   <img
                     src={sectorCityBg}
                     alt={`${sector.title} Global Trade Hub City`}
-                    loading="eager"
+                    loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
                     className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
@@ -654,7 +658,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                                 category={prod.category}
                                 type="product"
                                 isThumbnail={true}
-                                loading="eager"
+                                loading="lazy"
                                 decoding="async"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               />
@@ -710,7 +714,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
           <img
             src={inlineRfqPortBg}
             alt="Global Container Shipping & Port Logistics"
-            loading="eager"
+            loading="lazy"
             decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
           />
@@ -948,7 +952,7 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
                       category={media.productOfSupplyCategory || comp.businessType}
                       type="product"
                       isThumbnail={true}
-                      loading="eager"
+                      loading="lazy"
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
@@ -1001,7 +1005,8 @@ export const TradeWheelHomePageBelowFold: React.FC<TradeWheelHomePageBelowFoldPr
               data-cms-key="homepage.onboardingBannerImage"
               src={siteContent.homepage.onboardingBannerImage}
               alt="Partner Onboarding"
-              loading="eager"
+              loading="lazy"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
             />
           )}

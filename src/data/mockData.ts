@@ -1,5 +1,6 @@
 import { METRICS_DERIVED_RFQS } from './b2bTradeMetrics';
 import { MAPPED_CATALOG_DERIVED_RFQS, MAPPED_CATALOG_DERIVED_PRODUCTS, MAPPED_CATALOG_DATABASE } from './mappedCatalogDatabase';
+import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 import { 
   GLOBAL_COPPER_POWDER_COMPANIES, 
@@ -9914,7 +9915,7 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
   }
 ,...MAPPED_CATALOG_DERIVED_PRODUCTS, ...BASE_MOCK_PRODUCTS];
 
-export const MOCK_PRODUCTS: Product[] = applyVerifiedOverridesToProductCatalog(RAW_MOCK_PRODUCTS_LIST);
+export const MOCK_PRODUCTS: Product[] = applyVerifiedOverridesToProductCatalog(RAW_MOCK_PRODUCTS_LIST).map(p => sanitizeProductForB2B(p));
 
 const BASE_MOCK_RFQS: RfqRequirement[] = [
   {
@@ -10696,13 +10697,13 @@ const BASE_MOCK_RFQS: RfqRequirement[] = [
     buyerVerified: true,
     productName: 'Automotive Diesel EN590 10PPM & Jet A1',
     category: 'Industrial & Raw Materials',
-    targetQuantity: parseInt('100,000 MT'.replace(/[^0-9]/g, '')) || 100,
+    targetQuantity: 50000,
     quantityUnit: 'MT',
-    targetPriceUsd: 28,
+    targetPriceUsd: 645,
     preferredIncoterm: 'CIF' as any,
     destinationPort: 'Los Angeles Port',
     paymentTerms: 'L/C or T/T',
-    detailedRequirements: 'Looking for reliable suppliers for Automotive Diesel EN590 10PPM & Jet A1. Target price: Platts minus $28/MT',
+    detailedRequirements: 'Looking for reliable suppliers for Automotive Diesel EN590 10PPM & Jet A1. Target price: $645/MT CIF (Platts minus $28/MT).',
     quotesCount: 1,
     postedDate: '2026-08-25',
     expiryDate: '2026-09-30',
@@ -10744,13 +10745,13 @@ const BASE_MOCK_RFQS: RfqRequirement[] = [
     buyerVerified: true,
     productName: 'IGAS-Certified 99.9995% Ultra-Fine Copper Powder',
     category: 'Industrial & Raw Materials',
-    targetQuantity: parseInt('1 MT'.replace(/[^0-9]/g, '')) || 100,
-    quantityUnit: 'MT',
-    targetPriceUsd: 1200,
+    targetQuantity: 500,
+    quantityUnit: 'KG',
+    targetPriceUsd: 185,
     preferredIncoterm: 'CIF' as any,
     destinationPort: 'Zurich Vaults / Singapore FreePort',
     paymentTerms: 'L/C or T/T',
-    detailedRequirements: 'Looking for reliable suppliers for IGAS-Certified 99.9995% Ultra-Fine Copper Powder. Target price: $1,200/Gram',
+    detailedRequirements: 'Looking for reliable suppliers for IGAS-Certified 99.9995% Ultra-Fine Copper Powder. Target price: $185/KG.',
     quotesCount: 4,
     postedDate: '2026-08-25',
     expiryDate: '2026-09-30',
@@ -10816,13 +10817,14 @@ const BASE_MOCK_RFQS: RfqRequirement[] = [
     buyerVerified: true,
     productName: 'Used Steel Rail Scrap (R50-R65)',
     category: 'Industrial & Raw Materials',
-    targetQuantity: parseInt('150,000 MT x 12 Months'.replace(/[^0-9]/g, '')) || 100,
-    quantityUnit: 'MTxMonths',
-    targetPriceUsd: 290,
+    targetQuantity: 25000,
+    quantityUnit: 'MT',
+    orderFrequency: 'Monthly',
+    targetPriceUsd: 345,
     preferredIncoterm: 'CIF' as any,
     destinationPort: 'Qingdao Port, China',
     paymentTerms: 'L/C or T/T',
-    detailedRequirements: 'Looking for reliable suppliers for Used Steel Rail Scrap (R50-R65). Target price: $290/MT',
+    detailedRequirements: 'Looking for reliable suppliers for Used Steel Rail Scrap (R50-R65), 25,000 MT monthly x 12 months contract. Target price: $345/MT CIF.',
     quotesCount: 1,
     postedDate: '2026-08-25',
     expiryDate: '2026-09-30',
@@ -11027,13 +11029,13 @@ const BASE_MOCK_RFQS: RfqRequirement[] = [
     buyerVerified: true,
     productName: 'Virgin Fuel Oil D6',
     category: 'Chemicals & Raw Polymers',
-    targetQuantity: 400000000,
+    targetQuantity: 10000000,
     quantityUnit: 'Gallons',
-    targetPriceUsd: 1.45,
+    targetPriceUsd: 1.58,
     preferredIncoterm: 'FOB',
     destinationPort: 'Rotterdam Port',
     paymentTerms: 'FOB Dip & Pay / MT103 against SGS report',
-    detailedRequirements: 'Require 400,000,000 Gallons Virgin Fuel Oil D6 FOB Rotterdam Port. Target price $1.45/Gallon.',
+    detailedRequirements: 'Require 10,000,000 Gallons Virgin Fuel Oil D6 FOB Rotterdam Port. Target price $1.58/Gallon.',
     urgency: 'LONG_TERM_CONTRACT',
     quotesCount: 4,
     postedDate: '2026-08-05',
@@ -13164,7 +13166,7 @@ function interleaveRfqsByIndustry(rfqList: RfqRequirement[]): RfqRequirement[] {
   return interleaved;
 }
 
-export const MOCK_RFQS: RfqRequirement[] = interleaveRfqsByIndustry(RAW_UNORDERED_RFQS);
+export const MOCK_RFQS: RfqRequirement[] = interleaveRfqsByIndustry(RAW_UNORDERED_RFQS).map(r => sanitizeRfqForB2B(r));
 export { MAPPED_CATALOG_DATABASE };
 
 export const MOCK_QUOTES: SupplierQuote[] = [
