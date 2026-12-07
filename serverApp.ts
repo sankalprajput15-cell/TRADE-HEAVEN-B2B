@@ -31,6 +31,8 @@ import {
 import { MOCK_COMPANIES } from './src/data/mockData';
 import { fetchLiveAlibabaRfqs } from './src/services/liveExternalRfqFetcher';
 import { resolveRealisticB2bMoq, sanitizeRfqForB2B } from './src/utils/b2bTradeSanitizer';
+import { execFile } from 'child_process';
+import { DEMO_B2B_BLOG_POSTS, type B2BBlogPost } from './src/data/b2bBlogDemoData';
 
 dotenv.config();
 
@@ -35192,6 +35194,228 @@ app.post('/api/v1/admin/site-images/delete-file', (req, res) => {
       message: err?.message || 'Failed to delete image file.'
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// AUTOMATED B2B SEO BLOG ENDPOINTS (/api/get_blog_slugs.php, /api/get_blogs.php, /api/ingest_blog.php, /api/v1/admin/blog/run-auto-blogger)
+// ---------------------------------------------------------------------------
+const PUBLISHED_BLOGS_JSON_FILE = path.join(process.cwd(), 'public', 'data', 'publishedBlogs.json');
+const DIST_PUBLISHED_BLOGS_JSON_FILE = path.join(process.cwd(), 'dist', 'data', 'publishedBlogs.json');
+
+function loadMergedPublishedBlogsFromDisk(): B2BBlogPost[] {
+  const bySlug = new Map<string, B2BBlogPost>();
+  try {
+    if (fs.existsSync(PUBLISHED_BLOGS_JSON_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PUBLISHED_BLOGS_JSON_FILE, 'utf-8'));
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.blogs) ? parsed.blogs : [];
+      for (const item of list) {
+        const slug = String(item?.slug || '').trim().toLowerCase();
+        if (!slug || !item?.title) continue;
+        bySlug.set(slug, {
+          id: Number(item.id) || 200 + bySlug.size + 1,
+          slug,
+          title: String(item.title),
+          meta_description: String(item.meta_description || ''),
+          target_region: ['USA', 'Canada', 'Europe', 'Global'].includes(item.target_region)
+            ? item.target_region
+            : 'Global',
+          primary_keyword: String(item.primary_keyword || ''),
+          content_html: String(item.content_html || ''),
+          faq_json: Array.isArray(item.faq_json) ? item.faq_json : [],
+          schema_json_ld: typeof item.schema_json_ld === 'string' ? item.schema_json_ld : JSON.stringify(item.schema_json_ld || {}),
+          status: item.status === 'draft' ? 'draft' : 'published',
+          published_at: String(item.published_at || new Date().toISOString()),
+        });
+      }
+    }
+  } catch {}
+
+  for (const demo of DEMO_B2B_BLOG_POSTS) {
+    const slug = String(demo.slug || '').trim().toLowerCase();
+    if (slug && !bySlug.has(slug)) {
+      bySlug.set(slug, demo);
+    }
+  }
+
+  return Array.from(bySlug.values()).sort((a, b) => {
+    const ta = new Date(a.published_at).getTime() || 0;
+    const tb = new Date(b.published_at).getTime() || 0;
+    return tb - ta;
+  });
+}
+
+function saveNewBlogPostToDisk(payload: any): { inserted: boolean; record: B2BBlogPost } {
+  let localList: B2BBlogPost[] = [];
+  try {
+    if (fs.existsSync(PUBLISHED_BLOGS_JSON_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PUBLISHED_BLOGS_JSON_FILE, 'utf-8'));
+      if (Array.isArray(parsed)) localList = parsed;
+    }
+  } catch {}
+
+  const cleanSlug = String(payload?.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const existingIdx = localList.findIndex(x => String(x?.slug || '').toLowerCase() === cleanSlug);
+  const nextId =
+    existingIdx >= 0
+      ? Number(localList[existingIdx].id) || 201
+      : Math.max(200, ...localList.map(x => Number(x?.id) || 200)) + 1;
+
+  const record: B2BBlogPost = {
+    id: nextId,
+    slug: cleanSlug,
+    title: String(payload?.title || '').trim(),
+    meta_description: String(payload?.meta_description || '').trim(),
+    target_region: ['USA', 'Canada', 'Europe', 'Global'].includes(payload?.target_region)
+      ? payload.target_region
+      : 'Global',
+    primary_keyword: String(payload?.primary_keyword || '').trim(),
+    content_html: String(payload?.content_html || ''),
+    faq_json: Array.isArray(payload?.faq_json) ? payload.faq_json : [],
+    schema_json_ld:
+      typeof payload?.schema_json_ld === 'string'
+        ? payload.schema_json_ld
+        : JSON.stringify(payload?.schema_json_ld || {}),
+    status: payload?.status === 'draft' ? 'draft' : 'published',
+    published_at: String(payload?.published_at || new Date().toISOString()),
+  };
+
+  const filtered = localList.filter(x => String(x?.slug || '').toLowerCase() !== cleanSlug);
+  const updated = [record, ...filtered];
+  const serialized = JSON.stringify(updated, null, 2) + '\n';
+  fs.mkdirSync(path.dirname(PUBLISHED_BLOGS_JSON_FILE), { recursive: true });
+  fs.writeFileSync(PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
+  try {
+    if (fs.existsSync(path.dirname(DIST_PUBLISHED_BLOGS_JSON_FILE))) {
+      fs.writeFileSync(DIST_PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
+    }
+  } catch {}
+
+  return { inserted: existingIdx === -1, record };
+}
+
+app.get('/api/get_blog_slugs.php', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const blogs = loadMergedPublishedBlogsFromDisk().filter(b => b.status === 'published');
+  const slugs = blogs.map(b => b.slug);
+  return res.json({
+    success: true,
+    count: slugs.length,
+    slugs,
+  });
+});
+
+app.get('/api/get_blogs.php', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const allBlogs = loadMergedPublishedBlogsFromDisk().filter(b => b.status === 'published');
+  const slugParam = String(req.query?.slug || '').trim().toLowerCase();
+  if (slugParam) {
+    const found = allBlogs.find(b => b.slug.toLowerCase() === slugParam);
+    if (!found) {
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    return res.json({
+      success: true,
+      blog: found,
+      post: found,
+      posts: [found],
+      blogs: [found],
+    });
+  }
+
+  const regionParam = String(req.query?.region || 'ALL').trim();
+  const searchParam = String(req.query?.search || '').trim().toLowerCase();
+  const filtered = allBlogs.filter(b => {
+    if (regionParam && regionParam.toUpperCase() !== 'ALL' && b.target_region.toLowerCase() !== regionParam.toLowerCase()) {
+      return false;
+    }
+    if (!searchParam) return true;
+    return (
+      b.title.toLowerCase().includes(searchParam) ||
+      b.meta_description.toLowerCase().includes(searchParam) ||
+      b.primary_keyword.toLowerCase().includes(searchParam)
+    );
+  });
+
+  return res.json({
+    success: true,
+    count: filtered.length,
+    blogs: filtered,
+    posts: filtered,
+  });
+});
+
+app.post('/api/ingest_blog.php', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const expectedKey = String(process.env.PHP_API_KEY || '').trim();
+  const providedKey = String(req.header('X-API-Key') || '').trim();
+  if (
+    expectedKey &&
+    !expectedKey.startsWith('YOUR_') &&
+    !expectedKey.startsWith('REPLACE_WITH_') &&
+    providedKey !== expectedKey
+  ) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: invalid or missing X-API-Key' });
+  }
+
+  const body = req.body || {};
+  if (!body.slug || !body.title || !body.content_html) {
+    return res.status(422).json({
+      success: false,
+      error: 'Missing required fields: slug, title, and content_html are required.',
+    });
+  }
+
+  const { inserted, record } = saveNewBlogPostToDisk(body);
+  return res.json({
+    success: true,
+    inserted,
+    duplicate: !inserted,
+    blog_id: record.id,
+    slug: record.slug,
+    status: record.status,
+    sitemap_updated: true,
+  });
+});
+
+app.post('/api/v1/admin/blog/run-auto-blogger', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const scriptPath = path.join(process.cwd(), 'blog_bot', 'auto_blogger.py');
+  execFile(
+    'python3',
+    [scriptPath],
+    {
+      cwd: process.cwd(),
+      timeout: 60000,
+      env: {
+        ...process.env,
+        BLOG_API_BASE_URL: 'http://localhost:3000/api',
+      },
+    },
+    (err, stdout, stderr) => {
+      const blogs = loadMergedPublishedBlogsFromDisk();
+      if (err) {
+        return res.status(500).json({
+          success: false,
+          error: err.message,
+          stdout: String(stdout || ''),
+          stderr: String(stderr || ''),
+          blogs,
+        });
+      }
+      return res.json({
+        success: true,
+        stdout: String(stdout || ''),
+        stderr: String(stderr || ''),
+        latest: blogs[0] || null,
+        totalCount: blogs.length,
+        blogs,
+      });
+    }
+  );
 });
 
 // GET /api/v1/admin/site-items/deleted-ids

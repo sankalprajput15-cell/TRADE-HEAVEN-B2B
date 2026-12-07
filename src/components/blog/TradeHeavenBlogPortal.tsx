@@ -20,8 +20,10 @@ import {
   BLOG_CONFIG_UPDATED_EVENT,
   BlogDataSourceMode,
   fetchBlogPostsFromPhpApi,
+  fetchLocalPublishedBlogPosts,
   getSavedBlogApiBase,
   getSavedBlogDataSourceMode,
+  mergeBlogPostLists,
 } from '../../utils/blogConfigService';
 
 interface TradeHeavenBlogPortalProps {
@@ -140,12 +142,12 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     return () => window.removeEventListener(BLOG_CONFIG_UPDATED_EVENT, handleConfigUpdate);
   }, []);
 
-  // Derived active dataset (falls back silently to demo guides if live feed is empty/unreachable)
+  // Derived active dataset (merges live/published JSON guides with built-in guides)
   const allPosts = useMemo(() => {
     const source =
-      dataSourceMode === 'LIVE_PHP' && livePosts.length > 0 ? livePosts : DEMO_B2B_BLOG_POSTS;
+      livePosts.length > 0 ? mergeBlogPostLists(livePosts, DEMO_B2B_BLOG_POSTS) : DEMO_B2B_BLOG_POSTS;
     return source.filter((p) => p.status === 'published');
-  }, [dataSourceMode, livePosts]);
+  }, [livePosts]);
 
   // Active single post when viewing /blog/:slug
   const activeArticle = useMemo(() => {
@@ -184,12 +186,15 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     return counts;
   }, [allPosts]);
 
-  // Fetch live posts silently when Admin enabled LIVE_PHP mode
+  // Fetch published posts (from PHP/API endpoint or local /data/publishedBlogs.json)
   useEffect(() => {
-    if (dataSourceMode !== 'LIVE_PHP') return;
     let cancelled = false;
     setIsLoadingLive(true);
-    fetchBlogPostsFromPhpApi(apiBaseUrl)
+    const loader =
+      dataSourceMode === 'LIVE_PHP'
+        ? fetchBlogPostsFromPhpApi(apiBaseUrl)
+        : fetchLocalPublishedBlogPosts();
+    loader
       .then((posts) => {
         if (!cancelled) setLivePosts(posts);
       })

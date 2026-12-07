@@ -7,6 +7,9 @@ on:
     - cron: "0 */8 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: tradeheaven-automated-seo-blogger
   cancel-in-progress: false
@@ -34,6 +37,19 @@ jobs:
 
       - name: Generate & Publish 1 B2B SEO Trade Guide
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          PHP_API_KEY: ${{ secrets.PHP_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY || vars.GEMINI_API_KEY }}
+          PHP_API_KEY: ${{ secrets.PHP_API_KEY || secrets.INGEST_API_KEY || vars.PHP_API_KEY }}
+          BLOG_API_BASE_URL: ${{ vars.BLOG_API_BASE_URL || 'https://tradeheaven.net/api' }}
         run: python blog_bot/auto_blogger.py
+
+      - name: Commit & Push Published Guide to Repository
+        run: |
+          git config user.name "Trade Heaven Auto-Blogger Bot"
+          git config user.email "bot@tradeheaven.net"
+          git add public/data/publishedBlogs.json public/sitemap.xml || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(blog): auto-publish B2B SEO trade guide [skip ci]"
+            git push
+          else
+            echo "No local blog file changes to commit."
+          fi

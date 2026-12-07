@@ -16,9 +16,12 @@ import {
   BlogDataSourceMode,
   DEFAULT_BLOG_API_BASE,
   fetchBlogPostsFromPhpApi,
+  fetchLocalPublishedBlogPosts,
   getSavedBlogApiBase,
   getSavedBlogDataSourceMode,
+  mergeBlogPostLists,
   saveBlogConfig,
+  triggerAutoBloggerRun,
 } from '../../utils/blogConfigService';
 
 interface BlogLaunchRecordsAdminModuleProps {
@@ -68,6 +71,8 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
   const [showApiConfig, setShowApiConfig] = useState<boolean>(false);
   const [livePosts, setLivePosts] = useState<B2BBlogPost[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
+  const [isRunningBlogger, setIsRunningBlogger] = useState<boolean>(false);
+  const [bloggerStatusMsg, setBloggerStatusMsg] = useState<string | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [regionFilter, setRegionFilter] = useState<RegionFilter>('All');
@@ -78,7 +83,10 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
     setIsLoadingLive(true);
     setLiveError(null);
     try {
-      const posts = await fetchBlogPostsFromPhpApi(targetBase);
+      const posts =
+        dataSourceMode === 'LIVE_PHP'
+          ? await fetchBlogPostsFromPhpApi(targetBase)
+          : await fetchLocalPublishedBlogPosts();
       setLivePosts(posts);
       setLastSyncedAt(new Date().toISOString());
     } catch (err: any) {
@@ -92,10 +100,32 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
   };
 
   useEffect(() => {
-    if (dataSourceMode === 'LIVE_PHP') {
-      void syncLiveRecords(apiBaseUrl);
-    }
+    void syncLiveRecords(apiBaseUrl);
   }, [dataSourceMode]);
+
+  const handleRunAutoBloggerNow = async () => {
+    setIsRunningBlogger(true);
+    setBloggerStatusMsg(null);
+    setLiveError(null);
+    try {
+      const res = await triggerAutoBloggerRun();
+      if (Array.isArray(res.blogs) && res.blogs.length > 0) {
+        setLivePosts(res.blogs);
+      } else {
+        await syncLiveRecords(apiBaseUrl);
+      }
+      setLastSyncedAt(new Date().toISOString());
+      setBloggerStatusMsg(
+        res.latest
+          ? `Published new B2B guide: "${res.latest.title}" (/blog/${res.latest.slug})`
+          : 'Auto-blogger completed cleanly.'
+      );
+    } catch (err: any) {
+      setLiveError(err?.message || 'Failed to run auto_blogger.py');
+    } finally {
+      setIsRunningBlogger(false);
+    }
+  };
 
   const handleSwitchMode = (nextMode: BlogDataSourceMode) => {
     setDataSourceMode(nextMode);
@@ -114,13 +144,14 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
   };
 
   const activeRecords = useMemo(() => {
-    const raw = dataSourceMode === 'LIVE_PHP' ? livePosts : DEMO_B2B_BLOG_POSTS;
+    const raw =
+      livePosts.length > 0 ? mergeBlogPostLists(livePosts, DEMO_B2B_BLOG_POSTS) : DEMO_B2B_BLOG_POSTS;
     return [...raw].sort((a, b) => {
       const ta = new Date(a.published_at).getTime() || 0;
       const tb = new Date(b.published_at).getTime() || 0;
       return tb - ta;
     });
-  }, [dataSourceMode, livePosts]);
+  }, [livePosts]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -171,6 +202,16 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
 
           {/* Admin-only Demo / Live PHP API / API Config Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRunAutoBloggerNow}
+              disabled={isRunningBlogger}
+              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRunningBlogger ? 'animate-spin' : ''}`} />
+              {isRunningBlogger ? 'Publishing Guide...' : 'Publish Next Auto-Blogger Guide'}
+            </button>
+
             <div className="inline-flex border border-slate-200 rounded-lg bg-white overflow-hidden">
               <button
                 type="button"
@@ -181,7 +222,7 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
                     : 'bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Demo Guides
+                Built-in &amp; Repo JSON
               </button>
               <button
                 type="button"
@@ -219,6 +260,13 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
           </div>
         </div>
 
+        {bloggerStatusMsg && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{bloggerStatusMsg}</span>
+          </div>
+        )}
+
         {showApiConfig && (
           <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
             <label
@@ -229,10 +277,10 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
             </label>
             <input
               id="admin-blog-api-base-url"
-              type="url"
+              type="text"
               value={apiBaseUrl}
               onChange={(e) => setApiBaseUrl(e.target.value)}
-              placeholder="https://tradeheaven.net/api"
+              placeholder="/api or https://tradeheaven.net/api"
               className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#2563EB]"
             />
             <button

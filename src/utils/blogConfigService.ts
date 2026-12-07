@@ -1,8 +1,8 @@
-import { B2BBlogFaq, B2BBlogPost, BlogTargetRegion } from '../data/b2bBlogDemoData';
+import { B2BBlogFaq, B2BBlogPost, BlogTargetRegion, DEMO_B2B_BLOG_POSTS } from '../data/b2bBlogDemoData';
 
 export type BlogDataSourceMode = 'DEMO' | 'LIVE_PHP';
 
-export const DEFAULT_BLOG_API_BASE = 'https://tradeheaven.net/api';
+export const DEFAULT_BLOG_API_BASE = '/api';
 const STORAGE_MODE_KEY = 'th_blog_source_mode';
 const STORAGE_API_KEY = 'th_blog_api_base';
 export const BLOG_CONFIG_UPDATED_EVENT = 'tradeheaven_blog_config_updated';
@@ -81,34 +81,119 @@ export function normalizeBlogPost(raw: any, fallbackIndex: number): B2BBlogPost 
   };
 }
 
+export function mergeBlogPostLists(primary: B2BBlogPost[], secondary: B2BBlogPost[]): B2BBlogPost[] {
+  const bySlug = new Map<string, B2BBlogPost>();
+  for (const item of [...primary, ...secondary]) {
+    const key = String(item?.slug || '').trim().toLowerCase();
+    if (key && !bySlug.has(key)) {
+      bySlug.set(key, item);
+    }
+  }
+  return Array.from(bySlug.values()).sort((a, b) => {
+    const ta = new Date(a.published_at).getTime() || 0;
+    const tb = new Date(b.published_at).getTime() || 0;
+    return tb - ta;
+  });
+}
+
+export async function fetchLocalPublishedBlogPosts(): Promise<B2BBlogPost[]> {
+  try {
+    const res = await fetch('/data/publishedBlogs.json', {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return DEMO_B2B_BLOG_POSTS;
+    const raw = await res.json();
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.blogs) ? raw.blogs : [];
+    const normalized = list
+      .map((item: any, idx: number) => normalizeBlogPost(item, idx))
+      .filter((item: B2BBlogPost | null): item is B2BBlogPost => Boolean(item));
+    return mergeBlogPostLists(normalized, DEMO_B2B_BLOG_POSTS);
+  } catch {
+    return DEMO_B2B_BLOG_POSTS;
+  }
+}
+
 export async function fetchBlogPostsFromPhpApi(
   apiBase: string,
   slug?: string | null
 ): Promise<B2BBlogPost[]> {
   const cleanBase = (apiBase || DEFAULT_BLOG_API_BASE).trim().replace(/\/+$/, '');
-  const endpoint = slug
-    ? `${cleanBase}/get_blogs.php?slug=${encodeURIComponent(slug)}`
-    : `${cleanBase}/get_blogs.php`;
+  const buildEndpoint = (base: string) =>
+    slug
+      ? `${base}/get_blogs.php?slug=${encodeURIComponent(slug)}`
+      : `${base}/get_blogs.php`;
 
-  const response = await fetch(endpoint, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
+  const parsePayload = (payload: any): B2BBlogPost[] => {
+    const rawItems = Array.isArray(payload?.blogs)
+      ? payload.blogs
+      : Array.isArray(payload?.posts)
+        ? payload.posts
+        : payload?.blog
+          ? [payload.blog]
+          : payload?.post
+            ? [payload.post]
+            : Array.isArray(payload)
+              ? payload
+              : [];
+    return rawItems
+      .map((item: any, idx: number) => normalizeBlogPost(item, idx))
+      .filter((item: B2BBlogPost | null): item is B2BBlogPost => Boolean(item));
+  };
+
+  try {
+    const response = await fetch(buildEndpoint(cleanBase), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw new Error(`API returned HTTP ${response.status}`);
+    }
+    const payload = await response.json();
+    if (!payload || payload.success === false) {
+      throw new Error(payload?.error || 'Failed to load blog records from PHP API.');
+    }
+    const posts = parsePayload(payload);
+    if (posts.length > 0) return posts;
+  } catch (err) {
+    if (cleanBase !== '/api') {
+      try {
+        const localRes = await fetch(buildEndpoint('/api'), {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (localRes.ok) {
+          const localPayload = await localRes.json();
+          const localPosts = parsePayload(localPayload);
+          if (localPosts.length > 0) return localPosts;
+        }
+      } catch {}
+    }
+    const fallbackPosts = await fetchLocalPublishedBlogPosts();
+    if (fallbackPosts.length > 0) return fallbackPosts;
+    throw err;
+  }
+
+  return fetchLocalPublishedBlogPosts();
+}
+
+export async function triggerAutoBloggerRun(): Promise<{
+  success: boolean;
+  latest?: B2BBlogPost | null;
+  totalCount?: number;
+  blogs?: B2BBlogPost[];
+  stdout?: string;
+  error?: string;
+}> {
+  const res = await fetch('/api/v1/admin/blog/run-auto-blogger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
   });
-  if (!response.ok) {
-    throw new Error(`API returned HTTP ${response.status}`);
+  const data = await res.json();
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || 'Failed to run auto_blogger.py');
   }
-  const payload = await response.json();
-  if (!payload || payload.success === false) {
-    throw new Error(payload?.error || 'Failed to load blog records from PHP API.');
-  }
-  const rawItems = Array.isArray(payload.posts)
-    ? payload.posts
-    : payload.post
-      ? [payload.post]
-      : Array.isArray(payload)
-        ? payload
-        : [];
-  return rawItems
-    .map((item: any, idx: number) => normalizeBlogPost(item, idx))
-    .filter((item: B2BBlogPost | null): item is B2BBlogPost => Boolean(item));
+  return data;
 }
