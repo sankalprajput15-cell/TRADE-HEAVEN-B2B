@@ -37,7 +37,15 @@ import {
   isSyntheticFakeRfqRecord
 } from './src/utils/realContactValidator';
 import { execFile } from 'child_process';
-import { DEMO_B2B_BLOG_POSTS, type B2BBlogPost } from './src/data/b2bBlogDemoData';
+import {
+  DEMO_B2B_BLOG_POSTS,
+  deriveDefaultLongTailKeywords,
+  regionToTargetCountry,
+  type B2BBlogPost,
+  type BlogIndexingStatus,
+  type BlogTargetCountryCode,
+  type BlogTargetRegion
+} from './src/data/b2bBlogDemoData';
 
 dotenv.config();
 
@@ -1700,6 +1708,8 @@ function buildDynamicMainSitemapXml(imageEntries?: DynamicImageSitemapEntry[]): 
   const baseUrl = CANONICAL_SITE_ORIGIN;
   const corePages: Array<{ loc: string; changefreq: string; priority: string }> = [
     { loc: `${baseUrl}/`, changefreq: 'daily', priority: '1.0' },
+    { loc: `${baseUrl}/open-orders`, changefreq: 'hourly', priority: '0.95' },
+    { loc: `${baseUrl}/blog`, changefreq: 'daily', priority: '0.95' },
     { loc: `${baseUrl}/?view=PRODUCT_DIRECTORY`, changefreq: 'daily', priority: '0.95' },
     { loc: `${baseUrl}/?view=SUPPLIERS_DIRECTORY`, changefreq: 'daily', priority: '0.9' },
     { loc: `${baseUrl}/?view=BUYERS_DIRECTORY`, changefreq: 'daily', priority: '0.9' },
@@ -1729,6 +1739,27 @@ function buildDynamicMainSitemapXml(imageEntries?: DynamicImageSitemapEntry[]): 
       '  </url>'
     ].join('\n')
   );
+
+  // Include all published B2B SEO blog articles with exact <lastmod> dates
+  try {
+    const publishedBlogs = loadMergedPublishedBlogsFromDisk().filter(b => b.status === 'published');
+    for (const post of publishedBlogs) {
+      const cleanSlug = String(post.slug || '').trim().toLowerCase();
+      if (!cleanSlug || !/^[a-z0-9-]+$/.test(cleanSlug)) continue;
+      const pubDate = String(post.published_at || '').slice(0, 10);
+      const lastmod = /^\d{4}-\d{2}-\d{2}$/.test(pubDate) ? pubDate : todayIso;
+      rows.push(
+        [
+          '  <url>',
+          `    <loc>${escapeXmlText(`${baseUrl}/blog/${cleanSlug}`)}</loc>`,
+          `    <lastmod>${escapeXmlText(lastmod)}</lastmod>`,
+          '    <changefreq>weekly</changefreq>',
+          '    <priority>0.88</priority>',
+          '  </url>'
+        ].join('\n')
+      );
+    }
+  } catch {}
 
   const productEntries = (imageEntries || collectDynamicImageSitemapEntries())
     .filter(e => e.loc.includes('PRODUCT_DETAIL') || e.loc.includes('category='))
@@ -36068,10 +36099,135 @@ app.post('/api/v1/admin/site-images/delete-file', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// AUTOMATED B2B SEO BLOG ENDPOINTS (/api/get_blog_slugs.php, /api/get_blogs.php, /api/ingest_blog.php, /api/v1/admin/blog/run-auto-blogger)
+// AUTOMATED B2B SEO BLOG & VISIBILITY TRACKER ENDPOINTS
+// (/api/get_blog_slugs.php, /api/get_blogs.php, /api/ingest_blog.php,
+//  /api/v1/admin/blog/run-auto-blogger, /api/v1/admin/seo-tracker/*)
 // ---------------------------------------------------------------------------
 const PUBLISHED_BLOGS_JSON_FILE = path.join(process.cwd(), 'public', 'data', 'publishedBlogs.json');
 const DIST_PUBLISHED_BLOGS_JSON_FILE = path.join(process.cwd(), 'dist', 'data', 'publishedBlogs.json');
+const SEO_TRACKER_SETTINGS_JSON_FILE = path.join(process.cwd(), 'public', 'data', 'seoTrackerSettings.json');
+const DIST_SEO_TRACKER_SETTINGS_JSON_FILE = path.join(process.cwd(), 'dist', 'data', 'seoTrackerSettings.json');
+
+interface SeoTrackerSettings {
+  lookerStudioEmbedUrl: string;
+  gscPropertyUrl: string;
+  defaultTargetCountry: BlogTargetCountryCode;
+  lastGscCsvImportAt: string | null;
+  lastGscCsvFilename: string;
+  lastGscMatchedRows: number;
+  updatedAt: string;
+}
+
+const DEFAULT_SEO_TRACKER_SETTINGS: SeoTrackerSettings = {
+  lookerStudioEmbedUrl: '',
+  gscPropertyUrl: 'sc-domain:tradeheaven.net',
+  defaultTargetCountry: 'us',
+  lastGscCsvImportAt: null,
+  lastGscCsvFilename: '',
+  lastGscMatchedRows: 0,
+  updatedAt: new Date().toISOString(),
+};
+
+function truncateSeoText(text: string, maxLen: number): string {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const clipped = cleaned.slice(0, maxLen).replace(/\s+\S*$/, '').replace(/[,;:\-]+$/, '').trim();
+  return clipped || cleaned.slice(0, maxLen).trim();
+}
+
+function normalizeBlogSlugServer(rawSlug: string, fallbackKeyword = ''): string {
+  const seed = String(rawSlug || fallbackKeyword || '').toLowerCase().trim();
+  let clean = seed.replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+  if (clean.length > 72) {
+    clean = clean.slice(0, 72).replace(/-[^-]*$/, '').replace(/^-+|-+$/g, '');
+  }
+  return clean || `b2b-trade-guide-${Date.now()}`;
+}
+
+function normalizeLongTailListServer(raw: any, primaryKeyword: string, targetRegion: BlogTargetRegion): string[] {
+  let list: string[] = [];
+  if (Array.isArray(raw)) {
+    list = raw.map(v => String(v || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        list = parsed.map(v => String(v || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      } else {
+        list = raw.split(',').map(v => v.trim()).filter(Boolean);
+      }
+    } catch {
+      list = raw.split(',').map(v => v.trim()).filter(Boolean);
+    }
+  }
+  const deduped: string[] = [];
+  for (const item of list) {
+    if (item.toLowerCase() !== primaryKeyword.toLowerCase() && !deduped.some(x => x.toLowerCase() === item.toLowerCase())) {
+      deduped.push(item);
+    }
+    if (deduped.length >= 4) break;
+  }
+  if (deduped.length < 4) {
+    for (const fallback of deriveDefaultLongTailKeywords(primaryKeyword, targetRegion)) {
+      if (deduped.length >= 4) break;
+      if (!deduped.some(x => x.toLowerCase() === fallback.toLowerCase())) {
+        deduped.push(fallback);
+      }
+    }
+  }
+  return deduped.slice(0, 4);
+}
+
+function normalizeStoredBlogRecord(item: any, fallbackId: number): B2BBlogPost | null {
+  const slug = String(item?.slug || '').trim().toLowerCase();
+  if (!slug || !item?.title) return null;
+  const target_region: BlogTargetRegion = ['USA', 'Canada', 'Europe', 'Global'].includes(item.target_region)
+    ? item.target_region
+    : 'USA';
+  const rawCountry = String(item.target_country || '').trim().toLowerCase();
+  const target_country: BlogTargetCountryCode =
+    rawCountry === 'ca' || rawCountry === 'gb' || rawCountry === 'us'
+      ? rawCountry
+      : regionToTargetCountry(target_region);
+  const primary_keyword = String(item.primary_keyword || item.title || '').trim();
+  const seo_title = truncateSeoText(String(item.seo_title || item.title || ''), 59);
+  const meta_description = truncateSeoText(String(item.meta_description || ''), 154);
+  const long_tail_keywords = normalizeLongTailListServer(item.long_tail_keywords, primary_keyword, target_region);
+  const gsc_impressions = Math.max(0, Math.round(Number(item.gsc_impressions) || 0));
+  const gsc_clicks = Math.max(0, Math.round(Number(item.gsc_clicks) || 0));
+  const gsc_ctr = Math.max(0, Number(item.gsc_ctr) || (gsc_impressions > 0 ? Number(((gsc_clicks / gsc_impressions) * 100).toFixed(2)) : 0));
+  const gsc_avg_position = Math.max(0, Number(item.gsc_avg_position) || 0);
+  const rawIdx = String(item.indexing_status || '').trim();
+  const indexing_status: BlogIndexingStatus =
+    rawIdx === 'Indexed' || rawIdx === 'Not Indexed' || rawIdx === 'Pending'
+      ? rawIdx
+      : gsc_impressions > 0
+        ? 'Indexed'
+        : 'Pending';
+
+  return {
+    id: Number(item.id) || fallbackId,
+    slug,
+    title: seo_title,
+    seo_title,
+    meta_description,
+    target_region,
+    target_country,
+    primary_keyword,
+    long_tail_keywords,
+    content_html: String(item.content_html || ''),
+    faq_json: Array.isArray(item.faq_json) ? item.faq_json : [],
+    schema_json_ld: typeof item.schema_json_ld === 'string' ? item.schema_json_ld : JSON.stringify(item.schema_json_ld || {}),
+    status: item.status === 'draft' ? 'draft' : 'published',
+    indexing_status,
+    gsc_impressions,
+    gsc_clicks,
+    gsc_ctr,
+    gsc_avg_position,
+    gsc_last_synced_at: item.gsc_last_synced_at ? String(item.gsc_last_synced_at) : null,
+    published_at: String(item.published_at || new Date().toISOString()),
+  };
+}
 
 function loadMergedPublishedBlogsFromDisk(): B2BBlogPost[] {
   const bySlug = new Map<string, B2BBlogPost>();
@@ -36080,23 +36236,10 @@ function loadMergedPublishedBlogsFromDisk(): B2BBlogPost[] {
       const parsed = JSON.parse(fs.readFileSync(PUBLISHED_BLOGS_JSON_FILE, 'utf-8'));
       const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.blogs) ? parsed.blogs : [];
       for (const item of list) {
-        const slug = String(item?.slug || '').trim().toLowerCase();
-        if (!slug || !item?.title) continue;
-        bySlug.set(slug, {
-          id: Number(item.id) || 200 + bySlug.size + 1,
-          slug,
-          title: String(item.title),
-          meta_description: String(item.meta_description || ''),
-          target_region: ['USA', 'Canada', 'Europe', 'Global'].includes(item.target_region)
-            ? item.target_region
-            : 'Global',
-          primary_keyword: String(item.primary_keyword || ''),
-          content_html: String(item.content_html || ''),
-          faq_json: Array.isArray(item.faq_json) ? item.faq_json : [],
-          schema_json_ld: typeof item.schema_json_ld === 'string' ? item.schema_json_ld : JSON.stringify(item.schema_json_ld || {}),
-          status: item.status === 'draft' ? 'draft' : 'published',
-          published_at: String(item.published_at || new Date().toISOString()),
-        });
+        const normalized = normalizeStoredBlogRecord(item, 200 + bySlug.size + 1);
+        if (normalized) {
+          bySlug.set(normalized.slug, normalized);
+        }
       }
     }
   } catch {}
@@ -36104,7 +36247,8 @@ function loadMergedPublishedBlogsFromDisk(): B2BBlogPost[] {
   for (const demo of DEMO_B2B_BLOG_POSTS) {
     const slug = String(demo.slug || '').trim().toLowerCase();
     if (slug && !bySlug.has(slug)) {
-      bySlug.set(slug, demo);
+      const normalized = normalizeStoredBlogRecord(demo, demo.id);
+      if (normalized) bySlug.set(slug, normalized);
     }
   }
 
@@ -36115,7 +36259,197 @@ function loadMergedPublishedBlogsFromDisk(): B2BBlogPost[] {
   });
 }
 
-function saveNewBlogPostToDisk(payload: any): { inserted: boolean; record: B2BBlogPost } {
+function writePublishedBlogsListToDisk(blogs: B2BBlogPost[]): void {
+  const serialized = JSON.stringify(blogs, null, 2) + '\n';
+  fs.mkdirSync(path.dirname(PUBLISHED_BLOGS_JSON_FILE), { recursive: true });
+  fs.writeFileSync(PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
+  try {
+    if (fs.existsSync(path.dirname(DIST_PUBLISHED_BLOGS_JSON_FILE))) {
+      fs.writeFileSync(DIST_PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
+    }
+  } catch {}
+}
+
+function syncSitemapWithPublishedBlogs(): boolean {
+  try {
+    const { xml } = buildDynamicMainSitemapXml();
+    const pubSitemap = path.join(process.cwd(), 'public', 'sitemap.xml');
+    fs.mkdirSync(path.dirname(pubSitemap), { recursive: true });
+    fs.writeFileSync(pubSitemap, xml, 'utf-8');
+    const distSitemap = path.join(process.cwd(), 'dist', 'sitemap.xml');
+    if (fs.existsSync(path.dirname(distSitemap))) {
+      try {
+        fs.writeFileSync(distSitemap, xml, 'utf-8');
+      } catch {}
+    }
+    servedDistHtmlCache = null;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadSeoTrackerSettingsFromDisk(): SeoTrackerSettings {
+  try {
+    if (fs.existsSync(SEO_TRACKER_SETTINGS_JSON_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(SEO_TRACKER_SETTINGS_JSON_FILE, 'utf-8'));
+      const country = String(raw?.defaultTargetCountry || 'us').toLowerCase();
+      return {
+        lookerStudioEmbedUrl: String(raw?.lookerStudioEmbedUrl || '').trim(),
+        gscPropertyUrl: String(raw?.gscPropertyUrl || 'sc-domain:tradeheaven.net').trim() || 'sc-domain:tradeheaven.net',
+        defaultTargetCountry: country === 'ca' || country === 'gb' ? country : 'us',
+        lastGscCsvImportAt: raw?.lastGscCsvImportAt ? String(raw.lastGscCsvImportAt) : null,
+        lastGscCsvFilename: String(raw?.lastGscCsvFilename || ''),
+        lastGscMatchedRows: Math.max(0, Number(raw?.lastGscMatchedRows) || 0),
+        updatedAt: String(raw?.updatedAt || new Date().toISOString()),
+      };
+    }
+  } catch {}
+  return { ...DEFAULT_SEO_TRACKER_SETTINGS };
+}
+
+function saveSeoTrackerSettingsToDisk(nextSettings: SeoTrackerSettings): SeoTrackerSettings {
+  const payload: SeoTrackerSettings = {
+    ...nextSettings,
+    updatedAt: new Date().toISOString(),
+  };
+  const serialized = JSON.stringify(payload, null, 2) + '\n';
+  fs.mkdirSync(path.dirname(SEO_TRACKER_SETTINGS_JSON_FILE), { recursive: true });
+  fs.writeFileSync(SEO_TRACKER_SETTINGS_JSON_FILE, serialized, 'utf-8');
+  try {
+    if (fs.existsSync(path.dirname(DIST_SEO_TRACKER_SETTINGS_JSON_FILE))) {
+      fs.writeFileSync(DIST_SEO_TRACKER_SETTINGS_JSON_FILE, serialized, 'utf-8');
+    }
+  } catch {}
+  return payload;
+}
+
+function validateLookerStudioEmbedUrlServer(rawUrl: string): { valid: boolean; url: string; error?: string } {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { valid: true, url: '' };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') {
+      return { valid: false, url: '', error: 'Looker Studio Embed URL must begin with https://' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'lookerstudio.google.com' && host !== 'datastudio.google.com') {
+      return {
+        valid: false,
+        url: '',
+        error: 'Only official Google Looker Studio URLs (lookerstudio.google.com) are permitted.',
+      };
+    }
+    return { valid: true, url: parsed.toString().slice(0, 1024) };
+  } catch {
+    return { valid: false, url: '', error: 'Please enter a valid Google Looker Studio embed URL.' };
+  }
+}
+
+function parseCsvRowsRfc4180(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const src = String(csvText || '').replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(field.trim());
+      if (row.some(cell => cell.length > 0)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field.trim());
+  if (row.some(cell => cell.length > 0)) rows.push(row);
+  return rows;
+}
+
+function extractBlogSlugFromGscUrl(rawPageUrl: string): string | null {
+  const clean = String(rawPageUrl || '').trim();
+  if (!clean) return null;
+  let pathname = clean;
+  try {
+    if (/^https?:\/\//i.test(clean)) {
+      pathname = new URL(clean).pathname;
+    }
+  } catch {}
+  const match = pathname.match(/\/blog\/([a-z0-9-]+)\/?$/i);
+  if (match && match[1]) return match[1].toLowerCase();
+  // Also match bare slug if someone exported or pasted slug column directly
+  if (/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/i.test(clean)) {
+    return clean.toLowerCase();
+  }
+  return null;
+}
+
+function buildSeoTrackerStatePayload() {
+  const settings = loadSeoTrackerSettingsFromDisk();
+  const blogs = loadMergedPublishedBlogsFromDisk().filter(b => b.status === 'published');
+  let totalImpressions = 0;
+  let totalClicks = 0;
+  let indexedBlogs = 0;
+  let pendingBlogs = 0;
+  let notIndexedBlogs = 0;
+  let posSum = 0;
+  let posCount = 0;
+
+  for (const b of blogs) {
+    const impr = Math.max(0, Number(b.gsc_impressions) || 0);
+    const clicks = Math.max(0, Number(b.gsc_clicks) || 0);
+    const pos = Math.max(0, Number(b.gsc_avg_position) || 0);
+    totalImpressions += impr;
+    totalClicks += clicks;
+    if (b.indexing_status === 'Indexed') indexedBlogs++;
+    else if (b.indexing_status === 'Not Indexed') notIndexedBlogs++;
+    else pendingBlogs++;
+    if (pos > 0) {
+      posSum += pos;
+      posCount++;
+    }
+  }
+
+  const avgCtr = totalImpressions > 0 ? Number(((totalClicks / totalImpressions) * 100).toFixed(2)) : 0;
+  const avgPosition = posCount > 0 ? Number((posSum / posCount).toFixed(2)) : 0;
+
+  return {
+    settings,
+    summary: {
+      totalBlogs: blogs.length,
+      indexedBlogs,
+      pendingBlogs,
+      notIndexedBlogs,
+      totalImpressions,
+      totalClicks,
+      avgCtr,
+      avgPosition,
+    },
+    blogs,
+  };
+}
+
+function saveNewBlogPostToDisk(payload: any): { inserted: boolean; record: B2BBlogPost; sitemapUpdated: boolean } {
   let localList: B2BBlogPost[] = [];
   try {
     if (fs.existsSync(PUBLISHED_BLOGS_JSON_FILE)) {
@@ -36124,48 +36458,107 @@ function saveNewBlogPostToDisk(payload: any): { inserted: boolean; record: B2BBl
     }
   } catch {}
 
-  const cleanSlug = String(payload?.slug || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const cleanSlug = normalizeBlogSlugServer(payload?.slug || '', payload?.primary_keyword || payload?.title || '');
   const existingIdx = localList.findIndex(x => String(x?.slug || '').toLowerCase() === cleanSlug);
+  const existingRecord = existingIdx >= 0 ? localList[existingIdx] : null;
   const nextId =
     existingIdx >= 0
       ? Number(localList[existingIdx].id) || 201
       : Math.max(200, ...localList.map(x => Number(x?.id) || 200)) + 1;
 
+  const targetRegion: BlogTargetRegion = ['USA', 'Canada', 'Europe', 'Global'].includes(payload?.target_region)
+    ? payload.target_region
+    : 'USA';
+  const primaryKeyword = String(payload?.primary_keyword || payload?.title || '').trim();
+  const seoTitle = truncateSeoText(String(payload?.seo_title || payload?.title || primaryKeyword), 59);
+  const metaDescription = truncateSeoText(String(payload?.meta_description || ''), 154);
+  const longTail = normalizeLongTailListServer(payload?.long_tail_keywords, primaryKeyword, targetRegion);
+  const targetCountry: BlogTargetCountryCode =
+    payload?.target_country === 'ca' || payload?.target_country === 'gb' || payload?.target_country === 'us'
+      ? payload.target_country
+      : regionToTargetCountry(targetRegion);
+  const publishedAt = String(payload?.published_at || existingRecord?.published_at || new Date().toISOString());
+
+  let schemaJsonLd =
+    typeof payload?.schema_json_ld === 'string' && payload.schema_json_ld.trim().startsWith('{')
+      ? payload.schema_json_ld
+      : '';
+  if (!schemaJsonLd) {
+    const articleUrl = `https://tradeheaven.net/blog/${cleanSlug}`;
+    const faqs = Array.isArray(payload?.faq_json) ? payload.faq_json : [];
+    schemaJsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Article',
+          '@id': `${articleUrl}#article`,
+          headline: seoTitle,
+          description: metaDescription,
+          keywords: [primaryKeyword, ...longTail].filter(Boolean).join(', '),
+          articleSection: `${targetRegion} B2B Trade Intelligence`,
+          inLanguage: 'en',
+          image: ['https://tradeheaven.net/logo.png'],
+          datePublished: publishedAt,
+          dateModified: publishedAt,
+          mainEntityOfPage: { '@type': 'WebPage', '@id': articleUrl },
+          author: {
+            '@type': 'Organization',
+            name: 'Trade Heaven Trade Intelligence Desk',
+            url: 'https://tradeheaven.net',
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: 'Trade Heaven',
+            url: 'https://tradeheaven.net',
+            logo: { '@type': 'ImageObject', url: 'https://tradeheaven.net/logo.png' },
+          },
+        },
+        ...(faqs.length > 0
+          ? [
+              {
+                '@type': 'FAQPage',
+                '@id': `${articleUrl}#faq`,
+                mainEntity: faqs.map((f: any) => ({
+                  '@type': 'Question',
+                  name: String(f?.question || ''),
+                  acceptedAnswer: { '@type': 'Answer', text: String(f?.answer || '') },
+                })),
+              },
+            ]
+          : []),
+      ],
+    });
+  }
+
   const record: B2BBlogPost = {
     id: nextId,
     slug: cleanSlug,
-    title: String(payload?.title || '').trim(),
-    meta_description: String(payload?.meta_description || '').trim(),
-    target_region: ['USA', 'Canada', 'Europe', 'Global'].includes(payload?.target_region)
-      ? payload.target_region
-      : 'Global',
-    primary_keyword: String(payload?.primary_keyword || '').trim(),
+    title: seoTitle,
+    seo_title: seoTitle,
+    meta_description: metaDescription,
+    target_region: targetRegion,
+    target_country: targetCountry,
+    primary_keyword: primaryKeyword,
+    long_tail_keywords: longTail,
     content_html: String(payload?.content_html || ''),
     faq_json: Array.isArray(payload?.faq_json) ? payload.faq_json : [],
-    schema_json_ld:
-      typeof payload?.schema_json_ld === 'string'
-        ? payload.schema_json_ld
-        : JSON.stringify(payload?.schema_json_ld || {}),
+    schema_json_ld: schemaJsonLd,
     status: payload?.status === 'draft' ? 'draft' : 'published',
-    published_at: String(payload?.published_at || new Date().toISOString()),
+    indexing_status: (payload?.indexing_status || existingRecord?.indexing_status || 'Pending') as BlogIndexingStatus,
+    gsc_impressions: Number(payload?.gsc_impressions ?? existingRecord?.gsc_impressions ?? 0) || 0,
+    gsc_clicks: Number(payload?.gsc_clicks ?? existingRecord?.gsc_clicks ?? 0) || 0,
+    gsc_ctr: Number(payload?.gsc_ctr ?? existingRecord?.gsc_ctr ?? 0) || 0,
+    gsc_avg_position: Number(payload?.gsc_avg_position ?? existingRecord?.gsc_avg_position ?? 0) || 0,
+    gsc_last_synced_at: payload?.gsc_last_synced_at ?? existingRecord?.gsc_last_synced_at ?? null,
+    published_at: publishedAt,
   };
 
   const filtered = localList.filter(x => String(x?.slug || '').toLowerCase() !== cleanSlug);
   const updated = [record, ...filtered];
-  const serialized = JSON.stringify(updated, null, 2) + '\n';
-  fs.mkdirSync(path.dirname(PUBLISHED_BLOGS_JSON_FILE), { recursive: true });
-  fs.writeFileSync(PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
-  try {
-    if (fs.existsSync(path.dirname(DIST_PUBLISHED_BLOGS_JSON_FILE))) {
-      fs.writeFileSync(DIST_PUBLISHED_BLOGS_JSON_FILE, serialized, 'utf-8');
-    }
-  } catch {}
+  writePublishedBlogsListToDisk(updated);
+  const sitemapUpdated = record.status === 'published' ? syncSitemapWithPublishedBlogs() : false;
 
-  return { inserted: existingIdx === -1, record };
+  return { inserted: existingIdx === -1, record, sitemapUpdated };
 }
 
 app.get('/api/get_blog_slugs.php', (_req, res) => {
@@ -36240,15 +36633,18 @@ app.post('/api/ingest_blog.php', (req, res) => {
     });
   }
 
-  const { inserted, record } = saveNewBlogPostToDisk(body);
+  const { inserted, record, sitemapUpdated } = saveNewBlogPostToDisk(body);
   return res.json({
     success: true,
     inserted,
     duplicate: !inserted,
     blog_id: record.id,
     slug: record.slug,
+    seo_title: record.seo_title,
+    primary_keyword: record.primary_keyword,
+    long_tail_keywords: record.long_tail_keywords,
     status: record.status,
-    sitemap_updated: true,
+    sitemap_updated: sitemapUpdated,
   });
 });
 
@@ -36267,6 +36663,7 @@ app.post('/api/v1/admin/blog/run-auto-blogger', (_req, res) => {
       },
     },
     (err, stdout, stderr) => {
+      syncSitemapWithPublishedBlogs();
       const blogs = loadMergedPublishedBlogsFromDisk();
       if (err) {
         return res.status(500).json({
@@ -36287,6 +36684,350 @@ app.post('/api/v1/admin/blog/run-auto-blogger', (_req, res) => {
       });
     }
   );
+});
+
+// --- ADMIN SEO & VISIBILITY TRACKER ENDPOINTS (ZERO API KEYS REQUIRED) ---
+app.get('/api/v1/admin/seo-tracker/state', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    success: true,
+    ...buildSeoTrackerStatePayload(),
+  });
+});
+
+app.post('/api/v1/admin/seo-tracker/settings', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const current = loadSeoTrackerSettingsFromDisk();
+
+  const rawEmbed = body.lookerStudioEmbedUrl !== undefined ? String(body.lookerStudioEmbedUrl) : current.lookerStudioEmbedUrl;
+  const validated = validateLookerStudioEmbedUrlServer(rawEmbed);
+  if (!validated.valid) {
+    return res.status(422).json({ success: false, error: validated.error });
+  }
+
+  const rawCountry = String(body.defaultTargetCountry || current.defaultTargetCountry || 'us').toLowerCase();
+  const defaultTargetCountry: BlogTargetCountryCode =
+    rawCountry === 'ca' || rawCountry === 'gb' ? rawCountry : 'us';
+
+  const gscPropertyUrl =
+    String(body.gscPropertyUrl || current.gscPropertyUrl || 'sc-domain:tradeheaven.net')
+      .trim()
+      .slice(0, 255) || 'sc-domain:tradeheaven.net';
+
+  saveSeoTrackerSettingsToDisk({
+    ...current,
+    lookerStudioEmbedUrl: validated.url,
+    defaultTargetCountry,
+    gscPropertyUrl,
+  });
+
+  return res.json({
+    success: true,
+    ...buildSeoTrackerStatePayload(),
+  });
+});
+
+app.post('/api/v1/admin/seo-tracker/import-gsc-csv', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const csvText = String(req.body?.csvText || '');
+  const fileName = String(req.body?.fileName || 'gsc-pages-export.csv').trim().slice(0, 200);
+  if (!csvText.trim()) {
+    return res.status(422).json({ success: false, error: 'Please select a non-empty Google Search Console Pages CSV file.' });
+  }
+
+  const rows = parseCsvRowsRfc4180(csvText);
+  if (rows.length < 2) {
+    return res.status(422).json({ success: false, error: 'CSV must contain a header row and at least one page row.' });
+  }
+
+  const headers = rows[0].map(h => h.toLowerCase().trim());
+  const urlIdx = headers.findIndex(h => h.includes('page') || h.includes('url') || h === 'slug');
+  const clicksIdx = headers.findIndex(h => h.includes('click'));
+  const imprIdx = headers.findIndex(h => h.includes('impression'));
+  const ctrIdx = headers.findIndex(h => h.includes('ctr'));
+  const posIdx = headers.findIndex(h => h.includes('position') || h.includes('rank'));
+
+  if (urlIdx === -1 || imprIdx === -1) {
+    return res.status(422).json({
+      success: false,
+      error: 'CSV header must include Page/Top pages and Impressions columns (standard Google Search Console Pages export).',
+    });
+  }
+
+  const parseMetricNum = (val: string): number => {
+    const cleaned = String(val || '').replace(/[,%\s]/g, '');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  // Load ALL merged blogs so both disk-published and demo guides can be matched and persisted
+  const allBlogs = loadMergedPublishedBlogsFromDisk();
+  const bySlug = new Map<string, B2BBlogPost>();
+  for (const b of allBlogs) {
+    bySlug.set(b.slug.toLowerCase(), { ...b });
+  }
+
+  const nowIso = new Date().toISOString();
+  let processedRows = 0;
+  let matchedRows = 0;
+  const matchedSlugs: string[] = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const cols = rows[i];
+    if (!cols || cols.length === 0) continue;
+    processedRows++;
+    const slug = extractBlogSlugFromGscUrl(cols[urlIdx] || '');
+    if (!slug) continue;
+    const target = bySlug.get(slug);
+    if (!target) continue;
+
+    const clicks = clicksIdx >= 0 ? Math.max(0, Math.round(parseMetricNum(cols[clicksIdx] || '0'))) : 0;
+    const impressions = Math.max(0, Math.round(parseMetricNum(cols[imprIdx] || '0')));
+    const ctr =
+      ctrIdx >= 0
+        ? Math.max(0, Number(parseMetricNum(cols[ctrIdx] || '0').toFixed(2)))
+        : impressions > 0
+          ? Number(((clicks / impressions) * 100).toFixed(2))
+          : 0;
+    const avgPos = posIdx >= 0 ? Math.max(0, Number(parseMetricNum(cols[posIdx] || '0').toFixed(2))) : 0;
+
+    target.gsc_clicks = clicks;
+    target.gsc_impressions = impressions;
+    target.gsc_ctr = ctr;
+    target.gsc_avg_position = avgPos;
+    target.gsc_last_synced_at = nowIso;
+    if (impressions > 0) {
+      target.indexing_status = 'Indexed';
+    }
+    bySlug.set(slug, target);
+    matchedRows++;
+    matchedSlugs.push(slug);
+  }
+
+  if (matchedRows > 0) {
+    writePublishedBlogsListToDisk(Array.from(bySlug.values()));
+  }
+
+  const currentSettings = loadSeoTrackerSettingsFromDisk();
+  saveSeoTrackerSettingsToDisk({
+    ...currentSettings,
+    lastGscCsvImportAt: nowIso,
+    lastGscCsvFilename: fileName,
+    lastGscMatchedRows: matchedRows,
+  });
+
+  return res.json({
+    success: true,
+    processedRows,
+    matchedRows,
+    matchedSlugs,
+    ...buildSeoTrackerStatePayload(),
+  });
+});
+
+app.patch('/api/v1/admin/seo-tracker/blogs/:slug', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const slugParam = String(req.params?.slug || '').trim().toLowerCase();
+  if (!slugParam) {
+    return res.status(400).json({ success: false, error: 'Missing blog slug.' });
+  }
+
+  const allBlogs = loadMergedPublishedBlogsFromDisk();
+  const idx = allBlogs.findIndex(b => b.slug.toLowerCase() === slugParam);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, error: 'Blog post not found.' });
+  }
+
+  const updated = { ...allBlogs[idx] };
+  const body = req.body || {};
+
+  if (body.indexing_status !== undefined) {
+    const candidate = String(body.indexing_status).trim();
+    if (candidate !== 'Pending' && candidate !== 'Indexed' && candidate !== 'Not Indexed') {
+      return res.status(422).json({ success: false, error: 'indexing_status must be Pending, Indexed, or Not Indexed.' });
+    }
+    updated.indexing_status = candidate;
+  }
+
+  if (body.target_country !== undefined) {
+    const c = String(body.target_country).trim().toLowerCase();
+    if (c === 'us' || c === 'ca' || c === 'gb') {
+      updated.target_country = c;
+    }
+  }
+
+  if (typeof body.primary_keyword === 'string' && body.primary_keyword.trim()) {
+    updated.primary_keyword = body.primary_keyword.trim().slice(0, 160);
+  }
+
+  if (Array.isArray(body.long_tail_keywords)) {
+    updated.long_tail_keywords = normalizeLongTailListServer(
+      body.long_tail_keywords,
+      updated.primary_keyword,
+      updated.target_region
+    );
+  }
+
+  allBlogs[idx] = updated;
+  writePublishedBlogsListToDisk(allBlogs);
+
+  return res.json({
+    success: true,
+    blog: updated,
+    ...buildSeoTrackerStatePayload(),
+  });
+});
+
+app.post('/api/v1/admin/seo-tracker/generate-blog', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const customKeyword = String(req.body?.primaryKeyword || '').trim();
+  const customRegionRaw = String(req.body?.targetRegion || 'USA').trim();
+  const targetRegion: BlogTargetRegion = ['USA', 'Canada', 'Europe', 'Global'].includes(customRegionRaw)
+    ? (customRegionRaw as BlogTargetRegion)
+    : 'USA';
+
+  // If no custom keyword provided, run the automated Python SEO blogger on next unpublished topic
+  if (!customKeyword) {
+    const scriptPath = path.join(process.cwd(), 'blog_bot', 'auto_blogger.py');
+    return execFile(
+      'python3',
+      [scriptPath],
+      {
+        cwd: process.cwd(),
+        timeout: 60000,
+        env: { ...process.env, BLOG_API_BASE_URL: 'http://localhost:3000/api' },
+      },
+      (err, stdout) => {
+        const sitemapUpdated = syncSitemapWithPublishedBlogs();
+        const state = buildSeoTrackerStatePayload();
+        if (err) {
+          return res.status(500).json({ success: false, error: err.message, ...state });
+        }
+        return res.json({
+          success: true,
+          sitemapUpdated,
+          latest: state.blogs[0] || null,
+          stdout: String(stdout || ''),
+          ...state,
+        });
+      }
+    );
+  }
+
+  // Generate focused SEO blog targeting ONE realistic B2B buyer keyword
+  const slug = normalizeBlogSlugServer(customKeyword, customKeyword);
+  const targetCountry = regionToTargetCountry(targetRegion);
+  const marketLabel = targetRegion === 'Global' ? 'USA & Europe' : targetRegion;
+  let seoTitle = truncateSeoText(`${customKeyword}: ${targetRegion} Buyer Guide`, 59);
+  let metaDescription = truncateSeoText(
+    `Source ${customKeyword} in ${marketLabel}: customs clearance, SGS inspection, and verified direct suppliers. Explore live buy orders.`,
+    154
+  );
+  let longTailKeywords = deriveDefaultLongTailKeywords(customKeyword, targetRegion);
+  let contentHtml = '';
+  let faqJson: Array<{ question: string; answer: string }> = [];
+
+  const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (geminiKey) {
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Generate a focused, authoritative B2B trade sourcing article for tradeheaven.net targeting ONE realistic buyer keyword:
+Primary Focus Keyword: ${customKeyword}
+Target Region: ${targetRegion}
+
+Return strict JSON with keys:
+- seo_title (strictly under 60 characters, targeting "${customKeyword}")
+- meta_description (strictly under 155 characters, clear and action-oriented)
+- slug (short lowercase hyphenated slug containing the primary keyword)
+- long_tail_keywords (array of exactly 4 realistic long-tail B2B buyer keywords)
+- content_html (900-1200 words semantic HTML using ONLY <h2>, <h3>, <p>, <ul>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <strong>, <a>; NO <h1>, NO <script>; include one comparison table and a link to https://tradeheaven.net/open-orders)
+- faq_json (array of 4 objects with "question" and "answer")`,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      });
+      const parsed = JSON.parse(String(response.text || '{}'));
+      if (parsed.seo_title) seoTitle = truncateSeoText(String(parsed.seo_title), 59);
+      if (parsed.meta_description) metaDescription = truncateSeoText(String(parsed.meta_description), 154);
+      if (Array.isArray(parsed.long_tail_keywords) && parsed.long_tail_keywords.length > 0) {
+        longTailKeywords = normalizeLongTailListServer(parsed.long_tail_keywords, customKeyword, targetRegion);
+      }
+      if (typeof parsed.content_html === 'string' && parsed.content_html.trim().length > 200) {
+        contentHtml = parsed.content_html.replace(/<\/?h1[^>]*>/gi, '').trim();
+      }
+      if (Array.isArray(parsed.faq_json)) {
+        faqJson = parsed.faq_json
+          .filter((f: any) => f?.question && f?.answer)
+          .slice(0, 4)
+          .map((f: any) => ({ question: String(f.question).trim(), answer: String(f.answer).trim() }));
+      }
+    } catch {}
+  }
+
+  if (!contentHtml) {
+    contentHtml = `<h2>Executive Procurement Overview: ${seoTitle}</h2>
+<p>Wholesale buyers and corporate procurement teams in <strong>${marketLabel}</strong> evaluating <strong>${customKeyword}</strong> must align technical specifications, port-of-entry customs documentation, and counterparty verification before issuing purchase orders or Letters of Credit.</p>
+<h2>1. Compliance &amp; Documentary Checklist for ${marketLabel} Importers</h2>
+<h3>Mandatory Pre-Shipment Dossier</h3>
+<ul>
+  <li><strong>Commercial Invoice &amp; Packing List:</strong> Accurate 10-digit HS tariff code, net/gross weights, and Incoterms 2020 delivery terms.</li>
+  <li><strong>Independent Q&amp;Q Inspection:</strong> SGS, Intertek, or Bureau Veritas pre-shipment verification certificate tied to lot numbers.</li>
+  <li><strong>Certificate of Origin &amp; Regulatory Filings:</strong> Chamber-authenticated origin certificate plus destination customs advance filing.</li>
+</ul>
+<h2>2. FOB vs. CIF Contract Comparison for ${customKeyword}</h2>
+<table>
+  <thead>
+    <tr><th scope="col">Parameter</th><th scope="col">FOB Load Port</th><th scope="col">CIF ${marketLabel} Port</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Freight Control</strong></td><td>Buyer books ocean carrier and free detention days</td><td>Seller arranges main ocean carriage to destination port</td></tr>
+    <tr><td><strong>Insurance</strong></td><td>Buyer secures Institute Cargo Clauses (A) cover</td><td>Seller supplies marine cargo policy (upgrade to Clause A)</td></tr>
+    <tr><td><strong>Payment Security</strong></td><td>Irrevocable DLC MT700 against clean on-board B/L</td><td>DLC MT700 / SBLC MT760 tied to SGS Q&amp;Q report</td></tr>
+  </tbody>
+</table>
+<h2>Source Direct Suppliers for ${customKeyword}</h2>
+<p>Compare verified corporate demand, tonnage specifications, and active Incoterms directly on <a href="https://tradeheaven.net/open-orders">Trade Heaven Verified Live Buy Orders</a>.</p>`;
+  }
+
+  if (faqJson.length === 0) {
+    faqJson = [
+      {
+        question: `What customs documents are needed to import ${customKeyword} into ${marketLabel}?`,
+        answer: `Importers require a commercial invoice with verified 10-digit HS codes, packing list, clean on-board Bill of Lading, Certificate of Origin, and third-party SGS or Intertek inspection certificates.`,
+      },
+      {
+        question: `Which payment method is safest when sourcing ${customKeyword} wholesale?`,
+        answer: `An ICC UCP 600 Irrevocable Documentary Letter of Credit (DLC MT700) payable against clean shipping and inspection documents provides institutional buyer protection.`,
+      },
+    ];
+  }
+
+  const { record, sitemapUpdated } = saveNewBlogPostToDisk({
+    slug,
+    title: seoTitle,
+    seo_title: seoTitle,
+    meta_description: metaDescription,
+    target_region: targetRegion,
+    target_country: targetCountry,
+    primary_keyword: customKeyword,
+    long_tail_keywords: longTailKeywords,
+    content_html: contentHtml,
+    faq_json: faqJson,
+    status: 'published',
+  });
+
+  return res.json({
+    success: true,
+    sitemapUpdated,
+    latest: record,
+    ...buildSeoTrackerStatePayload(),
+  });
 });
 
 // GET /api/v1/admin/site-items/deleted-ids
@@ -37359,6 +38100,76 @@ async function startServer() {
             }
           });
           servedDistHtmlCache = { sig: combinedSig, etag, raw, gzipped, brotli };
+        }
+
+        // Dynamic Googlebot & Social Crawler On-Page HTML SEO injection for /blog/:slug pages
+        const blogRouteMatch = req.path.match(/^\/blog\/([a-z0-9-]+)\/?$/i);
+        if (blogRouteMatch && blogRouteMatch[1]) {
+          const requestedSlug = blogRouteMatch[1].toLowerCase();
+          const matchedBlog = loadMergedPublishedBlogsFromDisk().find(
+            b => b.status === 'published' && b.slug.toLowerCase() === requestedSlug
+          );
+          if (matchedBlog) {
+            const seoTitle = truncateSeoText(matchedBlog.seo_title || matchedBlog.title, 60);
+            const metaDesc = truncateSeoText(matchedBlog.meta_description || '', 155);
+            const canonicalUrl = `${CANONICAL_SITE_ORIGIN}/blog/${matchedBlog.slug}`;
+            const keywordsJoined = [
+              matchedBlog.primary_keyword,
+              ...(Array.isArray(matchedBlog.long_tail_keywords) ? matchedBlog.long_tail_keywords : []),
+            ]
+              .filter(Boolean)
+              .join(', ');
+            let safeSchemaStr = '';
+            try {
+              const parsedSchema = JSON.parse(matchedBlog.schema_json_ld || '{}');
+              if (parsedSchema && typeof parsedSchema === 'object' && Object.keys(parsedSchema).length > 0) {
+                safeSchemaStr = JSON.stringify(parsedSchema).replace(/</g, '\\u003c');
+              }
+            } catch {}
+            if (!safeSchemaStr) {
+              safeSchemaStr = JSON.stringify({
+                '@context': 'https://schema.org',
+                '@type': 'Article',
+                headline: seoTitle,
+                description: metaDesc,
+                keywords: keywordsJoined,
+                datePublished: matchedBlog.published_at,
+                dateModified: matchedBlog.published_at,
+                mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
+                author: { '@type': 'Organization', name: 'Trade Heaven Trade Intelligence Desk', url: CANONICAL_SITE_ORIGIN },
+                publisher: {
+                  '@type': 'Organization',
+                  name: 'Trade Heaven',
+                  url: CANONICAL_SITE_ORIGIN,
+                  logo: { '@type': 'ImageObject', url: `${CANONICAL_SITE_ORIGIN}/logo.png` },
+                },
+              }).replace(/</g, '\\u003c');
+            }
+            const blogHeadMeta = [
+              `<meta name="description" content="${escapeXmlText(metaDesc)}" />`,
+              `<meta name="keywords" content="${escapeXmlText(keywordsJoined)}" />`,
+              `<link rel="canonical" href="${escapeXmlText(canonicalUrl)}" />`,
+              `<meta property="og:type" content="article" />`,
+              `<meta property="og:title" content="${escapeXmlText(seoTitle)}" />`,
+              `<meta property="og:description" content="${escapeXmlText(metaDesc)}" />`,
+              `<meta property="og:url" content="${escapeXmlText(canonicalUrl)}" />`,
+              `<meta property="og:site_name" content="Trade Heaven" />`,
+              `<meta property="og:image" content="${CANONICAL_SITE_ORIGIN}/logo.png" />`,
+              `<meta property="article:published_time" content="${escapeXmlText(matchedBlog.published_at)}" />`,
+              `<meta name="twitter:card" content="summary_large_image" />`,
+              `<meta name="twitter:title" content="${escapeXmlText(seoTitle)}" />`,
+              `<meta name="twitter:description" content="${escapeXmlText(metaDesc)}" />`,
+              `<script type="application/ld+json">${safeSchemaStr}</script>`,
+            ].join('\n');
+            let customBlogHtml = servedDistHtmlCache.raw.toString('utf-8');
+            customBlogHtml = customBlogHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeXmlText(seoTitle)}</title>`);
+            customBlogHtml = customBlogHtml.replace(/<meta\s+name=["']description["'][^>]*>/i, '');
+            customBlogHtml = customBlogHtml.replace(/<link\s+rel=["']canonical["'][^>]*>/i, '');
+            customBlogHtml = customBlogHtml.replace('</head>', `${blogHeadMeta}\n</head>`);
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+            return res.status(200).send(customBlogHtml);
+          }
         }
 
         // Dynamic Googlebot & Social Crawler SEO injection for Product Detail pages so updated Alibaba images appear in Google immediately

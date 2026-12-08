@@ -232,26 +232,81 @@ def ensure_cta_link(content_html: str, target_region: str) -> str:
     return f"{content_html}\n{cta_block}"
 
 
+def slugify_with_primary_keyword(raw_slug: str, primary_keyword: str) -> str:
+    candidate = re.sub(r"[^a-z0-9-]+", "-", (raw_slug or primary_keyword or "").lower()).strip("-")
+    candidate = re.sub(r"-{2,}", "-", candidate)
+    if len(candidate) > 72:
+        candidate = candidate[:72].rsplit("-", 1)[0].strip("-")
+    if not candidate:
+        candidate = re.sub(r"[^a-z0-9-]+", "-", primary_keyword.lower()).strip("-")[:64]
+    return candidate or "b2b-wholesale-import-guide"
+
+
+def region_to_target_country(target_region: str) -> str:
+    r = (target_region or "").strip().lower()
+    if r in ("canada", "ca"):
+        return "ca"
+    if r in ("europe", "eu", "uk", "gb"):
+        return "gb"
+    return "us"
+
+
+def derive_long_tail_keywords(primary_keyword: str, target_region: str, provided: Any = None) -> list[str]:
+    clean: list[str] = []
+    if isinstance(provided, list):
+        for item in provided:
+            val = re.sub(r"\s+", " ", str(item or "").strip())
+            if val and val.lower() != primary_keyword.lower() and val not in clean:
+                clean.append(val)
+            if len(clean) >= 4:
+                return clean
+    market = (
+        "Canada"
+        if target_region == "Canada"
+        else "Europe"
+        if target_region == "Europe"
+        else "USA"
+        if target_region == "USA"
+        else "North America"
+    )
+    kw = re.sub(r"\s+", " ", (primary_keyword or "B2B wholesale import").strip())
+    defaults = [
+        f"{kw} wholesale suppliers {market}",
+        f"{kw} bulk import compliance checklist",
+        f"verified {kw} customs requirements {market}",
+        f"how to source {kw} direct from manufacturers",
+    ]
+    for d in defaults:
+        if len(clean) >= 4:
+            break
+        if d not in clean:
+            clean.append(d)
+    return clean[:4]
+
+
 def build_schema_json_ld(
     slug: str,
     title: str,
     meta_description: str,
     primary_keyword: str,
+    long_tail_keywords: list[str],
     target_region: str,
     faq_list: list[dict[str, str]],
     published_iso: str,
 ) -> str:
     article_url = f"https://tradeheaven.net/blog/{slug}"
+    all_keywords = ", ".join([k for k in [primary_keyword, *long_tail_keywords] if k])
 
     article_node: dict[str, Any] = {
         "@type": "Article",
         "@id": f"{article_url}#article",
         "mainEntityOfPage": {"@type": "WebPage", "@id": article_url},
-        "headline": title,
-        "description": meta_description,
-        "keywords": primary_keyword,
+        "headline": truncate_cleanly(title, 59),
+        "description": truncate_cleanly(meta_description, 154),
+        "keywords": all_keywords,
         "articleSection": f"{target_region} B2B Trade Intelligence",
         "inLanguage": "en",
+        "image": ["https://tradeheaven.net/logo.png"],
         "datePublished": published_iso,
         "dateModified": published_iso,
         "author": {
@@ -339,24 +394,28 @@ REGION_REGULATORY_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
-def generate_builtin_executive_article(topic_item: dict[str, str]) -> dict[str, Any]:
-    slug = topic_item["slug"]
-    topic = topic_item["topic"]
-    target_region = topic_item.get("target_region", "Global")
-    primary_keyword = topic_item.get("primary_keyword", topic)
+def generate_builtin_executive_article(topic_item: dict[str, Any]) -> dict[str, Any]:
+    target_region = str(topic_item.get("target_region") or "USA")
+    primary_keyword = re.sub(r"\s+", " ", str(topic_item.get("primary_keyword") or topic_item.get("topic") or "").strip())
+    slug = slugify_with_primary_keyword(str(topic_item.get("slug") or ""), primary_keyword)
+    topic = str(topic_item.get("topic") or primary_keyword)
     profile = REGION_REGULATORY_PROFILES.get(target_region, REGION_REGULATORY_PROFILES["Global"])
+    long_tail_keywords = derive_long_tail_keywords(primary_keyword, target_region, topic_item.get("long_tail_keywords"))
 
-    short_title_base = topic.split(":")[0].strip()
-    title = truncate_cleanly(short_title_base, 59)
-    if len(title) < 25:
-        title = truncate_cleanly(f"{primary_keyword} — {target_region} B2B Guide", 59)
+    # Focused SEO title strictly under 60 characters targeting ONE realistic buyer keyword
+    candidate_title = f"{primary_keyword}: {target_region} Buyer Guide"
+    if len(candidate_title) > 59:
+        candidate_title = f"{primary_keyword} Guide ({target_region})"
+    if len(candidate_title) > 59:
+        candidate_title = primary_keyword
+    seo_title = truncate_cleanly(candidate_title, 59)
 
     meta_description = truncate_cleanly(
-        f"Executive {target_region} B2B guide on {primary_keyword}: customs clearance, SGS inspection, Incoterms 2020, and verified buyer compliance.",
+        f"Source {primary_keyword} in {target_region}: verify customs filings, SGS inspection, and direct B2B suppliers. Compare verified buy orders today.",
         154,
     )
 
-    content_html = f"""<h2>Executive Summary: Navigating {topic}</h2>
+    content_html = f"""<h2>Executive Summary: {seo_title}</h2>
 <p>Corporate procurement officers, commodity traders, and wholesale importers operating in <strong>{target_region}</strong> face strict documentary, regulatory, and counterparty verification requirements when executing bulk cross-border transactions around <strong>{primary_keyword}</strong>. In modern containerized and bulk vessel trade, margin erosion rarely stems from the FOB unit price alone; instead, unplanned port demurrage, customs examination holds, documentary discrepancies under Letters of Credit, and unverified intermediary broker chains represent the primary operational risks.</p>
 <p>This executive trade intelligence playbook outlines the exact regulatory filings, quality and quantity (Q&amp;Q) inspection protocols, banking instrument structures, and port-of-entry workflows required to clear high-volume shipments through <strong>{profile['customs_agency']}</strong> while maintaining full audit readiness across <strong>{profile['primary_ports']}</strong>.</p>
 
@@ -464,15 +523,16 @@ def generate_builtin_executive_article(topic_item: dict[str, str]) -> dict[str, 
     word_count = len(re.sub(r"<[^>]+>", " ", content_html).split())
     has_table = "<table" in content_html.lower()
     print(
-        f"Generated guide (Built-in Engine): '{title}' | words={word_count} | has_table={has_table} | faqs={len(faq_clean)}",
+        f"Generated guide (Built-in Engine): '{seo_title}' ({len(seo_title)} chars) | words={word_count} | has_table={has_table} | faqs={len(faq_clean)}",
         flush=True,
     )
 
     schema_json_ld = build_schema_json_ld(
         slug=slug,
-        title=title,
+        title=seo_title,
         meta_description=meta_description,
         primary_keyword=primary_keyword,
+        long_tail_keywords=long_tail_keywords,
         target_region=target_region,
         faq_list=faq_clean,
         published_iso=published_iso,
@@ -480,14 +540,23 @@ def generate_builtin_executive_article(topic_item: dict[str, str]) -> dict[str, 
 
     return {
         "slug": slug,
-        "title": title,
+        "title": seo_title,
+        "seo_title": seo_title,
         "meta_description": meta_description,
         "target_region": target_region,
+        "target_country": region_to_target_country(target_region),
         "primary_keyword": primary_keyword,
+        "long_tail_keywords": long_tail_keywords,
         "content_html": content_html,
         "faq_json": faq_clean,
         "schema_json_ld": schema_json_ld,
         "status": "published",
+        "indexing_status": "Pending",
+        "gsc_impressions": 0,
+        "gsc_clicks": 0,
+        "gsc_ctr": 0.0,
+        "gsc_avg_position": 0.0,
+        "gsc_last_synced_at": None,
         "published_at": published_iso,
     }
 
@@ -495,25 +564,38 @@ def generate_builtin_executive_article(topic_item: dict[str, str]) -> dict[str, 
 # ---------------------------------------------------------------------------
 # 5. GEMINI AI ARTICLE GENERATOR (WITH SEAMLESS BUILT-IN FALLBACK)
 # ---------------------------------------------------------------------------
-def generate_article_with_gemini(topic_item: dict[str, str]) -> dict[str, Any]:
+def generate_article_with_gemini(topic_item: dict[str, Any]) -> dict[str, Any]:
     if not GEMINI_API_KEY or genai is None or types is None:
         return generate_builtin_executive_article(topic_item)
 
-    slug = topic_item["slug"]
-    topic = topic_item["topic"]
-    target_region = topic_item.get("target_region", "Global")
-    primary_keyword = topic_item.get("primary_keyword", topic)
+    target_region = str(topic_item.get("target_region") or "USA")
+    primary_keyword_seed = str(topic_item.get("primary_keyword") or topic_item.get("topic") or "").strip()
+    slug_seed = str(topic_item.get("slug") or "")
+    topic = str(topic_item.get("topic") or primary_keyword_seed)
 
     blog_response_schema = types.Schema(
         type=types.Type.OBJECT,
         properties={
-            "title": types.Schema(
+            "seo_title": types.Schema(
                 type=types.Type.STRING,
-                description="Compelling B2B SEO title strictly under 60 characters.",
+                description="Focused B2B SEO title strictly under 60 characters targeting ONE realistic buyer keyword.",
             ),
             "meta_description": types.Schema(
                 type=types.Type.STRING,
-                description="Actionable SEO meta description strictly under 155 characters.",
+                description="Clear, action-oriented SEO meta description strictly under 155 characters.",
+            ),
+            "slug": types.Schema(
+                type=types.Type.STRING,
+                description="Short, lowercase, hyphenated URL slug containing the primary keyword.",
+            ),
+            "primary_keyword": types.Schema(
+                type=types.Type.STRING,
+                description="1 realistic low-to-medium competition primary focus keyword for US/Canada/Europe B2B buyers.",
+            ),
+            "long_tail_keywords": types.Schema(
+                type=types.Type.ARRAY,
+                description="Exactly 4 specific long-tail B2B buyer search keywords.",
+                items=types.Schema(type=types.Type.STRING),
             ),
             "content_html": types.Schema(
                 type=types.Type.STRING,
@@ -536,33 +618,39 @@ def generate_article_with_gemini(topic_item: dict[str, str]) -> dict[str, Any]:
                 ),
             ),
         },
-        required=["title", "meta_description", "content_html", "faq_json"],
+        required=[
+            "seo_title",
+            "meta_description",
+            "slug",
+            "primary_keyword",
+            "long_tail_keywords",
+            "content_html",
+            "faq_json",
+        ],
     )
 
     system_instruction = (
-        "You are a Senior International B2B Trade Compliance & Commodity Procurement Editor writing for "
+        "You are a Senior International B2B Trade Compliance & SEO Editor writing for "
         "wholesale buyers, corporate importers, and trade finance officers in the USA, Canada, and Europe "
-        "on Trade Heaven (tradeheaven.net). Write authoritative, deeply practical, non-generic executive guides. "
-        "Never include fictional statistics, markdown code blocks, <h1> tags, <script> tags, or inline styles."
+        "on Trade Heaven (tradeheaven.net). Focus each article on ONE realistic B2B buyer search keyword "
+        "without topic stuffing. Never include fictional statistics, markdown code blocks, <h1> tags, <script> tags, or inline styles."
     )
 
     prompt = (
-        f"Write a comprehensive 1,200 to 1,500 word B2B trade intelligence guide on the following topic:\n\n"
+        f"Write a comprehensive 1,200 to 1,500 word SEO-optimized B2B trade intelligence guide:\n\n"
         f"Topic: {topic}\n"
         f"Target Region: {target_region}\n"
-        f"Primary SEO Keyword: {primary_keyword}\n"
-        f"Target URL Slug: {slug}\n\n"
-        "Strict Requirements:\n"
-        "1. `title`: Compelling executive SEO title strictly UNDER 60 characters (max 59 chars), naturally incorporating key intent.\n"
-        "2. `meta_description`: Persuasive summary strictly UNDER 155 characters (max 154 chars).\n"
-        "3. `content_html`: 1,200–1,500 words in clean semantic HTML using ONLY <h2>, <h3>, <p>, <ul>, <ol>, <li>, "
-        "<strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, and <a> tags.\n"
-        "   - Include at least ONE well-structured comparison <table> (with <thead> and <tbody>) comparing ports, "
-        "regulatory thresholds, Incoterms, or payment instruments relevant to this topic.\n"
-        "   - Include actionable step-by-step checklists and real customs/compliance terminology specific to "
-        f"{target_region}.\n"
-        f'   - Include a natural editorial CTA paragraph near the end linking to `<a href="{OPEN_ORDERS_URL}">Browse Verified Live Buy Orders on Trade Heaven</a>`.\n'
-        "4. `faq_json`: Exactly 4 practical B2B procurement FAQs with concise, concrete 2-3 sentence answers.\n"
+        f"Suggested Primary Focus Keyword: {primary_keyword_seed}\n"
+        f"Suggested URL Slug: {slug_seed}\n\n"
+        "Strict SEO Requirements:\n"
+        "1. `seo_title`: Strictly UNDER 60 characters (max 59 chars). Target ONE realistic U.S., Canada, or Europe B2B buyer keyword—never stuff multiple unrelated topics.\n"
+        "2. `meta_description`: Strictly UNDER 155 characters (max 154 chars), clear and action-oriented.\n"
+        "3. `slug`: Short, lowercase, hyphenated URL slug containing the primary keyword (prefer the suggested slug if clean).\n"
+        "4. `primary_keyword`: 1 focused low-to-medium competition B2B buyer keyword.\n"
+        "5. `long_tail_keywords`: Exactly 4 realistic long-tail B2B buyer search phrases.\n"
+        "6. `content_html`: Clean H2 and H3 heading hierarchy (no <h1>), comparison <table> with <thead>/<tbody>, actionable customs/procurement steps for "
+        f"{target_region}, and a natural CTA link to `<a href=\"{OPEN_ORDERS_URL}\">Browse Verified Live Buy Orders on Trade Heaven</a>`.\n"
+        "7. `faq_json`: Exactly 4 practical B2B procurement FAQs.\n"
         "Return strict JSON matching the schema."
     )
 
@@ -582,9 +670,15 @@ def generate_article_with_gemini(topic_item: dict[str, str]) -> dict[str, Any]:
             raise RuntimeError("Empty JSON response returned by Gemini API.")
 
         parsed = json.loads(raw_text)
-        title = truncate_cleanly(str(parsed.get("title") or topic), 59)
+        primary_keyword = re.sub(r"\s+", " ", str(parsed.get("primary_keyword") or primary_keyword_seed).strip())
+        seo_title = truncate_cleanly(str(parsed.get("seo_title") or primary_keyword), 59)
         meta_description = truncate_cleanly(str(parsed.get("meta_description") or topic), 154)
+        slug = slugify_with_primary_keyword(slug_seed or str(parsed.get("slug") or ""), primary_keyword)
+        long_tail_keywords = derive_long_tail_keywords(
+            primary_keyword, target_region, parsed.get("long_tail_keywords")
+        )
         content_html = strip_markdown_fences(str(parsed.get("content_html") or ""))
+        content_html = re.sub(r"</?h1[^>]*>", "", content_html, flags=re.IGNORECASE)
         content_html = ensure_cta_link(content_html, target_region)
 
         faq_raw = parsed.get("faq_json") or []
@@ -603,15 +697,16 @@ def generate_article_with_gemini(topic_item: dict[str, str]) -> dict[str, Any]:
         word_count = len(re.sub(r"<[^>]+>", " ", content_html).split())
         has_table = "<table" in content_html.lower()
         print(
-            f"Generated guide (Gemini API): '{title}' | words={word_count} | has_table={has_table} | faqs={len(faq_clean)}",
+            f"Generated guide (Gemini API): '{seo_title}' ({len(seo_title)} chars) | words={word_count} | has_table={has_table} | faqs={len(faq_clean)}",
             flush=True,
         )
 
         schema_json_ld = build_schema_json_ld(
             slug=slug,
-            title=title,
+            title=seo_title,
             meta_description=meta_description,
             primary_keyword=primary_keyword,
+            long_tail_keywords=long_tail_keywords,
             target_region=target_region,
             faq_list=faq_clean,
             published_iso=published_iso,
@@ -619,14 +714,23 @@ def generate_article_with_gemini(topic_item: dict[str, str]) -> dict[str, Any]:
 
         return {
             "slug": slug,
-            "title": title,
+            "title": seo_title,
+            "seo_title": seo_title,
             "meta_description": meta_description,
             "target_region": target_region,
+            "target_country": region_to_target_country(target_region),
             "primary_keyword": primary_keyword,
+            "long_tail_keywords": long_tail_keywords,
             "content_html": content_html,
             "faq_json": faq_clean,
             "schema_json_ld": schema_json_ld,
             "status": "published",
+            "indexing_status": "Pending",
+            "gsc_impressions": 0,
+            "gsc_clicks": 0,
+            "gsc_ctr": 0.0,
+            "gsc_avg_position": 0.0,
+            "gsc_last_synced_at": None,
             "published_at": published_iso,
         }
     except Exception as exc:
@@ -648,17 +752,32 @@ def persist_blog_to_local_store(payload: dict[str, Any]) -> dict[str, Any]:
     filtered = [item for item in existing if str(item.get("slug", "")).strip().lower() != slug_lower]
 
     next_id = max([int(item.get("id") or 200) for item in filtered] + [200]) + 1
+    seo_title = truncate_cleanly(str(payload.get("seo_title") or payload.get("title") or ""), 59)
+    meta_desc = truncate_cleanly(str(payload.get("meta_description") or ""), 154)
+    target_region = str(payload.get("target_region") or "USA")
+    primary_kw = str(payload.get("primary_keyword") or "").strip()
+    long_tail = derive_long_tail_keywords(primary_kw, target_region, payload.get("long_tail_keywords"))
+
     saved_record = {
         "id": next_id,
         "slug": payload["slug"],
-        "title": payload["title"],
-        "meta_description": payload["meta_description"],
-        "target_region": payload["target_region"],
-        "primary_keyword": payload["primary_keyword"],
+        "title": seo_title,
+        "seo_title": seo_title,
+        "meta_description": meta_desc,
+        "target_region": target_region,
+        "target_country": payload.get("target_country") or region_to_target_country(target_region),
+        "primary_keyword": primary_kw,
+        "long_tail_keywords": long_tail,
         "content_html": payload["content_html"],
         "faq_json": payload["faq_json"],
         "schema_json_ld": payload["schema_json_ld"],
         "status": payload.get("status", "published"),
+        "indexing_status": payload.get("indexing_status", "Pending"),
+        "gsc_impressions": int(payload.get("gsc_impressions") or 0),
+        "gsc_clicks": int(payload.get("gsc_clicks") or 0),
+        "gsc_ctr": float(payload.get("gsc_ctr") or 0.0),
+        "gsc_avg_position": float(payload.get("gsc_avg_position") or 0.0),
+        "gsc_last_synced_at": payload.get("gsc_last_synced_at"),
         "published_at": payload.get("published_at") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -687,6 +806,8 @@ def update_local_sitemap(published_blogs: list[dict[str, Any]]) -> None:
         seen: set[str] = set()
 
         for row in published_blogs:
+            if row.get("status") == "draft":
+                continue
             s = str(row.get("slug") or "").strip().lower()
             if not s or s in seen:
                 continue
@@ -703,17 +824,28 @@ def update_local_sitemap(published_blogs: list[dict[str, Any]]) -> None:
         lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-            "  <url><loc>https://tradeheaven.net/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>",
-            "  <url><loc>https://tradeheaven.net/open-orders</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>",
-            "  <url><loc>https://tradeheaven.net/blog</loc><changefreq>daily</changefreq><priority>0.9</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/open-orders</loc><lastmod>{today}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/blog</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.95</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/?view=PRODUCT_DIRECTORY</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/?view=SUPPLIERS_DIRECTORY</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>",
+            f"  <url><loc>https://tradeheaven.net/?view=BUY_LEADS</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>",
         ]
         for slug_val, lastmod in all_slugs:
             lines.append(
                 f"  <url><loc>https://tradeheaven.net/blog/{slug_val}</loc><lastmod>{lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.85</priority></url>"
             )
         lines.append("</urlset>\n")
+        xml_content = "\n".join(lines)
         SITEMAP_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SITEMAP_FILE.write_text("\n".join(lines), encoding="utf-8")
+        SITEMAP_FILE.write_text(xml_content, encoding="utf-8")
+
+        dist_sitemap = REPO_ROOT / "dist" / "sitemap.xml"
+        if dist_sitemap.parent.exists():
+            try:
+                dist_sitemap.write_text(xml_content, encoding="utf-8")
+            except OSError:
+                pass
     except Exception as exc:
         print(f"WARNING: Could not update local sitemap.xml ({exc})", flush=True)
 

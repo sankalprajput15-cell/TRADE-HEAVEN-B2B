@@ -214,23 +214,85 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     setOpenFaqIndices([0]);
   }, [selectedSlug]);
 
-  // Dynamically inject Article + FAQPage JSON-LD & update document title/meta for single article view
+  // Dynamically inject full On-Page HTML SEO (<title>, meta description, canonical, OpenGraph, Twitter, Article + FAQPage JSON-LD)
   useEffect(() => {
     const scriptId = 'tradeheaven-blog-article-jsonld';
+    const upsertMeta = (attrName: 'name' | 'property', attrVal: string, content: string) => {
+      let el = document.querySelector(`meta[${attrName}="${attrVal}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, attrVal);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    const upsertCanonical = (href: string) => {
+      let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.setAttribute('rel', 'canonical');
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', href);
+    };
+
     const existingScript = document.getElementById(scriptId);
 
     if (!activeArticle) {
+      const indexTitle = 'Trade Heaven B2B Trade Intelligence Blog | USA, Canada & EU';
+      const indexDesc =
+        'Verified B2B import compliance, customs clearance, and wholesale sourcing guides for USA, Canada, and European corporate buyers.';
+      document.title = indexTitle;
+      upsertMeta('name', 'description', indexDesc);
+      upsertCanonical('https://tradeheaven.net/blog');
+      upsertMeta('property', 'og:type', 'website');
+      upsertMeta('property', 'og:title', indexTitle);
+      upsertMeta('property', 'og:description', indexDesc);
+      upsertMeta('property', 'og:url', 'https://tradeheaven.net/blog');
+      upsertMeta('property', 'og:site_name', 'Trade Heaven');
+      upsertMeta('property', 'og:image', 'https://tradeheaven.net/logo.png');
+      upsertMeta('name', 'twitter:card', 'summary_large_image');
+      upsertMeta('name', 'twitter:title', indexTitle);
+      upsertMeta('name', 'twitter:description', indexDesc);
       if (existingScript) {
         existingScript.remove();
       }
       return;
     }
 
-    document.title = `${activeArticle.title} | Trade Heaven`;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc && activeArticle.meta_description) {
-      metaDesc.setAttribute('content', activeArticle.meta_description);
+    const canonicalUrl = `https://tradeheaven.net/blog/${activeArticle.slug}`;
+    const seoTitle = (activeArticle.seo_title || activeArticle.title).trim().slice(0, 60);
+    const metaDescription = (activeArticle.meta_description || '').trim().slice(0, 155);
+    const combinedKeywords = [
+      activeArticle.primary_keyword,
+      ...(Array.isArray(activeArticle.long_tail_keywords) ? activeArticle.long_tail_keywords : []),
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    document.title = seoTitle;
+    upsertMeta('name', 'description', metaDescription);
+    if (combinedKeywords) {
+      upsertMeta('name', 'keywords', combinedKeywords);
     }
+    upsertCanonical(canonicalUrl);
+
+    // OpenGraph & Article tags
+    upsertMeta('property', 'og:type', 'article');
+    upsertMeta('property', 'og:title', seoTitle);
+    upsertMeta('property', 'og:description', metaDescription);
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:site_name', 'Trade Heaven');
+    upsertMeta('property', 'og:image', 'https://tradeheaven.net/logo.png');
+    upsertMeta('property', 'article:published_time', activeArticle.published_at);
+    upsertMeta('property', 'article:section', `${activeArticle.target_region} B2B Trade Intelligence`);
+
+    // Twitter / X Card tags
+    upsertMeta('name', 'twitter:card', 'summary_large_image');
+    upsertMeta('name', 'twitter:title', seoTitle);
+    upsertMeta('name', 'twitter:description', metaDescription);
+    upsertMeta('name', 'twitter:image', 'https://tradeheaven.net/logo.png');
 
     let safeJsonLdObject: unknown = null;
     if (activeArticle.schema_json_ld) {
@@ -294,9 +356,30 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     const container = doc.body.firstElementChild;
     if (!container) return null;
 
-    const renderNode = (node: ChildNode, key: string): React.ReactNode => {
+    const TABLE_STRUCTURAL_TAGS = new Set([
+      'table',
+      'thead',
+      'tbody',
+      'tfoot',
+      'tr',
+      'colgroup',
+    ]);
+    const WHITESPACE_STRIP_TAGS = new Set(['ul', 'ol', 'dl']);
+
+    const renderNode = (
+      node: ChildNode,
+      key: string,
+      parentTag = 'div'
+    ): React.ReactNode => {
       if (node.nodeType === Node.TEXT_NODE) {
-        return node.textContent;
+        if (TABLE_STRUCTURAL_TAGS.has(parentTag)) {
+          return null;
+        }
+        const text = node.textContent || '';
+        if (WHITESPACE_STRIP_TAGS.has(parentTag) && text.trim() === '') {
+          return null;
+        }
+        return text;
       }
       if (node.nodeType !== Node.ELEMENT_NODE) {
         return null;
@@ -304,9 +387,9 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
 
       const el = node as HTMLElement;
       const tag = el.tagName.toLowerCase();
-      const children = Array.from(el.childNodes).map((child, idx) =>
-        renderNode(child, `${key}-${idx}`)
-      );
+      const children = Array.from(el.childNodes)
+        .map((child, idx) => renderNode(child, `${key}-${idx}`, tag))
+        .filter((child): child is Exclude<React.ReactNode, null> => child !== null);
 
       switch (tag) {
         case 'h2':
@@ -394,6 +477,12 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
               </table>
             </div>
           );
+        case 'caption':
+          return (
+            <caption key={key} className="px-4 py-2 text-left text-xs font-semibold text-slate-500">
+              {children}
+            </caption>
+          );
         case 'thead':
           return (
             <thead key={key} className="bg-[#F8FAFC] border-b border-slate-200 text-slate-900">
@@ -405,6 +494,12 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
             <tbody key={key} className="divide-y divide-slate-200 bg-white">
               {children}
             </tbody>
+          );
+        case 'tfoot':
+          return (
+            <tfoot key={key} className="bg-[#F8FAFC] border-t border-slate-200 text-slate-700">
+              {children}
+            </tfoot>
           );
         case 'tr':
           return (

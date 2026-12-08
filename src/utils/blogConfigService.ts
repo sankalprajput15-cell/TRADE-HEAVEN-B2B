@@ -66,17 +66,65 @@ export function normalizeBlogPost(raw: any, fallbackIndex: number): B2BBlogPost 
     parsedFaqs = [];
   }
 
+  let parsedLongTail: string[] = [];
+  try {
+    const rawLt =
+      typeof raw.long_tail_keywords === 'string'
+        ? JSON.parse(raw.long_tail_keywords)
+        : raw.long_tail_keywords;
+    if (Array.isArray(rawLt)) {
+      parsedLongTail = rawLt
+        .map((k) => String(k || '').trim())
+        .filter(Boolean)
+        .slice(0, 4);
+    }
+  } catch {
+    parsedLongTail = [];
+  }
+
+  const primaryKeyword = String(raw.primary_keyword || 'Global Wholesale Sourcing').trim();
+  const impressions = Math.max(0, Number(raw.gsc_impressions) || 0);
+  const clicks = Math.max(0, Number(raw.gsc_clicks) || 0);
+  const ctr = Math.max(0, Number(raw.gsc_ctr) || 0);
+  const avgPos = Math.max(0, Number(raw.gsc_avg_position) || 0);
+  const rawIdxStatus = String(raw.indexing_status || '').trim();
+  const indexing_status: 'Pending' | 'Indexed' | 'Not Indexed' =
+    rawIdxStatus === 'Indexed' || rawIdxStatus === 'Not Indexed' || rawIdxStatus === 'Pending'
+      ? rawIdxStatus
+      : impressions > 0
+        ? 'Indexed'
+        : 'Pending';
+
+  const rawCountry = String(raw.target_country || '').trim().toLowerCase();
+  const target_country: 'us' | 'ca' | 'gb' =
+    rawCountry === 'ca' || rawCountry === 'gb' || rawCountry === 'us'
+      ? rawCountry
+      : target_region === 'Canada'
+        ? 'ca'
+        : target_region === 'Europe'
+          ? 'gb'
+          : 'us';
+
   return {
     id: Number(raw.id) || 1000 + fallbackIndex,
     slug,
     title,
-    meta_description: String(raw.meta_description || '').trim(),
+    seo_title: String(raw.seo_title || title).trim().slice(0, 60),
+    meta_description: String(raw.meta_description || '').trim().slice(0, 155),
     target_region,
-    primary_keyword: String(raw.primary_keyword || 'Global Wholesale Sourcing').trim(),
+    target_country,
+    primary_keyword: primaryKeyword,
+    long_tail_keywords: parsedLongTail,
     content_html: String(raw.content_html || ''),
     faq_json: parsedFaqs,
     schema_json_ld: typeof raw.schema_json_ld === 'string' ? raw.schema_json_ld : '',
     status: raw.status === 'draft' ? 'draft' : 'published',
+    indexing_status,
+    gsc_impressions: impressions,
+    gsc_clicks: clicks,
+    gsc_ctr: ctr,
+    gsc_avg_position: avgPos,
+    gsc_last_synced_at: raw.gsc_last_synced_at ? String(raw.gsc_last_synced_at) : null,
     published_at: String(raw.published_at || new Date().toISOString()),
   };
 }

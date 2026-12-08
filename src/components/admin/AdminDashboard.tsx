@@ -29,6 +29,7 @@ import { UserDeletionLogModule } from './UserDeletionLogModule';
 import { ClientUploadsAdminModule } from './ClientUploadsAdminModule';
 import { UniversalSiteUploadsVault } from './UniversalSiteUploadsVault';
 import { SeoHealthDashboard } from './SeoHealthDashboard';
+import { SeoRankingTrackerAdminModule } from './SeoRankingTrackerAdminModule';
 import { DeploymentHealthMonitor } from './DeploymentHealthMonitor';
 import { AdminRouteGuard } from './AdminRouteGuard';
 import { OffersAnnouncementsAdminModule } from './OffersAnnouncementsAdminModule';
@@ -116,6 +117,7 @@ export type AdminDashboardTabId =
   | 'BATCH_IMAGE_IMPORT' 
   | 'MULTI_FILE_UPLOAD'
   | 'SEO_HEALTH'
+  | 'SEO_RANKING_TRACKER'
   | 'BLOG_LAUNCH_RECORDS'
   | 'DEPLOYMENT_HEALTH';
 
@@ -162,7 +164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           'PRODUCT_IMAGE_SYSTEM', 'CMS', 'DATABASE', 'DIAGNOSTICS',
           'REGISTERED_SUPPLIERS', 'COUNTRIES', 'CRM', 'PRICING',
           'ACTIVITY_LOGS', 'USER_DELETION_LOG', 'BULK_CSV_IMPORT',
-          'BATCH_IMAGE_IMPORT', 'MULTI_FILE_UPLOAD', 'SEO_HEALTH', 'BLOG_LAUNCH_RECORDS', 'DEPLOYMENT_HEALTH'
+          'BATCH_IMAGE_IMPORT', 'MULTI_FILE_UPLOAD', 'SEO_HEALTH', 'SEO_RANKING_TRACKER', 'BLOG_LAUNCH_RECORDS', 'DEPLOYMENT_HEALTH'
         ];
 
         // Direct match
@@ -205,6 +207,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
         if (normalized === 'UPLOADS' || normalized === 'WIRE_SLIPS') {
           return 'CLIENT_UPLOADS';
+        }
+        if (normalized === 'SEO_TRACKER' || normalized === 'RANKING_TRACKER' || normalized === 'SEO_VISIBILITY' || normalized === 'LOOKER') {
+          return 'SEO_RANKING_TRACKER';
         }
         if (normalized === 'SEO' || normalized === 'SEO_DASHBOARD' || normalized === 'HEALTH') {
           return 'SEO_HEALTH';
@@ -282,7 +287,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           'PRODUCT_IMAGE_SYSTEM', 'CMS', 'DATABASE', 'DIAGNOSTICS',
           'REGISTERED_SUPPLIERS', 'COUNTRIES', 'CRM', 'PRICING',
           'ACTIVITY_LOGS', 'USER_DELETION_LOG', 'BULK_CSV_IMPORT',
-          'BATCH_IMAGE_IMPORT', 'MULTI_FILE_UPLOAD', 'SEO_HEALTH', 'BLOG_LAUNCH_RECORDS', 'DEPLOYMENT_HEALTH'
+          'BATCH_IMAGE_IMPORT', 'MULTI_FILE_UPLOAD', 'SEO_HEALTH', 'SEO_RANKING_TRACKER', 'BLOG_LAUNCH_RECORDS', 'DEPLOYMENT_HEALTH'
         ];
 
         if (validTabs.includes(normalized)) {
@@ -323,6 +328,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
         if (normalized === 'UPLOADS' || normalized === 'WIRE_SLIPS') {
           setActiveTab('CLIENT_UPLOADS');
+          return;
+        }
+        if (normalized === 'SEO_TRACKER' || normalized === 'RANKING_TRACKER' || normalized === 'SEO_VISIBILITY' || normalized === 'LOOKER') {
+          setActiveTab('SEO_RANKING_TRACKER');
           return;
         }
         if (normalized === 'SEO' || normalized === 'SEO_DASHBOARD' || normalized === 'HEALTH') {
@@ -433,6 +442,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const rawTab = custom?.detail?.tab;
       if (rawTab) {
         const normalized = rawTab.toUpperCase().replace(/-/g, '_');
+        if (normalized === 'SEO_RANKING_TRACKER' || normalized === 'SEO_TRACKER' || normalized === 'RANKING_TRACKER' || normalized === 'SEO_VISIBILITY') {
+          setActiveTab('SEO_RANKING_TRACKER');
+          return;
+        }
         if (normalized === 'SEO_HEALTH' || normalized === 'SEO' || normalized === 'SEO_DASHBOARD' || normalized === 'HEALTH') {
           setActiveTab('SEO_HEALTH');
           return;
@@ -694,6 +707,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'DIAGNOSTICS', label: '🔬 Registration Diagnostics', icon: Terminal },
     { id: 'REGISTERED_SUPPLIERS', label: '🏭 Registered Suppliers', icon: Building2 },
     { id: 'COUNTRIES', label: '📄 Country Portals (SEO)', icon: Globe },
+    { id: 'SEO_RANKING_TRACKER', label: '🔍 SEO & Ranking Tracker', icon: TrendingUp },
     { id: 'BLOG_LAUNCH_RECORDS', label: '📰 Blog Launch Records & Timestamps', icon: BookOpen },
     { id: 'SEO_HEALTH', label: '📈 SEO Health Dashboard', icon: Activity },
     { id: 'DEPLOYMENT_HEALTH', label: '🚀 Deployment & cPanel Health', icon: Server },
@@ -1512,6 +1526,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-4">
             <UserDeletionLogModule currentUser={effectiveAdminUser} />
           </div>
+        )}
+
+        {activeTab === 'SEO_RANKING_TRACKER' && (
+          <SeoRankingTrackerAdminModule
+            onOpenBlogArticle={(slug) => {
+              onNavigate('SEO_BLOG', { slug });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenBlogPortal={() => {
+              onNavigate('SEO_BLOG');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
 
         {activeTab === 'SEO_HEALTH' && (

@@ -1,4 +1,6 @@
 export type BlogTargetRegion = 'USA' | 'Canada' | 'Europe' | 'Global';
+export type BlogIndexingStatus = 'Pending' | 'Indexed' | 'Not Indexed';
+export type BlogTargetCountryCode = 'us' | 'ca' | 'gb';
 
 export interface B2BBlogFaq {
   question: string;
@@ -9,33 +11,85 @@ export interface B2BBlogPost {
   id: number;
   slug: string;
   title: string;
+  seo_title?: string;
   meta_description: string;
   target_region: BlogTargetRegion;
+  target_country?: BlogTargetCountryCode;
   primary_keyword: string;
+  long_tail_keywords?: string[];
   content_html: string;
   faq_json: B2BBlogFaq[];
   schema_json_ld: string;
   status: 'published' | 'draft';
+  indexing_status?: BlogIndexingStatus;
+  gsc_impressions?: number;
+  gsc_clicks?: number;
+  gsc_ctr?: number;
+  gsc_avg_position?: number;
+  gsc_last_synced_at?: string | null;
   published_at: string;
+}
+
+export function deriveDefaultLongTailKeywords(
+  primaryKeyword: string,
+  targetRegion: BlogTargetRegion
+): string[] {
+  const kw = String(primaryKeyword || 'wholesale B2B sourcing').trim();
+  const market =
+    targetRegion === 'Canada'
+      ? 'Canada'
+      : targetRegion === 'Europe'
+        ? 'Europe'
+        : targetRegion === 'USA'
+          ? 'USA'
+          : 'North America';
+  return [
+    `${kw} wholesale suppliers ${market}`.replace(/\s+/g, ' ').trim(),
+    `${kw} bulk import requirements`.replace(/\s+/g, ' ').trim(),
+    `verified ${kw} compliance checklist`.replace(/\s+/g, ' ').trim(),
+    `how to source ${kw} directly`.replace(/\s+/g, ' ').trim(),
+  ];
+}
+
+export function regionToTargetCountry(region?: string): BlogTargetCountryCode {
+  const r = String(region || '').toLowerCase();
+  if (r === 'canada' || r === 'ca') return 'ca';
+  if (r === 'europe' || r === 'uk' || r === 'gb' || r === 'eu') return 'gb';
+  return 'us';
 }
 
 function buildSchemaJsonLd(post: {
   slug: string;
   title: string;
+  seo_title?: string;
   meta_description: string;
   primary_keyword: string;
+  long_tail_keywords?: string[];
+  target_region: BlogTargetRegion;
   published_at: string;
   faq_json: B2BBlogFaq[];
 }): string {
   const url = `https://tradeheaven.net/blog/${post.slug}`;
+  const headline = (post.seo_title || post.title).slice(0, 60);
+  const allKeywords = [
+    post.primary_keyword,
+    ...(post.long_tail_keywords || deriveDefaultLongTailKeywords(post.primary_keyword, post.target_region)),
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'Article',
-        headline: post.title,
-        description: post.meta_description,
-        keywords: post.primary_keyword,
+        '@id': `${url}#article`,
+        headline,
+        description: post.meta_description.slice(0, 155),
+        keywords: allKeywords,
+        articleSection: `${post.target_region} B2B Trade Intelligence`,
+        inLanguage: 'en',
+        image: ['https://tradeheaven.net/logo.png'],
         datePublished: post.published_at,
         dateModified: post.published_at,
         mainEntityOfPage: {
@@ -44,26 +98,35 @@ function buildSchemaJsonLd(post: {
         },
         author: {
           '@type': 'Organization',
-          name: 'Trade Heaven',
+          name: 'Trade Heaven Trade Intelligence Desk',
           url: 'https://tradeheaven.net',
         },
         publisher: {
           '@type': 'Organization',
           name: 'Trade Heaven',
           url: 'https://tradeheaven.net',
+          logo: {
+            '@type': 'ImageObject',
+            url: 'https://tradeheaven.net/logo.png',
+          },
         },
       },
-      {
-        '@type': 'FAQPage',
-        mainEntity: post.faq_json.map((faq) => ({
-          '@type': 'Question',
-          name: faq.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: faq.answer,
-          },
-        })),
-      },
+      ...(post.faq_json.length > 0
+        ? [
+            {
+              '@type': 'FAQPage',
+              '@id': `${url}#faq`,
+              mainEntity: post.faq_json.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ]
+        : []),
     ],
   });
 }
@@ -558,7 +621,69 @@ const RAW_DEMO_POSTS: Omit<B2BBlogPost, 'schema_json_ld'>[] = [
   },
 ];
 
-export const DEMO_B2B_BLOG_POSTS: B2BBlogPost[] = RAW_DEMO_POSTS.map((post) => ({
-  ...post,
-  schema_json_ld: buildSchemaJsonLd(post),
-}));
+const DEMO_LONG_TAIL_MAP: Record<string, string[]> = {
+  'usa-fda-prior-notice-food-beverage-wholesale-imports': [
+    'FDA prior notice requirements for US food importers',
+    'FSVP compliance checklist wholesale food imports USA',
+    'bulk food import customs clearance US ports',
+    'FDA food facility registration verification for importers',
+  ],
+  'canada-carm-customs-import-duties-wholesale-buyers-guide': [
+    'CBSA CARM portal registration for Canadian importers',
+    'CARM release prior to payment surety bond requirements',
+    'Canada wholesale import duties and GST deferral',
+    'commercial accounting declaration CAD checklist Canada',
+  ],
+  'eu-cbam-carbon-compliance-steel-aluminum-importers': [
+    'authorized CBAM declarant registration EU importers',
+    'EU CBAM embedded emissions reporting steel aluminum',
+    'CBAM certificate cost calculation European metal buyers',
+    'compliant steel mill suppliers for Europe CBAM',
+  ],
+  'usa-section-301-tariffs-hts-classification-wholesale': [
+    'US HTSUS 10 digit tariff classification wholesale imports',
+    'CBP binding ruling request for US importers',
+    'Section 301 tariff mitigation multi origin sourcing USA',
+    'verify country of origin substantial transformation CBP',
+  ],
+  'europe-eori-ce-marking-customs-clearance-importers': [
+    'EU EORI number requirements for wholesale importers',
+    'CE marking declaration of conformity verification EU',
+    'EU ICS2 entry summary declaration ocean freight',
+    'REACH SVHC compliance checklist European importers',
+  ],
+  'cif-vs-fob-incoterms-2020-bulk-commodity-importers': [
+    'CIF vs FOB risk transfer point Incoterms 2020',
+    'Institute Cargo Clauses A insurance for CIF imports',
+    'FOB ocean freight cost control for wholesale buyers',
+    'bulk commodity shipping terms USA Canada Europe',
+  ],
+};
+
+export const DEMO_B2B_BLOG_POSTS: B2BBlogPost[] = RAW_DEMO_POSTS.map((post) => {
+  const long_tail_keywords =
+    DEMO_LONG_TAIL_MAP[post.slug] ||
+    deriveDefaultLongTailKeywords(post.primary_keyword, post.target_region);
+  const seo_title = post.title.slice(0, 59);
+  const meta_description = post.meta_description.slice(0, 154);
+  return {
+    ...post,
+    title: seo_title,
+    seo_title,
+    meta_description,
+    target_country: regionToTargetCountry(post.target_region),
+    long_tail_keywords,
+    indexing_status: 'Pending',
+    gsc_impressions: 0,
+    gsc_clicks: 0,
+    gsc_ctr: 0,
+    gsc_avg_position: 0,
+    gsc_last_synced_at: null,
+    schema_json_ld: buildSchemaJsonLd({
+      ...post,
+      seo_title,
+      meta_description,
+      long_tail_keywords,
+    }),
+  };
+});

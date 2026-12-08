@@ -192,24 +192,32 @@ function regenerate_blog_sitemap(PDO $pdo): bool
 
 $body = read_json_body();
 
-$rawSlug = strtolower(clean_text($body['slug'] ?? '', 190));
+$rawSlug = strtolower(clean_text($body['slug'] ?? '', 120));
 $slug = preg_replace('/[^a-z0-9-]+/', '-', $rawSlug) ?? '';
 $slug = trim($slug, '-');
 
-$title = clean_text($body['title'] ?? '', 160);
-$metaDescription = clean_text($body['meta_description'] ?? '', 220);
+$title = clean_text($body['title'] ?? '', 60);
+$seoTitleRaw = clean_text($body['seo_title'] ?? $title, 60);
+$seoTitle = $seoTitleRaw !== '' ? $seoTitleRaw : $title;
+$metaDescription = clean_text($body['meta_description'] ?? '', 155);
 $primaryKeyword = clean_text($body['primary_keyword'] ?? '', 160);
 $contentHtml = sanitize_blog_html((string) ($body['content_html'] ?? ''));
 
 $allowedRegions = ['USA', 'Canada', 'Europe', 'Global'];
-$targetRegionRaw = clean_text($body['target_region'] ?? 'Global', 24);
-$targetRegion = 'Global';
+$targetRegionRaw = clean_text($body['target_region'] ?? 'USA', 24);
+$targetRegion = 'USA';
 foreach ($allowedRegions as $regionOption) {
     if (strcasecmp($targetRegionRaw, $regionOption) === 0) {
         $targetRegion = $regionOption;
         break;
     }
 }
+
+$targetCountryRaw = strtolower(clean_text($body['target_country'] ?? '', 8));
+if (!in_array($targetCountryRaw, ['us', 'ca', 'gb'], true)) {
+    $targetCountryRaw = $targetRegion === 'Canada' ? 'ca' : ($targetRegion === 'Europe' ? 'gb' : 'us');
+}
+$targetCountry = $targetCountryRaw;
 
 $statusRaw = strtolower(clean_text($body['status'] ?? 'published', 16));
 $status = in_array($statusRaw, ['published', 'draft'], true) ? $statusRaw : 'published';
@@ -220,6 +228,28 @@ if ($slug === '' || $title === '' || $metaDescription === '' || $primaryKeyword 
         'error' => 'Missing required fields: slug, title, meta_description, primary_keyword, and content_html are required.',
     ], 422);
 }
+
+// Validate & normalize 4 Long-Tail Buyer Keywords
+$longTailRaw = $body['long_tail_keywords'] ?? [];
+if (is_string($longTailRaw)) {
+    $decodedLt = json_decode($longTailRaw, true);
+    $longTailRaw = is_array($decodedLt)
+        ? $decodedLt
+        : array_map('trim', explode(',', $longTailRaw));
+}
+$longTailClean = [];
+if (is_array($longTailRaw)) {
+    foreach ($longTailRaw as $kw) {
+        $k = clean_text($kw, 120);
+        if ($k !== '' && !in_array($k, $longTailClean, true)) {
+            $longTailClean[] = $k;
+        }
+        if (count($longTailClean) >= 4) {
+            break;
+        }
+    }
+}
+$longTailJsonString = json_encode($longTailClean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
 // Validate & normalize FAQ JSON array
 $faqRaw = $body['faq_json'] ?? [];
@@ -251,11 +281,17 @@ if (is_array($schemaRaw)) {
     if (is_array($decodedSchema)) {
         $schemaJsonLd = json_encode($decodedSchema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     } else {
+        $allKeywords = array_values(array_unique(array_merge([$primaryKeyword], $longTailClean)));
         $schemaJsonLd = json_encode([
             '@context' => 'https://schema.org',
             '@type' => 'Article',
-            'headline' => $title,
+            'headline' => $seoTitle,
             'description' => $metaDescription,
+            'keywords' => implode(', ', $allKeywords),
+            'mainEntityOfPage' => [
+                '@type' => 'WebPage',
+                '@id' => 'https://tradeheaven.net/blog/' . $slug,
+            ],
             'publisher' => [
                 '@type' => 'Organization',
                 'name' => 'Trade Heaven',
@@ -271,24 +307,32 @@ try {
         INSERT IGNORE INTO `blogs` (
             `slug`,
             `title`,
+            `seo_title`,
             `meta_description`,
             `target_region`,
+            `target_country`,
             `primary_keyword`,
+            `long_tail_keywords`,
             `content_html`,
             `faq_json`,
             `schema_json_ld`,
             `status`,
+            `indexing_status`,
             `published_at`
         ) VALUES (
             :slug,
             :title,
+            :seo_title,
             :meta_description,
             :target_region,
+            :target_country,
             :primary_keyword,
+            :long_tail_keywords,
             :content_html,
             :faq_json,
             :schema_json_ld,
             :status,
+            'Pending',
             NOW()
         )
     SQL;
@@ -297,9 +341,12 @@ try {
     $stmt->execute([
         ':slug' => $slug,
         ':title' => $title,
+        ':seo_title' => $seoTitle,
         ':meta_description' => $metaDescription,
         ':target_region' => $targetRegion,
+        ':target_country' => $targetCountry,
         ':primary_keyword' => $primaryKeyword,
+        ':long_tail_keywords' => $longTailJsonString,
         ':content_html' => $contentHtml,
         ':faq_json' => $faqJsonString,
         ':schema_json_ld' => $schemaJsonLd,
@@ -308,7 +355,7 @@ try {
 
     $inserted = $stmt->rowCount() > 0;
     $blogId = $inserted ? (int) $pdo->lastInsertId() : null;
-    $sitemapUpdated = $inserted && $status === 'published' ? regenerate_blog_sitemap($pdo) : false;
+    $sitemapUpdated = $status === 'published' ? regenerate_blog_sitemap($pdo) : false;
 
     json_response([
         'success' => true,
@@ -316,6 +363,9 @@ try {
         'duplicate' => !$inserted,
         'blog_id' => $blogId,
         'slug' => $slug,
+        'seo_title' => $seoTitle,
+        'primary_keyword' => $primaryKeyword,
+        'long_tail_keywords' => $longTailClean,
         'status' => $status,
         'sitemap_updated' => $sitemapUpdated,
     ], 200);

@@ -22,23 +22,41 @@ $slug = strtolower(clean_text($_GET['slug'] ?? '', 190));
 try {
     $pdo = get_pdo();
 
+    $formatRow = static function (array $row): array {
+        $faqDecoded = is_string($row['faq_json'] ?? null)
+            ? (json_decode((string) $row['faq_json'], true) ?: [])
+            : (is_array($row['faq_json'] ?? null) ? $row['faq_json'] : []);
+        $ltDecoded = is_string($row['long_tail_keywords'] ?? null)
+            ? (json_decode((string) $row['long_tail_keywords'], true) ?: [])
+            : (is_array($row['long_tail_keywords'] ?? null) ? $row['long_tail_keywords'] : []);
+
+        return [
+            'id' => (int) $row['id'],
+            'slug' => (string) $row['slug'],
+            'title' => (string) $row['title'],
+            'seo_title' => (string) (($row['seo_title'] ?? '') !== '' ? $row['seo_title'] : $row['title']),
+            'meta_description' => (string) $row['meta_description'],
+            'target_region' => (string) $row['target_region'],
+            'target_country' => (string) ($row['target_country'] ?? 'us'),
+            'primary_keyword' => (string) $row['primary_keyword'],
+            'long_tail_keywords' => is_array($ltDecoded) ? array_values($ltDecoded) : [],
+            'content_html' => (string) $row['content_html'],
+            'faq_json' => $faqDecoded,
+            'schema_json_ld' => (string) $row['schema_json_ld'],
+            'status' => (string) $row['status'],
+            'indexing_status' => (string) ($row['indexing_status'] ?? 'Pending'),
+            'gsc_impressions' => (int) ($row['gsc_impressions'] ?? 0),
+            'gsc_clicks' => (int) ($row['gsc_clicks'] ?? 0),
+            'gsc_ctr' => (float) ($row['gsc_ctr'] ?? 0),
+            'gsc_avg_position' => (float) ($row['gsc_avg_position'] ?? 0),
+            'gsc_last_synced_at' => $row['gsc_last_synced_at'] ?? null,
+            'published_at' => (string) $row['published_at'],
+        ];
+    };
+
     if ($slug !== '') {
         $stmt = $pdo->prepare(
-            "SELECT
-                `id`,
-                `slug`,
-                `title`,
-                `meta_description`,
-                `target_region`,
-                `primary_keyword`,
-                `content_html`,
-                `faq_json`,
-                `schema_json_ld`,
-                `status`,
-                `published_at`
-             FROM `blogs`
-             WHERE `slug` = :slug AND `status` = 'published'
-             LIMIT 1"
+            "SELECT * FROM `blogs` WHERE `slug` = :slug AND `status` = 'published' LIMIT 1"
         );
         $stmt->execute([':slug' => $slug]);
         $row = $stmt->fetch();
@@ -47,27 +65,9 @@ try {
             json_response(['success' => false, 'error' => 'Blog post not found'], 404);
         }
 
-        $faqDecoded = is_string($row['faq_json'])
-            ? (json_decode($row['faq_json'], true) ?: [])
-            : (is_array($row['faq_json']) ? $row['faq_json'] : []);
-
-        $blog = [
-            'id' => (int) $row['id'],
-            'slug' => (string) $row['slug'],
-            'title' => (string) $row['title'],
-            'meta_description' => (string) $row['meta_description'],
-            'target_region' => (string) $row['target_region'],
-            'primary_keyword' => (string) $row['primary_keyword'],
-            'content_html' => (string) $row['content_html'],
-            'faq_json' => $faqDecoded,
-            'schema_json_ld' => (string) $row['schema_json_ld'],
-            'status' => (string) $row['status'],
-            'published_at' => (string) $row['published_at'],
-        ];
-
         json_response([
             'success' => true,
-            'blog' => $blog,
+            'blog' => $formatRow($row),
         ], 200);
     }
 
@@ -96,45 +96,13 @@ try {
         $params[':search_kw'] = $like;
     }
 
-    $sql = 'SELECT
-                `id`,
-                `slug`,
-                `title`,
-                `meta_description`,
-                `target_region`,
-                `primary_keyword`,
-                `content_html`,
-                `faq_json`,
-                `schema_json_ld`,
-                `status`,
-                `published_at`
-            FROM `blogs`
-            WHERE ' . implode(' AND ', $where) . '
-            ORDER BY `published_at` DESC, `id` DESC';
+    $sql = 'SELECT * FROM `blogs` WHERE ' . implode(' AND ', $where) . ' ORDER BY `published_at` DESC, `id` DESC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
 
-    $blogs = array_map(static function (array $row): array {
-        $faqDecoded = is_string($row['faq_json'])
-            ? (json_decode($row['faq_json'], true) ?: [])
-            : (is_array($row['faq_json']) ? $row['faq_json'] : []);
-
-        return [
-            'id' => (int) $row['id'],
-            'slug' => (string) $row['slug'],
-            'title' => (string) $row['title'],
-            'meta_description' => (string) $row['meta_description'],
-            'target_region' => (string) $row['target_region'],
-            'primary_keyword' => (string) $row['primary_keyword'],
-            'content_html' => (string) $row['content_html'],
-            'faq_json' => $faqDecoded,
-            'schema_json_ld' => (string) $row['schema_json_ld'],
-            'status' => (string) $row['status'],
-            'published_at' => (string) $row['published_at'],
-        ];
-    }, $rows);
+    $blogs = array_map($formatRow, $rows);
 
     json_response([
         'success' => true,
