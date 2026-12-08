@@ -103,7 +103,7 @@ class BackgroundAutoFixService {
     stopping: false,
     mode: 'idle',
     jobId: '',
-    sourceMode: 'alibaba_first',
+    sourceMode: 'verified_clean_photo',
     forceRepatch: false,
     total: 0,
     completed: 0,
@@ -149,7 +149,11 @@ class BackgroundAutoFixService {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         const parsedMode: ImageAutoPatchSourceMode =
-          parsed.sourceMode === 'google_only' ? 'google_only' : 'alibaba_first';
+          parsed.sourceMode === 'google_only'
+            ? 'google_only'
+            : parsed.sourceMode === 'alibaba_first'
+              ? 'alibaba_first'
+              : 'verified_clean_photo';
         this.state = {
           ...this.state,
           jobId: typeof parsed.jobId === 'string' ? parsed.jobId : '',
@@ -392,6 +396,7 @@ class BackgroundAutoFixService {
   }
 
   private formatModeLabel(mode: ImageAutoPatchSourceMode): string {
+    if (mode === 'verified_clean_photo') return 'Verified Clean Photo';
     if (mode === 'google_only') return 'Google / Web First';
     return 'Alibaba First → Google';
   }
@@ -433,9 +438,12 @@ class BackgroundAutoFixService {
     }
 
     const jobSourceMode: ImageAutoPatchSourceMode =
-      job.sourceMode === 'alibaba_only' || job.sourceMode === 'google_only'
+      job.sourceMode === 'verified_clean_photo' ||
+      job.sourceMode === 'alibaba_only' ||
+      job.sourceMode === 'google_only' ||
+      job.sourceMode === 'alibaba_first'
         ? job.sourceMode
-        : 'alibaba_first';
+        : 'verified_clean_photo';
 
     this.state.jobId = job.jobId;
     this.state.sourceMode = jobSourceMode;
@@ -614,7 +622,7 @@ class BackgroundAutoFixService {
   ): Promise<void> {
     if (!Array.isArray(rawItems) || rawItems.length === 0) return;
 
-    const sourceMode: ImageAutoPatchSourceMode = opts?.sourceMode || 'alibaba_first';
+    const sourceMode: ImageAutoPatchSourceMode = opts?.sourceMode || 'verified_clean_photo';
     const forceRepatch = Boolean(opts?.forceRepatch);
 
     // Compact specifications & prioritize catalog items over site assets so large 3,400+ item queues transfer and start fast

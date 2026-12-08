@@ -31,6 +31,11 @@ import {
 import { MOCK_COMPANIES } from './src/data/mockData';
 import { fetchLiveAlibabaRfqs } from './src/services/liveExternalRfqFetcher';
 import { resolveRealisticB2bMoq, sanitizeRfqForB2B } from './src/utils/b2bTradeSanitizer';
+import {
+  sanitizeRealContactPhone,
+  sanitizeRealContactEmail,
+  isSyntheticFakeRfqRecord
+} from './src/utils/realContactValidator';
 import { execFile } from 'child_process';
 import { DEMO_B2B_BLOG_POSTS, type B2BBlogPost } from './src/data/b2bBlogDemoData';
 
@@ -976,6 +981,46 @@ app.get([
 
   if (isBlockedAdminUploadServerAsset(safeFilename)) {
     return res.status(404).json({ success: false, message: 'Asset not available' });
+  }
+
+  // Never serve or resurrect a permanently deleted/replaced upload from upstream live server;
+  // if a newer replacement image exists for this old URL, redirect directly to it (uncached) so stale browser caches self-heal.
+  if (req.path.startsWith('/assets/uploads/')) {
+    try {
+      const requestedUploadUrl = `/assets/uploads/${safeFilename}`;
+      const deletedList = Array.isArray((serverProductImageState as any)?.deletedUrls)
+        ? ((serverProductImageState as any).deletedUrls as string[])
+        : [];
+      const isPermanentlyDeleted =
+        deletedList.some((u) => String(u || '').trim().split('?')[0] === requestedUploadUrl) ||
+        (typeof recentlyDeletedUploadUrls !== 'undefined' && recentlyDeletedUploadUrls.has(requestedUploadUrl));
+
+      if (isPermanentlyDeleted) {
+        let replacementUrl = '';
+        const overridesMap = serverProductImageState?.overrides || {};
+        for (const entry of Object.values(overridesMap)) {
+          if (!entry?.primary || !Array.isArray((entry as any).replacedOldUrls)) continue;
+          const matchedOld = ((entry as any).replacedOldUrls as string[]).some(
+            (oldU) => String(oldU || '').trim().split('?')[0] === requestedUploadUrl
+          );
+          if (matchedOld) {
+            const cleanNew = String(entry.primary).trim().split('?')[0];
+            if (cleanNew && cleanNew !== requestedUploadUrl) {
+              replacementUrl = cleanNew;
+              break;
+            }
+          }
+        }
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        if (replacementUrl) {
+          const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+          return res.redirect(302, `${replacementUrl}${qs}`);
+        }
+        return res.status(404).json({ success: false, message: 'Replaced image removed' });
+      }
+    } catch {
+      // Safe fallback during early server boot before state initialization
+    }
   }
 
   const primaryPath = path.join(uploadsStaticDir, safeFilename);
@@ -8444,7 +8489,7 @@ let serverRfqsStore: any[] = [
     id: 100,
     name: 'Robert MacLeod (VP Infrastructure Procurement)',
     email: 'rmacleod@canadianpowergrid.ca',
-    phone: '+1 416 555 0198',
+    phone: '',
     subject: '🌟 GOLDEN LEAD [VIP Member Exclusive • 100% Advance Payment]: 10 Units Industrial Diesel Generators to Canada + Special Diwali Offer',
     product_name: '10 Units CAT / Cummins Heavy-Duty Industrial Diesel Generators (500kW - 2000kW)',
     message: 'Urgent Canadian infrastructure & northern mining procurement for 10 Units Industrial Diesel Generators (CAT Power / Cummins Power Generation) for delivery to Canada (Toronto, Ontario / Calgary, Alberta). Payment Terms: 100% Advance Payment via Direct Wire / TT upon Proforma Invoice.',
@@ -8463,7 +8508,7 @@ let serverRfqsStore: any[] = [
     id: 101,
     name: 'Sarah Jenkins',
     email: 'procurement@nordicsteel.se',
-    phone: '+46 8 123 4567',
+    phone: '',
     subject: 'Buy Lead RFQ: 5,000 MT Grade 316 Stainless Steel Coils',
     product_name: 'Grade 316 Stainless Steel Coils',
     message: 'Requesting binding CIF Port of Gothenburg quotation with SGS mill test certification.',
@@ -8482,7 +8527,7 @@ let serverRfqsStore: any[] = [
     id: 102,
     name: 'Carlos Mendez',
     email: 'cmendez@iberiaparts.es',
-    phone: '+34 91 555 0192',
+    phone: '',
     subject: 'Buy Lead RFQ: 2,500 Units Solar Lithium ESS Battery Packs',
     product_name: 'Solar Lithium ESS Battery Packs',
     message: 'Looking for Tier-1 UN38.3 certified 48V 100Ah server rack battery modules.',
@@ -8585,7 +8630,16 @@ function loadRfqMarketStoreFromDisk(): void {
         if (r?.id !== undefined && r?.id !== null) existingById.set(String(r.id), idx);
       });
       parsed.rfqs.forEach((item: any) => {
-        if (!item || !item.id) return;
+        if (!item || !item.id || isSyntheticFakeRfqRecord(item)) return;
+        const itemCountry = String(item.country || item.buyerCountry || item.buyer_country || '');
+        const cleanPhone = sanitizeRealContactPhone(item.phone || item.buyerPhone || item.buyer_phone, itemCountry);
+        const cleanEmail = sanitizeRealContactEmail(item.email || item.buyerEmail || item.buyer_email);
+        item.phone = cleanPhone;
+        item.buyerPhone = cleanPhone;
+        item.buyer_phone = cleanPhone;
+        item.email = cleanEmail;
+        item.buyerEmail = cleanEmail;
+        item.buyer_email = cleanEmail;
         const itemId = String(item.id);
         const existingIdx = existingById.get(itemId);
         if (existingIdx !== undefined) {
@@ -8595,6 +8649,8 @@ function loadRfqMarketStoreFromDisk(): void {
             serverRfqsStore[existingIdx] = {
               ...serverRfqsStore[existingIdx],
               ...item,
+              phone: cleanPhone,
+              email: cleanEmail,
               persisted: true
             };
           }
@@ -25683,7 +25739,23 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
       fetched = fetched.slice(0, limit);
     }
 
-    const standardized = sortRfqsRealFirst(fetched.map(item => standardizeServerRfq(item)));
+    const standardized = sortRfqsRealFirst(
+      fetched.map(item => {
+        const s = standardizeServerRfq(item);
+        const cleanCountry = String(s.buyerCountry || s.country || '');
+        const cleanPhone = sanitizeRealContactPhone(s.buyerPhone || s.phone, cleanCountry);
+        const cleanEmail = sanitizeRealContactEmail(s.buyerEmail || s.email);
+        return {
+          ...s,
+          phone: cleanPhone,
+          buyerPhone: cleanPhone,
+          buyer_phone: cleanPhone,
+          email: cleanEmail,
+          buyerEmail: cleanEmail,
+          buyer_email: cleanEmail
+        };
+      })
+    );
     if (standardized.length > 0) {
       liveRfqFeedCache.set(cacheKey, { expiresAt: now + 5 * 60 * 1000, rfqs: standardized });
     }
@@ -25700,6 +25772,306 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
       success: false,
       message: err?.message || 'Live RFQ feed temporarily unavailable',
       rfqs: []
+    });
+  }
+});
+
+// -------------------------------------------------------------
+// REAL BUY-LEAD PDF / CSV IMPORTER (STRICT ZERO-FAKE-CONTACT POLICY)
+// -------------------------------------------------------------
+const IMPORTED_REAL_RFQS_FILE = path.join(process.cwd(), 'public', 'data', 'importedRealRfqs.json');
+const pdfLeadUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
+
+function loadImportedRealRfqsFromDisk(): any[] {
+  try {
+    if (!fs.existsSync(IMPORTED_REAL_RFQS_FILE)) return [];
+    const parsed = JSON.parse(fs.readFileSync(IMPORTED_REAL_RFQS_FILE, 'utf-8'));
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.rfqs) ? parsed.rfqs : [];
+    return list
+      .filter((r: any) => r && r.id && !isSyntheticFakeRfqRecord(r))
+      .map((r: any) => ({
+        ...r,
+        buyerPhone: sanitizeRealContactPhone(r.buyerPhone || r.phone, r.buyerCountry || r.country),
+        buyerEmail: sanitizeRealContactEmail(r.buyerEmail || r.email)
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function saveImportedRealRfqsToDisk(rfqs: any[]): void {
+  const dir = path.dirname(IMPORTED_REAL_RFQS_FILE);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const payload = JSON.stringify({ rfqs, updatedAt: new Date().toISOString() }, null, 2);
+  atomicWriteTextFileSync(IMPORTED_REAL_RFQS_FILE, payload);
+  const distFile = path.join(process.cwd(), 'dist', 'data', 'importedRealRfqs.json');
+  if (fs.existsSync(path.join(process.cwd(), 'dist'))) {
+    try {
+      const distDir = path.dirname(distFile);
+      if (!fs.existsSync(distDir)) fs.mkdirSync(distDir, { recursive: true });
+      atomicWriteTextFileSync(distFile, payload);
+    } catch {}
+  }
+}
+
+function parseSimpleCsvLeads(csvText: string, fileName: string): any[] {
+  const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) return [];
+  const splitCsvLine = (line: string): string[] => {
+    const out: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const headers = splitCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const col = (...names: string[]) => headers.findIndex(h => names.some(n => h.includes(n)));
+  const iProduct = col('product', 'title', 'item', 'requirement', 'commodity');
+  const iCompany = col('company', 'buyercompany', 'organization', 'firm');
+  const iName = col('contactperson', 'buyername', 'contactname', 'name');
+  const iCountry = col('country', 'location', 'nation');
+  const iPhone = col('phone', 'mobile', 'tel', 'whatsapp', 'contactno');
+  const iEmail = col('email', 'mail');
+  const iQty = col('qty', 'quantity', 'volume');
+  const iUnit = col('unit');
+  const iPort = col('port', 'destination', 'city');
+  const iCat = col('category', 'industry', 'sector');
+  const iDesc = col('desc', 'spec', 'detail', 'requirement', 'notes');
+
+  const leads: any[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const vals = splitCsvLine(lines[i]);
+    const productName = (iProduct >= 0 ? vals[iProduct] : '') || '';
+    const buyerCompany = (iCompany >= 0 ? vals[iCompany] : '') || '';
+    if (!productName && !buyerCompany) continue;
+    leads.push({
+      productName: productName || `Procurement Requirement — ${buyerCompany}`,
+      buyerCompany: buyerCompany || 'Verified Direct Buyer',
+      buyerName: (iName >= 0 ? vals[iName] : '') || '',
+      buyerCountry: (iCountry >= 0 ? vals[iCountry] : '') || 'International',
+      buyerPhone: (iPhone >= 0 ? vals[iPhone] : '') || '',
+      buyerEmail: (iEmail >= 0 ? vals[iEmail] : '') || '',
+      targetQuantity: Number(String(iQty >= 0 ? vals[iQty] : '').replace(/[^0-9.]/g, '')) || 100,
+      quantityUnit: (iUnit >= 0 ? vals[iUnit] : '') || 'Metric Tons',
+      destinationPort: (iPort >= 0 ? vals[iPort] : '') || '',
+      category: (iCat >= 0 ? vals[iCat] : '') || 'Global Wholesale Commodities',
+      detailedRequirements: (iDesc >= 0 ? vals[iDesc] : '') || '',
+      sourceFileName: fileName
+    });
+  }
+  return leads;
+}
+
+app.get('/api/v1/public/imported-rfqs', (_req, res) => {
+  const rfqs = loadImportedRealRfqsFromDisk();
+  return res.json({ success: true, count: rfqs.length, rfqs });
+});
+
+app.post('/api/v1/admin/rfqs/extract-pdf', pdfLeadUpload.single('file'), async (req, res) => {
+  try {
+    const file = (req as any).file as Express.Multer.File | undefined;
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      return res.status(400).json({ success: false, message: 'No PDF/CSV file uploaded.' });
+    }
+    const fileName = file.originalname || 'uploaded-leads.pdf';
+    const isPdf = /\.pdf$/i.test(fileName) || file.mimetype === 'application/pdf';
+    const isCsv = /\.csv$/i.test(fileName) || file.mimetype === 'text/csv';
+
+    let rawLeads: any[] = [];
+
+    if (isCsv) {
+      rawLeads = parseSimpleCsvLeads(file.buffer.toString('utf-8'), fileName);
+    } else {
+      const apiKey = String(
+        process.env.GEMINI_API_KEY ||
+          (serverSiteSettingsStore as any)?.GEMINI_API_KEY ||
+          ''
+      ).trim();
+
+      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+        if (!isPdf) {
+          rawLeads = parseSimpleCsvLeads(file.buffer.toString('utf-8'), fileName);
+        } else {
+          return res.status(400).json({
+            success: false,
+            message: 'PDF extraction requires GEMINI_API_KEY on the server. You can also upload a CSV export of your real buyer list.'
+          });
+        }
+      } else {
+        const ai = new GoogleGenAI({ apiKey });
+        const prompt = `You are a strict literal B2B data extractor. Extract ONLY real buyer / RFQ / purchase lead records explicitly written in the attached document.
+
+ABSOLUTE ZERO-FABRICATION RULES:
+1. NEVER invent, guess, extrapolate, or modify any phone number, country dialing code, email address, company name, or contact person name.
+2. Copy phone numbers and email addresses EXACTLY character-for-character as written in the document.
+3. If a phone number or email address is NOT explicitly present for a record in the document, set it to "" (empty string).
+4. Return ONLY a valid JSON array of objects (no markdown fences, no commentary) with keys:
+   productName, category, targetQuantity (number), quantityUnit, targetPriceUsd (number, 0 if not stated), preferredIncoterm, destinationPort, paymentTerms, detailedRequirements, buyerName, buyerCompany, buyerCountry, buyerEmail, buyerPhone, buyerAddress.`;
+
+        const parts: any[] = isPdf
+          ? [
+              {
+                inlineData: {
+                  mimeType: 'application/pdf',
+                  data: file.buffer.toString('base64')
+                }
+              },
+              { text: prompt }
+            ]
+          : [
+              {
+                text: `${prompt}\n\nDOCUMENT TEXT:\n${file.buffer.toString('utf-8').slice(0, 120000)}`
+              }
+            ];
+
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: [{ role: 'user', parts }]
+        });
+        const textOut = String(response?.text || '').trim();
+        const jsonMatch = textOut.match(/\[[\s\S]*\]/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (Array.isArray(parsed)) rawLeads = parsed;
+        }
+      }
+    }
+
+    let rejectedPhoneCount = 0;
+    const nowTs = Date.now();
+    const cleanedLeads = rawLeads
+      .filter((item: any) => item && (item.productName || item.buyerCompany))
+      .map((item: any, idx: number) => {
+        const country = String(item.buyerCountry || item.country || 'International').trim();
+        const rawPhone = String(item.buyerPhone || item.phone || '').trim();
+        const validPhone = sanitizeRealContactPhone(rawPhone, country);
+        if (rawPhone && !validPhone) rejectedPhoneCount++;
+        const validEmail = sanitizeRealContactEmail(item.buyerEmail || item.email);
+
+        return {
+          id: `rfq-pdf-${nowTs}-${idx + 1}`,
+          productName: String(item.productName || item.title || 'Verified Buyer Procurement Requirement').trim(),
+          category: String(item.category || 'Global Wholesale Commodities').trim(),
+          targetQuantity: Math.max(1, Number(String(item.targetQuantity || 100).replace(/[^0-9.]/g, '')) || 100),
+          quantityUnit: String(item.quantityUnit || 'Metric Tons').trim(),
+          targetPriceUsd: Math.max(0, Number(String(item.targetPriceUsd || 0).replace(/[^0-9.]/g, '')) || 0),
+          preferredIncoterm: String(item.preferredIncoterm || 'CIF').trim(),
+          destinationPort: String(item.destinationPort || country).trim(),
+          paymentTerms: String(item.paymentTerms || 'LC / TT').trim(),
+          detailedRequirements: String(item.detailedRequirements || '').trim(),
+          buyerName: String(item.buyerName || '').trim(),
+          buyerCompany: String(item.buyerCompany || 'Verified Direct Buyer').trim(),
+          buyerCountry: country,
+          buyerEmail: validEmail,
+          buyerPhone: validPhone,
+          buyerAddress: String(item.buyerAddress || '').trim(),
+          ...(rawPhone && !validPhone ? { rawPhoneRejected: rawPhone } : {}),
+          sourceFileName: fileName
+        };
+      });
+
+    return res.json({
+      success: true,
+      fileName,
+      count: cleanedLeads.length,
+      rejectedPhoneCount,
+      leads: cleanedLeads
+    });
+  } catch (err: any) {
+    console.error('[extract-pdf] Error:', err);
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to extract real buy leads from uploaded file.'
+    });
+  }
+});
+
+app.post('/api/v1/admin/rfqs/save-imported', (req, res) => {
+  try {
+    const incoming = Array.isArray(req.body?.leads) ? req.body.leads : [];
+    if (incoming.length === 0) {
+      return res.status(400).json({ success: false, message: 'No leads provided to save.' });
+    }
+
+    const existing = loadImportedRealRfqsFromDisk();
+    const byId = new Map<string, any>();
+    existing.forEach(item => {
+      if (item?.id) byId.set(String(item.id), item);
+    });
+
+    const today = new Date().toISOString().split('T')[0];
+    const expiry = new Date(Date.now() + 60 * 86400000).toISOString().split('T')[0];
+    const savedNew: any[] = [];
+
+    incoming.forEach((raw: any, idx: number) => {
+      if (!raw || (!raw.productName && !raw.buyerCompany)) return;
+      const country = String(raw.buyerCountry || 'International').trim();
+      const validPhone = sanitizeRealContactPhone(raw.buyerPhone, country);
+      const validEmail = sanitizeRealContactEmail(raw.buyerEmail);
+      const id = String(raw.id || `rfq-pdf-${Date.now()}-${idx + 1}`).trim();
+      const normalized = sanitizeRfqForB2B({
+        id,
+        title: String(raw.productName || 'Verified Buyer Procurement Requirement').trim(),
+        productName: String(raw.productName || 'Verified Buyer Procurement Requirement').trim(),
+        category: String(raw.category || 'Global Wholesale Commodities').trim(),
+        targetQuantity: Math.max(1, Number(raw.targetQuantity) || 100),
+        quantityUnit: String(raw.quantityUnit || 'Metric Tons').trim(),
+        targetPriceUsd: Math.max(0, Number(raw.targetPriceUsd) || 0),
+        preferredIncoterm: (String(raw.preferredIncoterm || 'CIF').trim().toUpperCase().slice(0, 3) || 'CIF') as any,
+        destinationPort: String(raw.destinationPort || country).trim(),
+        paymentTerms: String(raw.paymentTerms || 'LC / TT').trim(),
+        detailedRequirements: String(raw.detailedRequirements || '').trim(),
+        detailedDescription: String(raw.detailedRequirements || '').trim(),
+        buyerName: String(raw.buyerName || '').trim(),
+        buyerCompany: String(raw.buyerCompany || 'Verified Direct Buyer').trim(),
+        buyerCountry: country,
+        buyerEmail: validEmail,
+        buyerPhone: validPhone,
+        buyerAddress: String(raw.buyerAddress || '').trim(),
+        buyerVerified: true,
+        postedDate: today,
+        postedLabel: 'Verified PDF Upload',
+        expiryDate: expiry,
+        status: 'OPEN',
+        urgency: 'STANDARD',
+        quotesCount: 0,
+        viewsCount: 1,
+        source: 'pdf_verified_upload',
+        sourcePlatform: raw.sourceFileName ? `PDF: ${raw.sourceFileName}` : 'Verified PDF Upload'
+      });
+
+      byId.set(id, normalized);
+      savedNew.push(normalized);
+    });
+
+    const allImported = Array.from(byId.values());
+    saveImportedRealRfqsToDisk(allImported);
+
+    return res.json({
+      success: true,
+      savedCount: savedNew.length,
+      totalImported: allImported.length,
+      rfqs: savedNew
+    });
+  } catch (err: any) {
+    console.error('[save-imported] Error:', err);
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to save imported real buy leads.'
     });
   }
 });
@@ -28795,6 +29167,365 @@ function bindAutoSavedImageOverride(params: {
   }
 }
 
+// ---------------------------------------------------------------------------
+// SMART B2B PHOTO DISAMBIGUATION, SCREENSHOT/SPEC-CARD BLOCKER & VISION GATE
+// ---------------------------------------------------------------------------
+const NON_PRODUCT_SCREENSHOT_URL_RE = /HTB1UNh8OFXXXXa4XFXXq6xXFXXXL|trade[-_]?assurance|order[-_]?detail|payment[-_]?screen|citibank|checkout|invoice[-_]?sample|wiring[-_]?diagram|size[-_]?chart|flowchart|infographic|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|depositphotos|vecteezy|watermark|favicon|sprite|placeholder/i;
+
+function buildDisambiguatedB2bPhotoQuery(title: string, category: string = ''): string {
+  const rawCombined = `${title || ''} ${category || ''}`;
+  let q = String(title || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, ' ')
+    .replace(
+      /\b(golden lead|vip exclusive|special diwali offer|diwali offer|100%\s*advance\s*payment|advance payment|verified|bulk|wholesale|export quality|high purity|spot|multi-brand|heavy fleet|container load|iso\s*9001|sgs\s*inspected|direct factory|urgent tender|active sourcing tender|trade heaven|grade\s*[a-z0-9]+|grade-[a-z0-9]+|for sale|buy now|hot sale|oem|odm|supplier|manufacturer|factory price|moq|fob|cif|ddp)\b/gi,
+      ' '
+    )
+    .replace(/\b\d[\d,.-]*\s*(units?|mt|metric tons?|tons?|kg|kgs|liters?|barrels?|kw|kva|mw|ppm|cm|mm|pcs|pieces|gallons?|us gallons?|months?|years?)\b/gi, ' ')
+    .replace(/[()[\]—–|•:+/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Critical B2B acronym disambiguation: CAT in machinery/equipment/power context -> Caterpillar (NEVER cat animal!)
+  if (
+    /\bcat\b/i.test(q) &&
+    /\b(earth|moving|excavator|loader|dozer|bulldozer|machin|equipment|generator|diesel|power|fleet|heavy|construction|mining|grader|tractor)\b/i.test(rawCombined)
+  ) {
+    q = q.replace(/\bcat\b/gi, 'Caterpillar');
+  }
+  // Disambiguate "earth moving" -> include concrete visual nouns (excavator bulldozer)
+  if (/\bearth\s*moving\b/i.test(q) && !/\b(excavator|bulldozer|loader|grader)\b/i.test(q)) {
+    q = `${q} excavator bulldozer`;
+  }
+  // Disambiguate "diesel generator" -> concrete industrial genset visual
+  if (/\bdiesel\s+generator/i.test(q) && !/\b(industrial|set|power)\b/i.test(q)) {
+    q = `industrial ${q} set`;
+  }
+  // Keep top 6 clean words so search engines don't get confused by long RFQ titles
+  const words = q
+    .split(/\s+/)
+    .map(w => w.replace(/^[,.-]+|[,.-]+$/g, ''))
+    .filter(w => w.length >= 2);
+  const compact = words.slice(0, 6).join(' ').trim();
+  return compact.length >= 3 ? compact : cleanProductSearchSubject(title || category || 'industrial product');
+}
+
+async function analyzeImagePhotographicQuality(buf: Buffer): Promise<{
+  ok: boolean;
+  reason?: string;
+  flatRatio?: number;
+  entropy?: number;
+  top3Ratio?: number;
+  whiteRatio?: number;
+  buckets?: number;
+}> {
+  try {
+    const meta = await sharp(buf, { failOn: 'none' }).metadata();
+    const w = Number(meta.width || 0);
+    const h = Number(meta.height || 0);
+    if (w < 220 || h < 220) {
+      return { ok: false, reason: `too_small_${w}x${h}` };
+    }
+    const ratio = w / Math.max(1, h);
+    if (ratio > 3.2 || ratio < 0.35) {
+      return { ok: false, reason: `extreme_aspect_${ratio.toFixed(2)}` };
+    }
+
+    const { data, info } = await sharp(buf, { failOn: 'none' })
+      .resize(48, 48, { fit: 'fill' })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    const total = info.width * info.height;
+    if (total < 100) return { ok: false, reason: 'invalid_pixels' };
+
+    const buckets = new Map<number, number>();
+    let flatNeighbors = 0;
+    let nearWhite = 0;
+
+    for (let p = 0; p < total; p++) {
+      const r = data[p * 3];
+      const g = data[p * 3 + 1];
+      const b = data[p * 3 + 2];
+      if (r > 240 && g > 240 && b > 240) nearWhite++;
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      buckets.set(key, (buckets.get(key) || 0) + 1);
+      if (p > 0) {
+        const diff =
+          Math.abs(r - data[(p - 1) * 3]) +
+          Math.abs(g - data[(p - 1) * 3 + 1]) +
+          Math.abs(b - data[(p - 1) * 3 + 2]);
+        if (diff <= 6) flatNeighbors++;
+      }
+    }
+
+    const counts = Array.from(buckets.values()).sort((a, b) => b - a);
+    const top3Ratio = counts.slice(0, 3).reduce((acc, c) => acc + c, 0) / total;
+    let entropy = 0;
+    for (const c of counts) {
+      const pr = c / total;
+      entropy -= pr * Math.log2(pr);
+    }
+    const flatRatio = flatNeighbors / (total - 1);
+    const whiteRatio = nearWhite / total;
+
+    // Catch UI screenshots (Alibaba payment/order screens), synthetic purple/dark spec cards, and pure white text graphics
+    if (flatRatio >= 0.72 && (entropy <= 4.15 || top3Ratio >= 0.56 || buckets.size <= 78)) {
+      const reason =
+        whiteRatio >= 0.45
+          ? 'ui_screenshot_or_text_document'
+          : 'synthetic_spec_card_or_flat_graphic';
+      return { ok: false, reason, flatRatio, entropy, top3Ratio, whiteRatio, buckets: buckets.size };
+    }
+    if (entropy < 2.2 && buckets.size < 45) {
+      return { ok: false, reason: 'flat_placeholder_graphic', flatRatio, entropy, top3Ratio, whiteRatio, buckets: buckets.size };
+    }
+
+    return { ok: true, flatRatio, entropy, top3Ratio, whiteRatio, buckets: buckets.size };
+  } catch {
+    return { ok: false, reason: 'unreadable_image' };
+  }
+}
+
+const fileQualityAuditCache = new Map<string, { mtimeMs: number; size: number; ok: boolean; reason?: string }>();
+
+async function isDiskFileBadGraphicOrScreenshot(filePath: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const st = await fs.promises.stat(filePath);
+    const cached = fileQualityAuditCache.get(filePath);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return { ok: cached.ok, reason: cached.reason };
+    }
+    const buf = await fs.promises.readFile(filePath);
+    const res = await analyzeImagePhotographicQuality(buf);
+    fileQualityAuditCache.set(filePath, { mtimeMs: st.mtimeMs, size: st.size, ok: res.ok, reason: res.reason });
+    return { ok: res.ok, reason: res.reason };
+  } catch {
+    return { ok: true };
+  }
+}
+
+let geminiVisionQuotaCooldownUntil = 0;
+
+async function verifyImageMatchesProductWithGemini(
+  buf: Buffer,
+  productTitle: string,
+  category: string = ''
+): Promise<{ ok: boolean; reason?: string; checkedByVision: boolean }> {
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || Date.now() < geminiVisionQuotaCooldownUntil) {
+    return { ok: true, checkedByVision: false };
+  }
+  try {
+    const thumbBuf = await sharp(buf, { failOn: 'none' })
+      .resize(384, 384, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 72 })
+      .toBuffer();
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build'
+        }
+      }
+    });
+
+    const promptText = `You are a strict B2B marketplace image quality & relevance auditor.
+Product listing title: "${productTitle}"
+Category: "${category || 'General B2B'}"
+
+Inspect the attached image and answer in strict JSON:
+{"isRealPhoto": boolean, "matchesProduct": boolean, "detectedSubject": string, "reason": string}
+
+Rules:
+- Set isRealPhoto=false if the image is a UI screenshot, payment page, text spec card, logo, chart, or heavy watermark ad.
+- Set matchesProduct=false if the image shows the wrong object (e.g., a semi-truck for a diesel generator, a pipe machine for an excavator, an animal cat for Caterpillar machinery, or a totally unrelated item).
+- Be strict and factual.`;
+
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: {
+          parts: [
+            { inlineData: { mimeType: 'image/jpeg', data: thumbBuf.toString('base64') } },
+            { text: promptText }
+          ]
+        },
+        config: {
+          responseMimeType: 'application/json'
+        }
+      }),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 3200))
+    ]);
+
+    if (!response || !response.text) {
+      return { ok: true, checkedByVision: false };
+    }
+    const parsed = JSON.parse(String(response.text).trim());
+    const isRealPhoto = parsed?.isRealPhoto !== false;
+    const matchesProduct = parsed?.matchesProduct !== false;
+    if (!isRealPhoto || !matchesProduct) {
+      return {
+        ok: false,
+        reason: String(parsed?.reason || parsed?.detectedSubject || 'vision_mismatch'),
+        checkedByVision: true
+      };
+    }
+    return { ok: true, checkedByVision: true };
+  } catch (err: any) {
+    const msg = String(err?.message || '');
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('403') || msg.includes('400')) {
+      geminiVisionQuotaCooldownUntil = Date.now() + 5 * 60 * 1000;
+    }
+    return { ok: true, checkedByVision: false };
+  }
+}
+
+async function fetchDisambiguatedCleanPhotoCandidates(params: {
+  title: string;
+  category?: string;
+  customQuery?: string;
+  page?: number;
+  limit?: number;
+  excludeAlibaba?: boolean;
+  timeoutMs?: number;
+}): Promise<{ queryUsed: string; candidates: VisualImageCandidate[] }> {
+  const queryUsed = params.customQuery && params.customQuery.trim().length >= 2
+    ? params.customQuery.trim()
+    : buildDisambiguatedB2bPhotoQuery(params.title, params.category || '');
+  const page = Math.max(0, Number(params.page || 0));
+  const limit = Math.min(36, Math.max(8, Number(params.limit || 20)));
+  const timeoutMs = Math.min(5000, Math.max(1200, Number(params.timeoutMs || 3500)));
+  const excludeAlibaba = params.excludeAlibaba !== false;
+
+  const queryTokens = queryUsed
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(w => w.length >= 3 && !['the', 'and', 'for', 'with', 'from', 'bulk', 'wholesale'].includes(w));
+
+  const isMachineryQuery = /\b(caterpillar|excavator|bulldozer|loader|grader|earth|machin|generator|diesel|forklift|crane)\b/i.test(
+    `${queryUsed} ${params.category || ''}`
+  );
+  const felineRejectRe = /\b(kitten|kitty|meow|tabby|feline|pet\s+cat|cute\s+cat|cat\s+animal|cat\s+meme)\b/i;
+
+  const browserUa =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  const results: VisualImageCandidate[] = [];
+  const seenUrls = new Set<string>();
+
+  const scoreCandidate = (titleStr: string, urlStr: string, baseScore: number, w?: number, h?: number): number => {
+    const combined = `${titleStr} ${urlStr}`.toLowerCase();
+    let score = baseScore;
+    let hits = 0;
+    for (const tok of queryTokens) {
+      if (combined.includes(tok)) {
+        hits += 1;
+        score += 12;
+      }
+    }
+    if (queryTokens.length > 0 && hits === 0) score -= 18;
+    if (w && h) {
+      const ratio = w / Math.max(1, h);
+      if (w >= 600 && h >= 400 && ratio >= 0.65 && ratio <= 2.1) score += 8;
+      if (w < 320 || h < 240) score -= 20;
+    }
+    if (/wikimedia\.org|unsplash\.com|pexels\.com|ctfassets\.net|cloudfront\.net|azureedge\.net/i.test(urlStr)) {
+      score += 6;
+    }
+    return score;
+  };
+
+  // 1. Bing Photo-Only Large High-Res Search (clean, real photography, zero clipart/diagrams/Alibaba screenshots)
+  try {
+    const firstIdx = 1 + page * 18;
+    const bingUrl = `https://www.bing.com/images/async?q=${encodeURIComponent(queryUsed)}&first=${firstIdx}&count=36&qft=+filterui:photo-photo+filterui:imagesize-large&mmasync=1`;
+    const bResp = await fetch(bingUrl, {
+      headers: { 'User-Agent': browserUa, 'Accept-Language': 'en-US,en;q=0.9' },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (bResp.ok) {
+      const bHtml = await bResp.text();
+      let rankIdx = 0;
+      for (const m of bHtml.matchAll(/m="(\{&quot;[^"]+\})"/g)) {
+        try {
+          const rawJson = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+          const meta = JSON.parse(rawJson);
+          const murl = String(meta?.murl || '').trim();
+          if (!murl || !isSafePublicHttpUrl(murl) || seenUrls.has(murl)) continue;
+          if (/\.(svg|gif|ico)(\?|$)/i.test(murl)) continue;
+          if (excludeAlibaba && /alicdn\.com|alibaba\.com|aliexpress/i.test(murl)) continue;
+          const titleStr = String(meta?.t || meta?.desc || queryUsed).trim();
+          const checkStr = `${murl} ${titleStr}`;
+          if (NON_PRODUCT_SCREENSHOT_URL_RE.test(checkStr) || EXCLUDED_IMAGE_TERMS_REGEX.test(checkStr)) continue;
+          if (isMachineryQuery && felineRejectRe.test(checkStr)) continue;
+
+          seenUrls.add(murl);
+          let host = 'web-photo';
+          try {
+            host = new URL(murl).hostname.replace(/^www\./, '');
+          } catch {}
+          const posBonus = Math.max(0, 24 - rankIdx);
+          rankIdx++;
+          results.push({
+            url: murl,
+            thumbnailUrl: String(meta?.turl || murl),
+            sourcePageUrl: String(meta?.purl || 'https://www.bing.com/images'),
+            title: titleStr,
+            sourceDomain: host,
+            relevanceScore: scoreCandidate(titleStr, murl, 30 + posBonus)
+          });
+        } catch {}
+      }
+    }
+  } catch {}
+
+  // 2. Openverse Royalty-Free Clean Photography (complements Bing with watermark-free commercial stock)
+  if (results.length < limit) {
+    try {
+      const ovPage = (page % 6) + 1;
+      const ovResp = await fetch(
+        `https://api.openverse.org/v1/images/?q=${encodeURIComponent(queryUsed)}&page=${ovPage}&page_size=18&format=json`,
+        {
+          headers: { 'User-Agent': 'TradeHeavenCatalogBot/1.0' },
+          signal: AbortSignal.timeout(Math.min(2800, timeoutMs))
+        }
+      );
+      if (ovResp.ok) {
+        const ovJson: any = await ovResp.json().catch(() => null);
+        const ovItems = Array.isArray(ovJson?.results) ? ovJson.results : [];
+        for (const item of ovItems) {
+          const imgU = String(item?.url || '').trim();
+          if (!imgU || !isSafePublicHttpUrl(imgU) || seenUrls.has(imgU)) continue;
+          if (/\.(svg|gif|ico)(\?|$)/i.test(imgU)) continue;
+          const titleStr = String(item?.title || queryUsed).trim();
+          const checkStr = `${imgU} ${titleStr}`;
+          if (NON_PRODUCT_SCREENSHOT_URL_RE.test(checkStr) || EXCLUDED_IMAGE_TERMS_REGEX.test(checkStr)) continue;
+          if (isMachineryQuery && felineRejectRe.test(checkStr)) continue;
+          if (/\b(19\d\d|18\d\d|book|page\s+\d|treatise|engraving|drawing|diagram|patent)\b/i.test(titleStr)) continue;
+
+          const w = Number(item?.width) || undefined;
+          const h = Number(item?.height) || undefined;
+          seenUrls.add(imgU);
+          results.push({
+            url: imgU,
+            thumbnailUrl: String(item?.thumbnail || imgU),
+            sourcePageUrl: String(item?.foreign_landing_url || 'https://openverse.org'),
+            title: titleStr,
+            sourceDomain: 'openverse.org',
+            width: w,
+            height: h,
+            relevanceScore: scoreCandidate(titleStr, imgU, 26, w, h)
+          });
+        }
+      }
+    } catch {}
+  }
+
+  results.sort((a, b) => (b.relevanceScore || 0) - (a.relevanceScore || 0));
+  return { queryUsed, candidates: results.slice(0, limit) };
+}
+
 async function mirrorExternalProductImageToLocalUploads(params: {
   externalUrl: string;
   productName?: string;
@@ -28987,24 +29718,23 @@ async function mirrorExternalProductImageToLocalUploads(params: {
       const rawBuffer = Buffer.from(arrBuf);
       if (rawBuffer.length < 2500) return null;
 
-      // Reject tiny icons, ultra-wide ad banners, and flat synthetic spec/text cards before mirroring to disk
-      try {
-        const probe = sharp(rawBuffer, { failOn: 'none' });
-        const meta = await probe.metadata();
-        const w = Number(meta.width || 0);
-        const h = Number(meta.height || 0);
-        if (w < 220 || h < 220) return null;
-        const ratio = w / Math.max(1, h);
-        if (ratio > 4.2 || ratio < 0.24) return null;
-        const stats = await probe.stats();
-        const rgbChannels = (stats.channels || []).slice(0, 3);
-        if (rgbChannels.length > 0) {
-          const avgStdev = rgbChannels.reduce((acc, ch) => acc + (ch.stdev || 0), 0) / rgbChannels.length;
-          if (avgStdev < 10) return null;
-          if (w === 800 && h === 600 && avgStdev < 24 && rawBuffer.length < 22000) return null;
-        }
-      } catch {
+      // Reject known non-product Alibaba payment/checkout screenshot URLs and watermarked stock domains
+      if (!params.isManual && NON_PRODUCT_SCREENSHOT_URL_RE.test(rawUrl)) {
         return null;
+      }
+
+      // Reject tiny icons, ultra-wide ad banners, UI screenshots (Citibank/Alibaba order pages), and synthetic purple spec cards
+      const qualityCheck = await analyzeImagePhotographicQuality(rawBuffer);
+      if (!qualityCheck.ok && !params.isManual) {
+        return null;
+      }
+
+      // Optional Gemini Vision (gemini-4-hydrogen) relevance gate when GEMINI_API_KEY is configured
+      if (!params.isManual && params.productName) {
+        const visionCheck = await verifyImageMatchesProductWithGemini(rawBuffer, params.productName, params.category);
+        if (!visionCheck.ok) {
+          return null;
+        }
       }
 
       // Byte-content & perceptual 64-bit dHash fingerprint check BEFORE EXIF tagging:
@@ -30755,7 +31485,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
   usedUrls: Set<string>;
   allowLiveGeminiNetwork?: boolean;
   skipPerItemLiveSearch?: boolean;
-  sourceMode?: 'alibaba_first' | 'alibaba_only' | 'google_only';
+  sourceMode?: 'verified_clean_photo' | 'alibaba_first' | 'alibaba_only' | 'google_only';
   forceLiveRepatch?: boolean;
   geminiTimeoutMs?: number;
   wallDeadlineMs?: number;
@@ -30773,19 +31503,22 @@ async function resolveUniqueVerifiedCatalogImage(params: {
 }> {
   const cleanName = cleanProductSearchSubject(params.title || 'Commercial Product');
   const cleanCategory = String(params.category || 'General Wholesale').trim();
+  const disambiguatedQuery = buildDisambiguatedB2bPhotoQuery(params.title || cleanName, cleanCategory);
   const framedRfqHint = extractRfqProductFramingHint(params.specifications);
-  const queryUsed = buildCommercialProductImageQuery(cleanName, cleanCategory, framedRfqHint);
+  const queryUsed = disambiguatedQuery || buildCommercialProductImageQuery(cleanName, cleanCategory, framedRfqHint);
   const normalizedKey = normalizeVisualSearchKeyword(cleanName, cleanCategory);
-  const sourceMode: 'alibaba_first' | 'alibaba_only' | 'google_only' =
-    params.sourceMode === 'alibaba_only'
-      ? 'alibaba_only'
-      : params.sourceMode === 'google_only'
-        ? 'google_only'
-        : 'alibaba_first';
+  const sourceMode: 'verified_clean_photo' | 'alibaba_first' | 'alibaba_only' | 'google_only' =
+    params.sourceMode === 'verified_clean_photo'
+      ? 'verified_clean_photo'
+      : params.sourceMode === 'alibaba_only'
+        ? 'alibaba_only'
+        : params.sourceMode === 'google_only'
+          ? 'google_only'
+          : 'alibaba_first';
   const startedAtMs = Date.now();
   const effectiveWallDeadline = params.wallDeadlineMs || (startedAtMs + 20000);
   const totalBudgetMs = Math.max(8000, effectiveWallDeadline - startedAtMs);
-  // Reserve at least 52% of the wall budget for Google/Web/Openverse fallback in alibaba_first mode so Pass 2 NEVER starves!
+  // Reserve at least 55% of the wall budget for Verified Clean Photo / Web fallback in alibaba_first mode so Pass 2 NEVER starves!
   const alibabaPassDeadline =
     sourceMode === 'alibaba_first'
       ? startedAtMs + Math.floor(totalBudgetMs * 0.45)
@@ -30876,6 +31609,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     headingQueue.push(cleaned);
   };
 
+  pushHeading(disambiguatedQuery);
   pushHeading(params.title || cleanName);
   pushHeading(cleanName);
   if (framedRfqHint.length >= 3) {
@@ -31111,7 +31845,7 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     return null;
   };
 
-  // Direct Bing Web + Openverse Commercial Photo Fallback (guarantees unique fresh photos when primary pools are exhausted!)
+  // Clean Disambiguated Photography Pass (Bing Photo-Only Large + Openverse + Sharp Screenshot Blocker + Relevance-Ranked Order!)
   const tryDirectBingAndOpenverseFallback = async (): Promise<{
     newImageUrl: string;
     queryUsed: string;
@@ -31125,143 +31859,90 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     const queries = Array.from(
       new Set(
         [
+          disambiguatedQuery,
           coreNouns.slice(0, 3).join(' '),
-          cleanName,
-          coreNouns.slice(0, 2).join(' '),
-          cleanCategory && cleanCategory !== 'General' ? cleanCategory : ''
+          cleanName
         ]
           .map(q => String(q || '').trim())
           .filter(q => q.length >= 3)
       )
-    ).slice(0, 3);
-
-    const browserUa =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
-    const watermarkBlockRe = /shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|depositphotos|vecteezy|watermark|favicon|logo|sprite|placeholder/i;
+    ).slice(0, 2);
 
     for (const q of queries) {
       if (!withinNetworkDeadline()) break;
-      const fbCursorKey = `web_fb::${q.toLowerCase()}`;
-      const pageNum = (alibabaBatchPageCursorMap.get(fbCursorKey) || 0) % 24;
-      alibabaBatchPageCursorMap.set(fbCursorKey, (pageNum + 1) % 24);
+      const fbCursorKey = `clean_photo::${q.toLowerCase()}`;
+      const pageNum = (alibabaBatchPageCursorMap.get(fbCursorKey) || 0) % 12;
+      alibabaBatchPageCursorMap.set(fbCursorKey, (pageNum + 1) % 12);
 
-      // 1. Direct lightweight Bing Images Async fetch with deep page offset (very fast: ~400ms, 40+ crisp photos)
-      try {
-        const bingModifiers = ['product photo', 'wholesale bulk', 'export quality', 'commercial harvest', 'packaging factory', 'warehouse supply'];
-        const mod = bingModifiers[pageNum % bingModifiers.length];
-        const firstIdx = 1 + pageNum * 18;
-        const bingUrl = `https://www.bing.com/images/async?q=${encodeURIComponent(`${q} ${mod}`)}&first=${firstIdx}&count=50&mmasync=1`;
-        const bResp = await fetch(bingUrl, {
-          headers: { 'User-Agent': browserUa, 'Accept-Language': 'en-US,en;q=0.9' },
-          signal: AbortSignal.timeout(Math.min(2800, Math.max(700, effectiveWallDeadline - Date.now())))
-        });
-        if (bResp.ok) {
-          const bHtml = await bResp.text();
-          const bCands: VisualImageCandidate[] = [];
-          const seenB = new Set<string>();
-          for (const m of bHtml.matchAll(/m="(\{&quot;[^"]+\})"/g)) {
-            try {
-              const rawJson = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
-              const meta = JSON.parse(rawJson);
-              const murl = String(meta?.murl || '').trim();
-              if (!murl || !isSafePublicHttpUrl(murl) || seenB.has(murl)) continue;
-              if (/\.(svg|gif|ico)(\?|$)/i.test(murl)) continue;
-              const titleStr = String(meta?.t || meta?.desc || q).trim();
-              if (watermarkBlockRe.test(`${murl} ${titleStr}`) || EXCLUDED_IMAGE_TERMS_REGEX.test(`${murl} ${titleStr}`)) continue;
-              if (globalRegistry.isCandidateUsed(murl, meta?.purl)) continue;
-              seenB.add(murl);
-              bCands.push({
-                url: murl,
-                thumbnailUrl: String(meta?.turl || murl),
-                sourcePageUrl: String(meta?.purl || 'https://www.bing.com/images'),
-                title: titleStr,
-                sourceDomain: 'images.google.com',
-                relevanceScore: 22
-              });
-            } catch {}
-          }
-          if (bCands.length > 0) {
-            totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 5));
-            const pickedB = await tryPickAndMirrorFromPool(fisherYatesShuffle(bCands), q, true, undefined, effectiveWallDeadline);
-            if (pickedB) return pickedB;
-          }
-        }
-      } catch {}
-
-      if (!withinNetworkDeadline()) break;
-
-      // 2. Openverse API (royalty-free / commercial photography, distinct from Bing/Alibaba)
-      try {
-        const ovPage = (pageNum % 8) + 1;
-        const ovResp = await fetch(
-          `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page=${ovPage}&page_size=25&format=json`,
-          {
-            headers: { 'User-Agent': 'TradeHeavenCatalogBot/1.0' },
-            signal: AbortSignal.timeout(Math.min(3500, Math.max(800, effectiveWallDeadline - Date.now())))
-          }
-        );
-        if (ovResp.ok) {
-          const ovJson: any = await ovResp.json().catch(() => null);
-          const ovResults = Array.isArray(ovJson?.results) ? ovJson.results : [];
-          const ovCands: VisualImageCandidate[] = [];
-          for (const item of ovResults) {
-            const imgU = String(item?.url || '').trim();
-            if (!imgU || !/^https?:\/\//i.test(imgU) || /\.(svg|gif|ico)(\?|$)/i.test(imgU)) continue;
-            if (globalRegistry.isCandidateUsed(imgU, item?.foreign_landing_url)) continue;
-            ovCands.push({
-              url: imgU,
-              thumbnailUrl: String(item?.thumbnail || imgU),
-              sourcePageUrl: String(item?.foreign_landing_url || 'https://openverse.org'),
-              title: String(item?.title || q),
-              sourceDomain: 'openverse.org',
-              width: Number(item?.width) || undefined,
-              height: Number(item?.height) || undefined,
-              relevanceScore: 18
-            });
-          }
-          if (ovCands.length > 0) {
-            totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 4));
-            const pickedOv = await tryPickAndMirrorFromPool(fisherYatesShuffle(ovCands), q, true, undefined, effectiveWallDeadline);
-            if (pickedOv) return pickedOv;
-          }
-        }
-      } catch {}
+      const { candidates } = await fetchDisambiguatedCleanPhotoCandidates({
+        title: params.title || cleanName,
+        category: cleanCategory,
+        customQuery: q,
+        page: pageNum,
+        limit: 28,
+        excludeAlibaba: true,
+        timeoutMs: Math.min(3500, Math.max(900, effectiveWallDeadline - Date.now()))
+      });
+      const unusedClean = candidates.filter(c => {
+        const u = String(c?.url || '').trim();
+        return Boolean(u) && !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl);
+      });
+      if (unusedClean.length > 0) {
+        totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 6));
+        // Keep top relevance-ranked candidates FIRST (never scramble #1 down to #30!)
+        const picked = await tryPickAndMirrorFromPool(unusedClean, q, true, undefined, effectiveWallDeadline);
+        if (picked) return picked;
+      }
     }
     return null;
   };
 
-  // PRIORITY PASS 1 (ALIBABA FIRST): Whenever sourceMode is 'alibaba_first' (DEFAULT) or 'alibaba_only',
-  // try Alibaba cached + live Alibaba product photos FIRST within alibabaPassDeadline so Pass 2 Google/Web always has time if Alibaba is exhausted!
+  // PRIORITY PASS 0 (VERIFIED CLEAN B2B PHOTO MODE): Skips Alibaba screenshots & noisy scrapes entirely,
+  // uses smart B2B query disambiguation + photo-only high-res sources + Sharp screenshot blocker + Vision verification!
+  if (sourceMode === 'verified_clean_photo') {
+    const cleanPicked = await tryDirectBingAndOpenverseFallback();
+    if (cleanPicked) return cleanPicked;
+    // Try page +1 with refined core query if page 0 was already claimed by sibling listings
+    if (withinNetworkDeadline()) {
+      const cleanPicked2 = await tryDirectBingAndOpenverseFallback();
+      if (cleanPicked2) return cleanPicked2;
+    }
+  }
+
+  // PRIORITY PASS 1 (ALIBABA FIRST): Whenever sourceMode is 'alibaba_first' or 'alibaba_only',
+  // try Alibaba cached + live Alibaba product photos FIRST within alibabaPassDeadline so Pass 2 always has time if Alibaba is exhausted!
   if (sourceMode === 'alibaba_first' || sourceMode === 'alibaba_only') {
     const aliCachedPicked = await tryCachedSourcePass('alibaba', alibabaPassDeadline);
     if (aliCachedPicked) return aliCachedPicked;
 
-    const aliLivePicked = await tryLiveSourcePass('alibaba', sourceMode === 'alibaba_only' ? 5 : 2, alibabaPassDeadline);
+    const aliLivePicked = await tryLiveSourcePass('alibaba', sourceMode === 'alibaba_only' ? 4 : 2, alibabaPassDeadline);
     if (aliLivePicked) return aliLivePicked;
 
-    // Zero-Skip Alibaba Category Sweep only when time remains inside Alibaba pass budget
+    // Product-specific Alibaba fallback ONLY (NEVER blind generic "${cleanCategory} wholesale product" that grabs random pipe machines/trucks!)
     if ((sourceMode === 'alibaba_only' || params.forceLiveRepatch) && withinNetworkDeadline(alibabaPassDeadline)) {
       const fallbackAlibabaQueries = Array.from(
         new Set(
           [
-            coreNouns.slice(0, 2).join(' '),
-            cleanCategory && cleanCategory !== 'General' ? cleanCategory : '',
-            `${cleanCategory || 'industrial'} wholesale product`
-          ].filter(Boolean)
+            disambiguatedQuery,
+            coreNouns.slice(0, 3).join(' ')
+          ].filter(q => q.length >= 3)
         )
       ).slice(0, 2);
       for (const fbQ of fallbackAlibabaQueries) {
         if (!withinNetworkDeadline(alibabaPassDeadline)) break;
         const fbKey = `alibaba::fb::${fbQ.toLowerCase()}`;
-        const fbPage = (alibabaBatchPageCursorMap.get(fbKey) || 0) % 24;
-        alibabaBatchPageCursorMap.set(fbKey, (fbPage + 1) % 24);
+        const fbPage = (alibabaBatchPageCursorMap.get(fbKey) || 0) % 16;
+        alibabaBatchPageCursorMap.set(fbKey, (fbPage + 1) % 16);
         const rawFb = await fetchAlibabaProductImages(fbQ, cleanCategory, '', fbPage, true, true);
-        const unusedFb = fisherYatesShuffle(
-          rawFb.filter(c => {
-            const u = String(c?.url || '').trim();
-            return Boolean(u) && isAlibabaCand(c) && !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl);
-          })
-        );
+        const unusedFb = rawFb.filter(c => {
+          const u = String(c?.url || '').trim();
+          return (
+            Boolean(u) &&
+            isAlibabaCand(c) &&
+            !NON_PRODUCT_SCREENSHOT_URL_RE.test(`${u} ${c?.title || ''}`) &&
+            !globalRegistry.isCandidateUsed(u, c?.sourcePageUrl)
+          );
+        });
         if (unusedFb.length > 0) {
           totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 4));
           const pickedFb = await tryPickAndMirrorFromPool(unusedFb, fbQ, true, 'alibaba', alibabaPassDeadline);
@@ -31271,20 +31952,20 @@ async function resolveUniqueVerifiedCatalogImage(params: {
     }
   }
 
-  // PRIORITY PASS 2 (GOOGLE / COMMERCIAL WEB / OPENVERSE): Reserve 55% of Pass 2's remaining wall time for direct Bing + Openverse fallback so it NEVER starves!
+  // PRIORITY PASS 2 (DISAMBIGUATED CLEAN PHOTO + WEB): Try clean photo-only disambiguated search FIRST (accurate, fast, watermark-free!), then Google live fallback
   if (sourceMode === 'google_only' || sourceMode === 'alibaba_first' || sourceMode === 'alibaba_only') {
     totalMirrorAttempts = Math.min(totalMirrorAttempts, Math.max(0, maxMirrors - 6));
-    const pass2RemainingMs = Math.max(2500, effectiveWallDeadline - Date.now());
-    const googleLiveDeadline = Date.now() + Math.floor(pass2RemainingMs * 0.42);
+    const directCleanPicked = await tryDirectBingAndOpenverseFallback();
+    if (directCleanPicked) return directCleanPicked;
+
+    const pass2RemainingMs = Math.max(1500, effectiveWallDeadline - Date.now());
+    const googleLiveDeadline = Date.now() + pass2RemainingMs;
 
     const googleCachedPicked = await tryCachedSourcePass('google', googleLiveDeadline);
     if (googleCachedPicked) return googleCachedPicked;
 
-    const googleLivePicked = await tryLiveSourcePass('google', sourceMode === 'google_only' ? 2 : 1, googleLiveDeadline);
+    const googleLivePicked = await tryLiveSourcePass('google', 1, googleLiveDeadline);
     if (googleLivePicked) return googleLivePicked;
-
-    const directWebPicked = await tryDirectBingAndOpenverseFallback();
-    if (directWebPicked) return directWebPicked;
   }
 
   // PASS 1A (Local Fallback — only reached if neither Alibaba nor Google live search resolved a photo)
@@ -32411,7 +33092,7 @@ async function fixSingleCatalogImageRecord(params: {
   revert?: boolean;
   batchMode?: boolean;
   fastBatchMode?: boolean;
-  sourceMode?: 'alibaba_first' | 'alibaba_only' | 'google_only';
+  sourceMode?: 'verified_clean_photo' | 'alibaba_first' | 'alibaba_only' | 'google_only';
   forceRepatch?: boolean;
   preindexedFiles?: IndexedUploadFileEntry[];
   sharedRegistry?: GlobalAttachedImageRegistry;
@@ -32622,12 +33303,16 @@ async function fixSingleCatalogImageRecord(params: {
         .filter(Boolean)
         .join(' | ');
 
-      const resolvedSourceMode: 'alibaba_first' | 'alibaba_only' | 'google_only' =
-        params.sourceMode === 'alibaba_only'
-          ? 'alibaba_only'
-          : params.sourceMode === 'google_only'
-            ? 'google_only'
-            : 'alibaba_first';
+      const resolvedSourceMode: 'verified_clean_photo' | 'alibaba_first' | 'alibaba_only' | 'google_only' =
+        params.sourceMode === 'verified_clean_photo'
+          ? 'verified_clean_photo'
+          : params.sourceMode === 'alibaba_only'
+            ? 'alibaba_only'
+            : params.sourceMode === 'google_only'
+              ? 'google_only'
+              : params.sourceMode === 'alibaba_first'
+                ? 'alibaba_first'
+                : 'verified_clean_photo';
       let resolvedPixelHash: string | undefined;
       const resolved = await resolveUniqueVerifiedCatalogImage({
         recordId: cleanId,
@@ -34017,9 +34702,9 @@ const handleBulkCompressOptimizeWebp = async (req: express.Request, res: express
 app.post('/api/v1/admin/site-images/compress-optimize', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
 app.post('/api/v1/admin/compress-optimize-images', (req, res) => void handleBulkCompressOptimizeWebp(req, res));
 
-// Authoritative Whole-Site Image Integrity & Real Duplicate Audit Endpoint
-// Checks exact URL, virtual-alias master target, sourceUrl, SHA-256 content hash, perceptual pixelHash, AND real disk existence!
-app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
+// Authoritative Whole-Site Image Integrity, Duplicate & Bad-Graphic/Screenshot Audit Endpoint
+// Checks exact URL, virtual-alias master target, sourceUrl, SHA-256 content hash, perceptual pixelHash, disk existence, AND synthetic spec cards / UI screenshots!
+app.get('/api/v1/admin/site-images/audit-integrity', async (_req, res) => {
   try {
     serverProductImageState = loadServerProductImageState(serverProductImageState, { skipDirectoryScan: true });
     const overrides = serverProductImageState?.overrides || {};
@@ -34033,6 +34718,7 @@ app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
     const byPixelHash = new Map<string, string[]>();
     const missingNoSourceIds: string[] = [];
     const missingHealPendingIds: string[] = [];
+    const diskFilesToAudit: Array<{ id: string; filePath: string }> = [];
 
     const pushBucket = (map: Map<string, string[]>, key: string, id: string) => {
       if (!key) return;
@@ -34068,6 +34754,8 @@ app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
           } else {
             missingNoSourceIds.push(id);
           }
+        } else if (dirSet.has(baseFn)) {
+          diskFilesToAudit.push({ id, filePath: path.join(UPLOADS_DIR, baseFn) });
         }
       }
 
@@ -34084,6 +34772,28 @@ app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
       const pxHash = String((ov as any).pixelHash || '').trim();
       if (pxHash && pxHash.length >= 12) {
         pushBucket(byPixelHash, pxHash, id);
+      }
+    }
+
+    // Fast cached Sharp scan for synthetic spec cards ("VERIFIED B2B EXPORT SPEC") & UI/payment screenshots
+    const badGraphicOrScreenshotIds: string[] = [];
+    const badGraphicReasonById: Record<string, string> = {};
+    for (let i = 0; i < diskFilesToAudit.length; i += 24) {
+      const batch = diskFilesToAudit.slice(i, i + 24);
+      const checked = await Promise.all(
+        batch.map(async entry => ({
+          id: entry.id,
+          res: await isDiskFileBadGraphicOrScreenshot(entry.filePath)
+        }))
+      );
+      for (const row of checked) {
+        if (!row.res.ok) {
+          badGraphicOrScreenshotIds.push(row.id);
+          badGraphicReasonById[row.id] =
+            row.res.reason === 'ui_screenshot_or_text_document'
+              ? 'UI screenshot / text document detected — replace with real product photo'
+              : 'Synthetic spec card / flat graphic detected — replace with real product photo';
+        }
       }
     }
 
@@ -34121,6 +34831,9 @@ app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
       duplicateIds: Array.from(duplicateIdsSet),
       duplicateCount: duplicateIdsSet.size,
       duplicateReasonById,
+      badGraphicOrScreenshotIds,
+      badGraphicOrScreenshotCount: badGraphicOrScreenshotIds.length,
+      badGraphicReasonById,
       missingNoSourceIds,
       missingNoSourceCount: missingNoSourceIds.length,
       missingHealPendingCount: missingHealPendingIds.length,
@@ -34134,13 +34847,171 @@ app.get('/api/v1/admin/site-images/audit-integrity', (_req, res) => {
   }
 });
 
-type ImageAutoPatchSourceMode = 'alibaba_first' | 'alibaba_only' | 'google_only';
+// POST /api/v1/admin/site-images/visual-candidates
+// Returns 12-20 disambiguated, watermark-free, high-resolution candidate photos so Admin can visually preview & pick the exact real photo!
+app.post('/api/v1/admin/site-images/visual-candidates', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const title = String(req.body?.title || '').trim();
+    const category = String(req.body?.category || '').trim();
+    const customQuery = String(req.body?.customQuery || '').trim();
+    const page = Math.max(1, Number(req.body?.page || 1));
+    const excludeAlibaba = req.body?.excludeAlibaba !== false;
+
+    if (!title && !customQuery) {
+      return res.status(400).json({ success: false, message: 'Title or custom query is required.' });
+    }
+
+    const { queryUsed, candidates } = await fetchDisambiguatedCleanPhotoCandidates({
+      title: title || customQuery,
+      category,
+      customQuery: customQuery || undefined,
+      page: page - 1,
+      limit: Math.min(24, Math.max(6, Number(req.body?.limit || 18))),
+      excludeAlibaba,
+      timeoutMs: 4500
+    });
+
+    return res.json({
+      success: true,
+      queryUsed,
+      page,
+      candidates: candidates.map(c => ({
+        url: c.url,
+        thumbUrl: c.thumbnailUrl || c.url,
+        thumbnailUrl: c.thumbnailUrl || c.url,
+        title: c.title || queryUsed,
+        source: /openverse/i.test(String(c.sourceDomain || '')) ? 'openverse' : 'bing_photo',
+        sourceDomain: c.sourceDomain || 'web',
+        width: c.width,
+        height: c.height
+      }))
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to fetch clean visual candidates.'
+    });
+  }
+});
+
+// POST /api/v1/admin/site-images/apply-picked-candidate
+// Downloads the admin-selected visual photo, converts to optimized WebP with Trade Heaven EXIF, saves locally, and permanently replaces the old file.
+app.post('/api/v1/admin/site-images/apply-picked-candidate', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const id = String(req.body?.id || req.body?.targetId || '').trim();
+    const title = String(req.body?.title || 'Commercial Product').trim();
+    const category = String(req.body?.category || 'General Wholesale').trim();
+    const candidateUrl = String(req.body?.candidateUrl || '').trim();
+    const currentUrl = String(req.body?.currentUrl || '').trim();
+
+    if (!id || !candidateUrl || !/^https?:\/\//i.test(candidateUrl)) {
+      return res.status(400).json({ success: false, message: 'Valid item id and candidateUrl are required.' });
+    }
+
+    const mirroredLocal = await mirrorExternalProductImageToLocalUploads({
+      externalUrl: candidateUrl,
+      productId: id,
+      productName: title,
+      category,
+      flushNow: true,
+      isManual: true,
+      skipBind: false
+    });
+
+    if (!mirroredLocal || !mirroredLocal.startsWith('/assets/uploads/')) {
+      return res.status(422).json({
+        success: false,
+        message: 'Could not download or convert that image. Please click another candidate thumbnail.'
+      });
+    }
+
+    const oldClean = stripUrlQueryBase(currentUrl);
+    const deletedOldUrls: string[] = [];
+    if (
+      oldClean &&
+      oldClean.startsWith('/assets/uploads/') &&
+      oldClean !== mirroredLocal &&
+      !isUploadUrlStillReferenced(oldClean)
+    ) {
+      const oldFn = path.basename(oldClean);
+      for (const p of [path.join(UPLOADS_DIR, oldFn), path.join(distUploadsStaticDir, oldFn)]) {
+        try {
+          if (fs.existsSync(p)) fs.unlinkSync(p);
+        } catch {}
+      }
+      deletedOldUrls.push(oldClean);
+      evictDeletedUploadFromCaches(oldClean, oldFn);
+    }
+
+    const meta = mirroredAssetMetaByLocalUrl.get(mirroredLocal);
+    const nowMs = Date.now();
+    const matchedListing = serverListingsStore.find(
+      (l: any) => l && (`prod-db-${l.id}` === id || String(l.id) === id)
+    );
+    if (matchedListing) {
+      matchedListing.image_url = mirroredLocal;
+      matchedListing.images = [mirroredLocal];
+    }
+    const matchedProduct = serverProductsStore.find((p: any) => p && p.id === id);
+    if (matchedProduct) {
+      matchedProduct.image = mirroredLocal;
+      matchedProduct.image_url = mirroredLocal;
+      matchedProduct.images = [mirroredLocal];
+    }
+    const matchedRfq = serverRfqsStore.find((r: any) => {
+      if (!r) return false;
+      const rid = typeof r.id === 'string' && r.id.startsWith('rfq-') ? r.id : `rfq-${r.id}`;
+      return rid === id || String(r.id) === id;
+    });
+    if (matchedRfq) {
+      matchedRfq.image = mirroredLocal;
+      matchedRfq.image_url = mirroredLocal;
+      matchedRfq.images = [mirroredLocal];
+    }
+    const fieldPath = String(req.body?.fieldPath || '').trim();
+    if (fieldPath) {
+      setNestedSiteContentValue(serverSiteContent, fieldPath, mirroredLocal);
+      (serverSiteContent as any).siteContentUpdatedAt = nowMs;
+      invalidateSiteContentResponseCache();
+      saveServerSiteContentToDisk();
+    }
+    invalidatePublicProductImagesCache();
+    if (matchedListing || matchedProduct) saveServerProductsToDisk();
+    if (matchedRfq) saveRfqMarketStoreToDisk();
+    scheduleSaveOverridesState(true);
+    updateFullCatalogSnapshotRecords([{ id, imageUrl: mirroredLocal, gallery: [mirroredLocal] }]);
+
+    return res.json({
+      success: true,
+      id,
+      newUrl: mirroredLocal,
+      oldUrl: currentUrl,
+      deletedOldUrls,
+      imageUpdatedAt: nowMs,
+      updatedAt: new Date(nowMs).toISOString(),
+      sourceUrl: candidateUrl,
+      imageContentHash: meta?.rawSha256,
+      pixelHash: meta?.pixelHash
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to apply selected candidate image.'
+    });
+  }
+});
+
+type ImageAutoPatchSourceMode = 'verified_clean_photo' | 'alibaba_first' | 'alibaba_only' | 'google_only';
 
 function normalizeImageAutoPatchSourceMode(raw: unknown): ImageAutoPatchSourceMode {
   const s = String(raw || '').trim().toLowerCase();
+  if (s === 'verified_clean_photo' || s === 'clean_photo' || s === 'clean' || s === 'verified_clean') return 'verified_clean_photo';
+  if (s === 'alibaba_first' || s === 'alibaba-first') return 'alibaba_first';
   if (s === 'alibaba_only' || s === 'alibaba-only' || s === 'alibaba') return 'alibaba_only';
   if (s === 'google_only' || s === 'google-only' || s === 'google') return 'google_only';
-  return 'alibaba_first';
+  return 'verified_clean_photo';
 }
 
 interface SiteImageAutoFixResultRow {

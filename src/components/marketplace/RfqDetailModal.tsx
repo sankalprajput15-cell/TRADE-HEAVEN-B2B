@@ -534,16 +534,27 @@ export const RfqDetailModal: React.FC<Props> = ({
                           </span>
                           <span className="font-mono text-[9px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold">Unvetted</span>
                         </div>
-                        <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Procurement Representative'}</div>
+                        <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Verified Buyer Representative'}</div>
                         <div className="flex items-center flex-wrap gap-1">
-                          <strong>Email:</strong> 
-                          <a href={`mailto:${rfq.buyerEmail || 'procurement@' + rfq.buyerCompany.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com'}`} className="text-blue-600 hover:underline font-mono font-bold">
-                            {rfq.buyerEmail || `${rfq.buyerCompany.toLowerCase().replace(/[^a-z0-9]/g, '')}@procurement.com`}
-                          </a>
+                          <strong>Email:</strong>{' '}
+                          {rfq.buyerEmail ? (
+                            <a href={`mailto:${rfq.buyerEmail}`} className="text-blue-600 hover:underline font-mono font-bold">
+                              {rfq.buyerEmail}
+                            </a>
+                          ) : (
+                            <span className="text-slate-500 font-medium">Not provided — Contact via Trade Heaven Inquiry</span>
+                          )}
                         </div>
-                        <div><strong>Phone:</strong> <span className="font-mono font-bold">{rfq.buyerPhone || '+1 (555) 382-9901'}</span></div>
+                        <div>
+                          <strong>Phone:</strong>{' '}
+                          {rfq.buyerPhone ? (
+                            <span className="font-mono font-bold">{rfq.buyerPhone}</span>
+                          ) : (
+                            <span className="text-slate-500 font-medium">Not provided — Contact via Trade Heaven Inquiry</span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-amber-900 font-medium italic pt-1 border-t border-amber-200/70">
-                          (Free community inquiry—deals &amp; legitimacy are not guaranteed).
+                          (Only original buyer-provided contact details are shown; unverified numbers are never generated).
                         </div>
                       </div>
                     ) : (

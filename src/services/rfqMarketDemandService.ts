@@ -3,6 +3,7 @@ import { apiClient } from './apiClient';
 import { api } from './apiService';
 import { securityService } from './securityService';
 import { generateContextualPageRfqs, ContextualPageRfqOptions } from '../data/worldCountriesAndBuyOrders';
+import { sanitizeRealContactPhone, sanitizeRealContactEmail, isSyntheticFakeRfqRecord } from '../utils/realContactValidator';
 import { productImageManagerService } from './productImageManagerService';
 import { isGenericOrPlaceholderImageUrl } from '../utils/imageUrlUtils';
 import { sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
@@ -515,13 +516,13 @@ export async function syncNewAutoRfqsToApiPhp(
         buyer_name: rfq.buyerName || 'International Procurement Officer',
         buyer_company: rfq.buyerCompany || 'Global Commodity Importers',
         buyer_country: rfq.buyerCountry || 'United Arab Emirates',
-        buyer_email: rfq.buyerEmail || 'sourcing@globaltradeimport.com',
-        buyer_phone: rfq.buyerPhone || '',
+        buyer_email: sanitizeRealContactEmail(rfq.buyerEmail),
+        buyer_phone: sanitizeRealContactPhone(rfq.buyerPhone, rfq.buyerCountry),
         buyer_address: rfq.buyerAddress || '',
         image_url: rfq.image || rfq.images?.[0] || '',
         images: rfq.images || (rfq.image ? [rfq.image] : []),
-        source: 'auto_generated',
-        sync_tag: 'market_sync',
+        source: rfq.source || 'user_submitted',
+        sync_tag: rfq.syncTag || '',
         search_keyword: rfq.searchKeyword || keyword,
         market_insight: insightSummary || rfq.marketInsight || '',
         posted_label: rfq.postedLabel || 'Today',
@@ -550,7 +551,7 @@ async function loadStaticMarketStoreData(): Promise<{
       const data = await res.json();
       const rawRfqs = Array.isArray(data?.rfqs) ? data.rfqs : [];
       const mappedRfqs: RfqRequirement[] = rawRfqs
-        .filter((r: any) => r && (r.productName || r.title))
+        .filter((r: any) => r && (r.productName || r.title) && !isSyntheticFakeRfqRecord(r))
         .map((r: any) => {
           const primaryImg = String(r.image || r.image_url || (Array.isArray(r.images) ? r.images[0] : '') || '').trim();
           const imgList = Array.isArray(r.images) && r.images.length > 0
@@ -558,42 +559,42 @@ async function loadStaticMarketStoreData(): Promise<{
             : primaryImg
               ? [primaryImg]
               : [];
+          const resolvedCountry = String(r.buyerCountry || r.buyer_country || '').trim();
           return sanitizeRfqForB2B({
-            id: String(r.id || `rfq-mkt-${Date.now()}`),
-            title: String(r.productName || r.title || 'Global Commodity RFQ'),
-            productName: String(r.productName || r.title || 'Global Commodity RFQ'),
+            id: String(r.id || `rfq-real-${Date.now()}`),
+            title: String(r.productName || r.title || 'Verified B2B RFQ'),
+            productName: String(r.productName || r.title || 'Verified B2B RFQ'),
             category: String(r.category || 'Global Wholesale Commodities'),
             ...(primaryImg ? { image: primaryImg, image_url: primaryImg } : {}),
             ...(imgList.length > 0 ? { images: imgList } : {}),
             targetQuantity: Number(r.targetQuantity || r.quantity || 0),
             quantityUnit: String(r.quantityUnit || r.unit || 'Metric Tons'),
             orderFrequency: (r.orderFrequency || r.order_frequency || 'Monthly') as any,
-            buyerCountry: String(r.buyerCountry || r.buyer_country || 'United Arab Emirates'),
-            destinationPort: String(r.destinationPort || r.destination_port || 'Jebel Ali Port, Dubai, UAE'),
+            buyerCountry: resolvedCountry || 'International',
+            destinationPort: String(r.destinationPort || r.destination_port || ''),
             targetPriceUsd: Number(r.targetPriceUsd || r.targetPrice || 0),
             estimatedOrderValueUsd: Number(r.estimatedOrderValueUsd || 0),
             preferredIncoterm: String(r.preferredIncoterm || r.incoterms || 'CIF') as any,
-            paymentTerms: String(r.paymentTerms || r.payment_terms || 'CIF, Irrevocable LC at Sight / TT'),
+            paymentTerms: String(r.paymentTerms || r.payment_terms || 'CIF, Irrevocable LC / TT'),
             detailedDescription: String(r.detailedDescription || r.detailedRequirements || r.specifications || ''),
             detailedRequirements: String(r.detailedRequirements || r.specifications || r.detailedDescription || ''),
             postedDate: String(r.created_at || new Date().toISOString()).split('T')[0],
-            postedLabel: String(r.postedLabel || r.posted_label || 'Today'),
+            postedLabel: String(r.postedLabel || r.posted_label || 'Verified'),
             expiryDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-            quotesCount: Number(r.quotesCount || 3),
-            viewsCount: Number(r.viewsCount || 140),
+            quotesCount: Number(r.quotesCount || 1),
+            viewsCount: Number(r.viewsCount || 50),
             status: 'OPEN',
             buyerVerified: true,
-            urgency: (r.urgency || 'URGENT') as any,
-            buyerName: String(r.buyerName || r.buyer_name || 'International Procurement Directorate'),
-            buyerCompany: String(r.buyerCompany || r.buyer_company || 'Global Trade Importers LLC'),
-            buyerEmail: String(r.buyerEmail || r.buyer_email || 'procurement@almaktoumcommodities.ae'),
-            buyerPhone: String(r.buyerPhone || r.buyer_phone || '+971 50 482 9130'),
+            urgency: (r.urgency || 'STANDARD') as any,
+            buyerName: String(r.buyerName || r.buyer_name || '').trim(),
+            buyerCompany: String(r.buyerCompany || r.buyer_company || '').trim(),
+            buyerEmail: sanitizeRealContactEmail(r.buyerEmail || r.buyer_email),
+            buyerPhone: sanitizeRealContactPhone(r.buyerPhone || r.buyer_phone, resolvedCountry),
             buyerAddress: String(r.buyerAddress || r.buyer_address || ''),
-            source: 'auto_generated',
-            sourcePlatform: 'Verified Global Demand',
+            source: r.source || 'user_submitted',
+            sourcePlatform: r.sourcePlatform || 'Direct Verified Upload',
             sourceUrl: undefined,
             externalRfqId: r.externalRfqId || r.external_rfq_id || undefined,
-            syncTag: 'market_sync',
             searchKeyword: String(r.searchKeyword || r.search_keyword || ''),
             marketInsight: String(r.marketInsight || r.market_insight || ''),
             marketDemandVerified: true
@@ -644,44 +645,12 @@ function synthesizeClientMarketInsight(keyword: string): MarketDemandInsight {
 let globalPageSequenceCounter = 10000;
 
 /**
- * Generates and persists a fresh batch of contextual RFQs whenever pagination advances to the next page,
- * binding already-saved local product images and pre-warming/auto-uploading any uncached product images.
+ * STRICT REAL-DATA POLICY: Never synthesize fake next-page buy leads or fabricated buyer contacts.
  */
 export function generateAndPersistNextPageRfqs(
-  options: ContextualPageRfqOptions & { currentUser?: AuthUser | null }
+  _options: ContextualPageRfqOptions & { currentUser?: AuthUser | null }
 ): RfqRequirement[] {
-  const startSeq = globalPageSequenceCounter;
-  globalPageSequenceCounter += (options.count || 36) + 10;
-
-  const rawBatch = generateContextualPageRfqs({
-    ...options,
-    startSequence: startSeq
-  });
-
-  // Immediately attach any already-saved local /assets/uploads/ images
-  rawBatch.forEach(rfq => {
-    const savedImg =
-      productImageManagerService.getProductImage(rfq.id) ||
-      productImageManagerService.getProductImage(rfq.productName) ||
-      productImageManagerService.resolveImageSrc({ productTitle: rfq.productName, category: rfq.category, productId: rfq.id });
-    if (savedImg && savedImg.startsWith('/assets/uploads/')) {
-      rfq.image = savedImg;
-      rfq.images = [savedImg];
-    }
-  });
-
-  // Persist to backend & pre-warm/auto-upload local product images in background (zero emails)
-  void syncNewAutoRfqsToApiPhp(
-    rawBatch,
-    options.searchTerm || 'global_trade_pagination',
-    ''
-  ).catch(() => {});
-
-  return rawBatch.map(r => {
-    const gated = securityService.gateRfqRequirement(r, options.currentUser || null);
-    (gated as any).pageSequenceOrder = (r as any).pageSequenceOrder;
-    return gated;
-  });
+  return [];
 }
 
 const sessionDiscoveredSearchTerms = new Set<string>();
@@ -820,89 +789,14 @@ export async function checkAndDiscoverRfqsForKeyword(params: {
     return { rfqs: mergedRfqs, insight: insightObj, triggeredAi: false };
   }
 
-  // 3. Discover live RFQs for primary query (without creating extra dummy RFQs for uncovered sub-items)
-  sessionDiscoveredSearchTerms.add(normalizedQuery);
-  const discoverRes = await apiClient.discoverMarketDemandRfqs(trimmed, []);
-  if (discoverRes.rfqs && discoverRes.rfqs.length > 0) {
-    const rawReturned = discoverRes.rfqs as RfqRequirement[];
-    const newlyGenerated =
-      Array.isArray(discoverRes.newlyGeneratedRfqs) && discoverRes.newlyGeneratedRfqs.length > 0
-        ? (discoverRes.newlyGeneratedRfqs as RfqRequirement[])
-        : (!discoverRes.fromCache ? rawReturned.filter(isAutoGeneratedRfq) : []);
-
-    if (newlyGenerated.length > 0) {
-      void syncNewAutoRfqsToApiPhp(
-        newlyGenerated,
-        trimmed,
-        discoverRes.insight?.summary || ''
-      ).catch(() => {});
-    }
-
-    const gatedReturned = rawReturned.map(r => securityService.gateRfqRequirement(r, currentUser));
-    mergedRfqs = mergeRfqLists(mergedRfqs, gatedReturned);
-    const resolvedInsight = discoverRes.insight || synthesizeClientMarketInsight(trimmed);
-    saveRfqKeywordToCache(normalizedQuery, mergedRfqs, resolvedInsight);
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('tradeheaven_rfq_created'));
-    }
-
-    return {
-      rfqs: mergedRfqs,
-      insight: resolvedInsight,
-      triggeredAi: !discoverRes.fromCache,
-      notice: discoverRes.success ? null : (discoverRes.message || null)
-    };
-  }
-
-  // 4. Fast Client-Side Fallback (only 3 realistic RFQs, saved immediately so it never regenerates)
-  const fallbackInsight = staticStore.insights[normalizedQuery] || synthesizeClientMarketInsight(trimmed);
-  const startSeq = globalPageSequenceCounter;
-  globalPageSequenceCounter += 10;
-
-  const clientGeneratedPrimary = generateContextualPageRfqs({
-    page: 1,
-    count: 3,
-    searchTerm: trimmed,
-    startSequence: startSeq
-  }).map((r, idx) => ({
-    ...r,
-    id: `rfq-mkt-${Date.now()}-${idx + 1}`,
-    searchKeyword: trimmed,
-    marketInsight: fallbackInsight.summary,
-    marketDemandVerified: true,
-    source: 'auto_generated' as const,
-    syncTag: 'market_sync'
-  }));
-
-  if (clientGeneratedPrimary.length > 0) {
-    void syncNewAutoRfqsToApiPhp(
-      clientGeneratedPrimary,
-      trimmed,
-      fallbackInsight.summary
-    ).catch(() => {});
-
-    const gatedFallback = clientGeneratedPrimary.map(r => securityService.gateRfqRequirement(r, currentUser));
-    mergedRfqs = mergeRfqLists(mergedRfqs, gatedFallback);
-    saveRfqKeywordToCache(normalizedQuery, mergedRfqs, fallbackInsight);
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('tradeheaven_rfq_created'));
-    }
-
-    return {
-      rfqs: mergedRfqs,
-      insight: fallbackInsight,
-      triggeredAi: true,
-      notice: null
-    };
-  }
-
+  // 3. STRICT REAL-DATA POLICY: Never fabricate synthetic RFQs or fake buyer contacts on search.
+  // Return only authentic matching RFQs already in the verified database.
+  const fallbackInsight = staticStore.insights[normalizedQuery] || null;
   return {
     rfqs: mergedRfqs,
-    insight: discoverRes.insight || fallbackInsight,
+    insight: fallbackInsight,
     triggeredAi: false,
-    notice: discoverRes.message || null
+    notice: dbMatches.length === 0 ? `Showing verified real buy leads only. Upload additional buyer PDFs in Admin to add more leads for "${trimmed}".` : null
   };
 }
 

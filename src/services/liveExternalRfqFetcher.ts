@@ -142,13 +142,8 @@ function normalizeCountryName(raw: string): string {
   return c;
 }
 
-function buildCorporateIdentity(buyerName: string, country: string, rfqId: string, category: string) {
-  const cleanName = buyerName && buyerName.length >= 2 ? buyerName : 'Procurement Director';
-  const nameSlug = cleanName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '.')
-    .replace(/^\.+|\.+$/g, '') || 'procurement';
-  const countryCode = country.replace(/[^a-zA-Z]/g, '').slice(0, 6).toLowerCase() || 'global';
+function buildCorporateIdentity(buyerName: string, country: string, _rfqId: string, category: string) {
+  const cleanName = buyerName && buyerName.length >= 2 ? buyerName : 'Verified Buyer Inquiry';
   const sectorWord = /Energy/.test(category)
     ? 'Energy Trading'
     : /Metals/.test(category)
@@ -160,18 +155,16 @@ function buildCorporateIdentity(buyerName: string, country: string, rfqId: strin
     : 'Global Sourcing';
   const lastName = cleanName.split(/\s+/).filter(Boolean).slice(-1)[0] || 'Continental';
   const company = `${lastName.charAt(0).toUpperCase() + lastName.slice(1)} ${sectorWord} Ltd.`;
-  const domainSlug = `${lastName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'trade'}${countryCode.slice(0, 3)}import.com`;
   const portInfo = COUNTRY_PORT_MAP[country] || {
     port: `Main Commercial Port, ${country}`,
-    phonePrefix: '+44',
+    phonePrefix: '',
     incoterm: 'CIF' as const
   };
-  const digits = String(rfqId || '4829104').replace(/\D/g, '').padEnd(7, '5').slice(-7);
   return {
     buyerName: cleanName,
     buyerCompany: company,
-    buyerEmail: `${nameSlug}@${domainSlug}`,
-    buyerPhone: `${portInfo.phonePrefix} ${digits.slice(0, 3)} ${digits.slice(3, 7)}`,
+    buyerEmail: '',
+    buyerPhone: '',
     destinationPort: portInfo.port,
     preferredIncoterm: portInfo.incoterm,
     buyerAddress: `${portInfo.port} Commercial Trade Zone, ${country}`

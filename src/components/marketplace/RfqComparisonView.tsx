@@ -728,25 +728,25 @@ export const RfqComparisonView: React.FC<Props> = ({
                           <div className="flex items-center gap-2 truncate">
                             <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="font-bold truncate">
-                              {canViewDirectContact ? (activeRfq.buyerName || 'Procurement Director') : 'Daniel Al-Mansoor'}
+                              {canViewDirectContact ? (activeRfq.buyerName || 'Verified Buyer Representative') : 'Protected Buyer Name'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 truncate">
                             <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="font-semibold truncate">
-                              {canViewDirectContact ? (activeRfq.buyerCompany || 'Global Trading Corp') : 'Emirates Fresh Imports LLC'}
+                              {canViewDirectContact ? (activeRfq.buyerCompany || 'Verified Buyer Company') : 'Protected Company Name'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 truncate">
                             <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="font-mono truncate">
-                              {canViewDirectContact ? (activeRfq.buyerPhone || '+1 312 555 0194') : '+971 50 482 1900'}
+                              {canViewDirectContact ? (activeRfq.buyerPhone || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 truncate">
                             <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="font-mono truncate">
-                              {canViewDirectContact ? (activeRfq.buyerEmail || 'procurement@buyer.com') : 'sourcing@emiratesimports.ae'}
+                              {canViewDirectContact ? (activeRfq.buyerEmail || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 truncate sm:col-span-2">
@@ -754,7 +754,7 @@ export const RfqComparisonView: React.FC<Props> = ({
                             <span className="truncate">
                               {canViewDirectContact
                                 ? (activeRfq.buyerAddress || `${activeRfq.destinationPort || 'Trade Zone'}, ${activeRfq.buyerCountry}`)
-                                : 'Plot 42, Jebel Ali Free Zone, Dubai, UAE'}
+                                : 'Protected Buyer Address'}
                             </span>
                           </div>
                         </div>

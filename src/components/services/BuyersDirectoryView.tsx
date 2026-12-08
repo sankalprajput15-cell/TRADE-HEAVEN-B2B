@@ -10,7 +10,7 @@ import { PaginationControls } from '../common/PaginationControls';
 import { SearchRegistrationGate } from '../common/SearchAutoSuggestDropdown';
 import { isPaidEntity } from '../../services/freeLeadService';
 import { CountryFlag } from '../common/CountryFlag';
-import { WORLD_COUNTRIES_LIST, generateRandomGo4WorldBuyers } from '../../data/worldCountriesAndBuyOrders';
+import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
 import { productImageManagerService } from '../../services/productImageManagerService';
 import { isGenericOrPlaceholderImageUrl } from '../../utils/imageUrlUtils';
 import { 
@@ -157,11 +157,17 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     return () => { isMounted = false; };
   }, [currentUser]);
 
-  const handleLoadRandomBuyers = () => {
-    const seed = Math.floor(Math.random() * 500) + 1;
-    const randomBatch = generateRandomGo4WorldBuyers(24, seed);
-    setBuyers(prev => [...randomBatch, ...prev]);
-    setCurrentPage(1);
+  const handleRefreshVerifiedBuyers = () => {
+    setIsLoading(true);
+    api.getBuyers(currentUser)
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setBuyers(data);
+        }
+        setCurrentPage(1);
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
   };
 
   const filtered = buyers.filter(b => {
@@ -217,11 +223,11 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={handleLoadRandomBuyers}
+            onClick={handleRefreshVerifiedBuyers}
             className="px-4 py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center justify-center gap-2 border border-emerald-300 shadow-2xs transition-all cursor-pointer"
           >
             <RefreshCw className="w-4 h-4 text-emerald-600" />
-            <span>Load Random Global Buyers</span>
+            <span>Refresh Verified Buyers</span>
           </button>
 
           {onOpenCreateRfq && (

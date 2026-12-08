@@ -1,5 +1,6 @@
 import { METRICS_DERIVED_RFQS } from './b2bTradeMetrics';
 import { MAPPED_CATALOG_DERIVED_RFQS, MAPPED_CATALOG_DERIVED_PRODUCTS, MAPPED_CATALOG_DATABASE } from './mappedCatalogDatabase';
+import { sanitizeRealContactPhone, sanitizeRealContactEmail } from '../utils/realContactValidator';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 import { 
@@ -4488,9 +4489,8 @@ export const MOCK_COMPANIES: CompanyProfile[] = [
   }
 ];
 
-export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
+const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
   ...GLOBAL_LEATHER_BELT_BUYER_PROFILES,
-  ...GO4WORLD_STYLE_BUYERS,
   ...AVOCADO_LEADS_BUYER_PROFILES,
   ...GLOBAL_RICE_BUYERS,
   ...FROZEN_BROCCOLI_BUYERS,
@@ -4498,19 +4498,6 @@ export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
   ...TH_LOBSTER_BUYERS,
   ...GLOBAL_SUNFLOWER_OIL_BUYER_PROFILES,
   ...GLOBAL_EEC_POLAND_BUYER_PROFILES,
-  ...GLOBAL_JET_FUEL_BUYER_PROFILES,
-  ...GLOBAL_ESPO_BUYER_PROFILES,
-  ...GLOBAL_COPPER_POWDER_BUYER_PROFILES,
-  ...GLOBAL_USED_CLOTHES_BUYER_PROFILES,
-  ...GLOBAL_JAM_BUYER_PROFILES,
-  ...GLOBAL_SEAFOOD_BUYER_PROFILES,
-  ...GLOBAL_COAL_BUYER_PROFILES,
-  ...GLOBAL_GOLD_BUYER_PROFILES,
-  ...GLOBAL_METAL_SCRAP_BUYER_PROFILES,
-  ...GLOBAL_CASHEW_BUYER_PROFILES,
-  ...GLOBAL_VANILLA_BUYER_PROFILES,
-  ...GLOBAL_EXCAVATOR_BUYER_PROFILES,
-  ...GLOBAL_WELDER_MACHINE_BUYER_PROFILES,
   ...GLOBAL_CONVEYOR_BELT_BUYER_PROFILES,
   ...GLOBAL_TURBINE_BUYER_PROFILES,
   ...GLOBAL_US_ENTERPRISES_BUYER_PROFILES,
@@ -6105,6 +6092,12 @@ export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
 
   }
 ];
+
+export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = RAW_MOCK_BUYER_PROFILES.map((buyer) => ({
+  ...buyer,
+  contactPhone: sanitizeRealContactPhone(buyer.contactPhone, buyer.country),
+  contactEmail: sanitizeRealContactEmail(buyer.contactEmail)
+}));
 
 const BASE_MOCK_PRODUCTS: Product[] = [
   {
@@ -13071,41 +13064,24 @@ const GLOBAL_FERTILIZER_RFQS: RfqRequirement[] = [
 ];
 
 const RAW_UNORDERED_RFQS: RfqRequirement[] = [
-  ...GLOBAL_LEATHER_BELT_RFQS,
-  ...GO4WORLD_STYLE_BUY_ORDERS,
-  ...AVOCADO_LEADS_RFQS,
-  ...GLOBAL_FERTILIZER_RFQS,
-  ...GLOBAL_BAMBOO_STICKS_RFQS,
-  ...GLOBAL_RICE_RFQS,
-  ...FROZEN_BROCCOLI_RFQS,
-  ...TH_RICE_HUSK_RFQS,
-  ...TH_LOBSTER_RFQS,
-  ...GLOBAL_SUNFLOWER_OIL_RFQS,
-  ...GLOBAL_EEC_POLAND_RFQS,
-  ...GLOBAL_JET_FUEL_RFQS,
-  ...GLOBAL_ESPO_RFQS,
-  ...GLOBAL_COPPER_POWDER_RFQS,
-  ...GLOBAL_USED_CLOTHES_RFQS,
-  ...GLOBAL_JAM_RFQS,
-  ...GLOBAL_SEAFOOD_RFQS,
-  ...GLOBAL_COAL_RFQS,
-  ...GLOBAL_GOLD_RFQS,
-  ...GLOBAL_METAL_SCRAP_RFQS,
-  ...GLOBAL_CASHEW_RFQS,
-  ...GLOBAL_VANILLA_RFQS,
-  ...GLOBAL_EXCAVATOR_RFQS,
-  ...GLOBAL_WELDER_MACHINE_RFQS,
-  ...GLOBAL_CONVEYOR_BELT_RFQS,
-  ...GLOBAL_TURBINE_RFQS,
   ...GLOBAL_US_ENTERPRISES_RFQS,
   ...GLOBAL_HOTEL_SUPPLIES_RFQS,
+  ...FROZEN_BROCCOLI_RFQS,
+  ...TH_LOBSTER_RFQS,
+  ...TH_RICE_HUSK_RFQS,
+  ...AVOCADO_LEADS_RFQS,
+  ...GLOBAL_SUNFLOWER_OIL_RFQS,
+  ...GLOBAL_RICE_RFQS,
+  ...GLOBAL_EEC_POLAND_RFQS,
+  ...GLOBAL_LEATHER_BELT_RFQS,
+  ...GLOBAL_BAMBOO_STICKS_RFQS,
+  ...GLOBAL_CONVEYOR_BELT_RFQS,
+  ...GLOBAL_TURBINE_RFQS,
   ...GLOBAL_TIRES_RFQS,
   ...GLOBAL_GERMANIUM_RFQS,
-  ...GLOBAL_BAMBOO_STICKS_RFQS,
   ...GLOBAL_SPECIALTY_PROCUREMENT_RFQS,
-  ...MAPPED_CATALOG_DERIVED_RFQS,
-  ...BASE_MOCK_RFQS,
-  ...METRICS_DERIVED_RFQS
+  ...GLOBAL_FERTILIZER_RFQS,
+  ...BASE_MOCK_RFQS
 ];
 
 // Group by category and round-robin interleave so every page displays a diverse cross-section of global trade
@@ -13117,18 +13093,11 @@ function interleaveRfqsByIndustry(rfqList: RfqRequirement[]): RfqRequirement[] {
 
   const buckets = new Map<string, RfqRequirement[]>();
   
-  distinctRfqs.forEach((r, i) => {
-    // Ensure 100% complete contact details
-    if (!r.buyerEmail || r.buyerEmail === 'undefined' || !r.buyerPhone || r.buyerPhone === 'undefined') {
-      const cleanName = (r.buyerName || 'Buyer Contact').toLowerCase().replace(/[^a-z]/g, '.');
-      const cleanComp = (r.buyerCompany || 'Global Sourcing Corp').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (!r.buyerEmail || r.buyerEmail === 'undefined') {
-        r.buyerEmail = `${cleanName}@${cleanComp || 'tradeglobal'}.com`;
-      }
-      if (!r.buyerPhone || r.buyerPhone === 'undefined' || r.buyerPhone.trim() === '') {
-        r.buyerPhone = `+1 800 ${Math.floor(200 + (i * 17) % 700)} ${Math.floor(1000 + (i * 37) % 8999)}`;
-      }
-    }
+  distinctRfqs.forEach((r) => {
+    // STRICT REAL-CONTACT POLICY: Validate real contacts only; strip fake/placeholder/mismatched
+    // phone numbers & emails and NEVER invent or fabricate replacement contact details.
+    r.buyerPhone = sanitizeRealContactPhone(r.buyerPhone, r.buyerCountry);
+    r.buyerEmail = sanitizeRealContactEmail(r.buyerEmail);
 
     const ov =
       VERIFIED_BACKUP_OVERRIDES[r.id] ||

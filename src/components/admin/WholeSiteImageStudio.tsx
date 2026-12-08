@@ -25,11 +25,14 @@ import {
   RotateCcw,
   Globe,
   Eraser,
-  Minimize2
+  Minimize2,
+  Sparkles,
+  Image as ImageIcon
 } from 'lucide-react';
 import { ActiveView, Product, RfqRequirement } from '../../types';
 import { AdminQuickImageInspectorModal } from './AdminQuickImageInspectorModal';
 import { ImageEditingOverlay } from './ImageEditingOverlay';
+import { VisualPhotoPickerModal } from './VisualPhotoPickerModal';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { CATEGORIES_TREE, MOCK_PRODUCTS, MOCK_RFQS } from '../../data/mockData';
 import {
@@ -213,8 +216,9 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState<boolean>(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState<boolean>(false);
   const [inspectingItem, setInspectingItem] = useState<UnifiedSiteImageItem | null>(null);
+  const [visualPickingItem, setVisualPickingItem] = useState<UnifiedSiteImageItem | null>(null);
   const [croppingItem, setCroppingItem] = useState<UnifiedSiteImageItem | null>(null);
-  const [autoPatchSourceMode, setAutoPatchSourceMode] = useState<ImageAutoPatchSourceMode>('alibaba_first');
+  const [autoPatchSourceMode, setAutoPatchSourceMode] = useState<ImageAutoPatchSourceMode>('verified_clean_photo');
   const [showRepatchPanel, setShowRepatchPanel] = useState<boolean>(false);
   const [repatchScope, setRepatchScope] = useState<'ALL' | 'FILTERED'>('ALL');
   const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
@@ -296,10 +300,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     duplicateIds: Set<string>;
     duplicateReasonById: Record<string, string>;
     missingNoSourceIds: Set<string>;
+    badGraphicIds: Set<string>;
+    badGraphicReasonById: Record<string, string>;
   }>({
     duplicateIds: new Set(),
     duplicateReasonById: {},
-    missingNoSourceIds: new Set()
+    missingNoSourceIds: new Set(),
+    badGraphicIds: new Set(),
+    badGraphicReasonById: {}
   });
 
   // Single-row & Selected-rows hidden file pickers
@@ -383,7 +391,16 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
             integrityRes.value.duplicateReasonById && typeof integrityRes.value.duplicateReasonById === 'object'
               ? integrityRes.value.duplicateReasonById
               : {},
-          missingNoSourceIds: new Set<string>(Array.isArray(integrityRes.value.missingNoSourceIds) ? integrityRes.value.missingNoSourceIds : [])
+          missingNoSourceIds: new Set<string>(Array.isArray(integrityRes.value.missingNoSourceIds) ? integrityRes.value.missingNoSourceIds : []),
+          badGraphicIds: new Set<string>(
+            Array.isArray(integrityRes.value.badGraphicOrScreenshotIds)
+              ? integrityRes.value.badGraphicOrScreenshotIds
+              : []
+          ),
+          badGraphicReasonById:
+            integrityRes.value.badGraphicReasonById && typeof integrityRes.value.badGraphicReasonById === 'object'
+              ? integrityRes.value.badGraphicReasonById
+              : {}
         });
       }
 
@@ -849,6 +866,11 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         item.type !== 'HERO_SLIDE' &&
         !sessionChanges[item.id] &&
         serverIntegrityAudit.missingNoSourceIds.has(item.id);
+      const isBadGraphicOrScreenshot =
+        item.type !== 'SITE_ASSET' &&
+        item.type !== 'HERO_SLIDE' &&
+        !sessionChanges[item.id] &&
+        serverIntegrityAudit.badGraphicIds.has(item.id);
       const isOptionalEmptySiteAsset = item.type === 'SITE_ASSET' && !u;
       const isMismatched =
         item.type !== 'SITE_ASSET' &&
@@ -859,6 +881,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
         (!u ||
           isThumbMarkedBroken ||
           isMissingOnServerNoSource ||
+          isBadGraphicOrScreenshot ||
           isMismatched ||
           isGenericOrPlaceholderImageUrl(u) ||
           isSyntheticSpecCardOrPlaceholder(u) ||
@@ -872,11 +895,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
             ? 'Missing image'
             : isThumbMarkedBroken || isMissingOnServerNoSource
               ? 'Broken / missing file on server'
-              : isMismatched
-                ? 'Cross-category subject mismatch'
-                : isGenericOrPlaceholderImageUrl(u) || isSyntheticSpecCardOrPlaceholder(u)
-                  ? 'Placeholder / synthetic card image'
-                  : 'External URL (not stored on server)'
+              : isBadGraphicOrScreenshot
+                ? serverIntegrityAudit.badGraphicReasonById[item.id] || 'Synthetic spec card or UI screenshot'
+                : isMismatched
+                  ? 'Cross-category subject mismatch'
+                  : isGenericOrPlaceholderImageUrl(u) || isSyntheticSpecCardOrPlaceholder(u)
+                    ? 'Placeholder / synthetic card image'
+                    : 'External URL (not stored on server)'
         };
       }
 
@@ -1558,16 +1583,26 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     }
   };
 
-  // Single-row Auto-Fix (100% Zero-Skip: Alibaba First → Google → Verified Category Photo)
+  // Single-row Auto-Fix (Verified Clean Photo default, or Alibaba / Google when selected)
   const handleAutoFixSingle = async (
     item: UnifiedSiteImageItem,
     overrideSourceMode?: ImageAutoPatchSourceMode
   ) => {
     const requestedMode = overrideSourceMode || autoPatchSourceMode;
-    const activeMode: ImageAutoPatchSourceMode = requestedMode === 'google_only' ? 'google_only' : 'alibaba_first';
+    const activeMode: ImageAutoPatchSourceMode =
+      requestedMode === 'google_only'
+        ? 'google_only'
+        : requestedMode === 'alibaba_first' || requestedMode === 'alibaba_only'
+          ? requestedMode
+          : 'verified_clean_photo';
     setBusyRowIds(prev => ({
       ...prev,
-      [item.id]: activeMode === 'google_only' ? 'Google...' : 'Auto-fixing...'
+      [item.id]:
+        activeMode === 'google_only'
+          ? 'Google...'
+          : activeMode === 'verified_clean_photo'
+            ? 'Clean Photo...'
+            : 'Auto-fixing...'
     }));
     setBannerNotice(null);
     try {
@@ -1642,7 +1677,11 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
     if (targets.length === 0 || localUploadProgress?.active) return;
     const requestedSourceMode = opts?.sourceMode ?? autoPatchSourceMode;
     const effectiveSourceMode: ImageAutoPatchSourceMode =
-      requestedSourceMode === 'google_only' ? 'google_only' : 'alibaba_first';
+      requestedSourceMode === 'google_only'
+        ? 'google_only'
+        : requestedSourceMode === 'alibaba_first' || requestedSourceMode === 'alibaba_only'
+          ? requestedSourceMode
+          : 'verified_clean_photo';
     const effectiveForceRepatch = opts?.forceRepatch ?? true;
     setBannerNotice(null);
     setShowRepatchPanel(false);
@@ -1922,6 +1961,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   }, [allItems, filteredItems, repatchScope]);
 
   const sourceModeShortLabel = (mode: ImageAutoPatchSourceMode): string => {
+    if (mode === 'verified_clean_photo') return 'Verified Clean Photo';
     if (mode === 'google_only') return 'Google / Web First';
     return 'Alibaba First → Google';
   };
@@ -1973,15 +2013,16 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Auto-Fetch Source Priority Selector (100% Zero-Skip) */}
+            {/* Auto-Fetch Source Priority Selector (Verified Clean Photo default — blocks screenshots & watermarks) */}
             <div
-              className="inline-flex items-center rounded-md border border-orange-200 bg-orange-50/70 p-0.5"
-              title="Choose primary image source (automatically cascades to guaranteed real category photos — never skips)"
+              className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50/70 p-0.5"
+              title="Choose photo matching strategy: Verified Clean Photo uses smart B2B disambiguation and blocks screenshots, spec cards, and watermarks"
             >
               {(
                 [
-                  { id: 'alibaba_first', label: 'Alibaba First → Google' },
-                  { id: 'google_only', label: 'Google / Web First' }
+                  { id: 'verified_clean_photo', label: 'Verified Clean Photo' },
+                  { id: 'alibaba_first', label: 'Alibaba → Clean' },
+                  { id: 'google_only', label: 'Web Search' }
                 ] as Array<{ id: ImageAutoPatchSourceMode; label: string }>
               ).map(opt => (
                 <button
@@ -1991,9 +2032,11 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   onClick={() => setAutoPatchSourceMode(opt.id)}
                   className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                     autoPatchSourceMode === opt.id
-                      ? opt.id === 'google_only'
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'bg-orange-600 text-white shadow-2xs'
+                      ? opt.id === 'verified_clean_photo'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : opt.id === 'google_only'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'bg-orange-600 text-white shadow-2xs'
                       : 'text-slate-700 hover:bg-white/80'
                   }`}
                 >
@@ -2239,7 +2282,16 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               {/* Source strategy selector */}
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold text-slate-700">Source:</span>
-                <div className="inline-flex flex-wrap rounded-md border border-orange-300 bg-white p-0.5">
+                <div className="inline-flex flex-wrap rounded-md border border-emerald-300 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAutoPatchSourceMode('verified_clean_photo')}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      autoPatchSourceMode === 'verified_clean_photo' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    Verified Clean Photo (Recommended)
+                  </button>
                   <button
                     type="button"
                     onClick={() => setAutoPatchSourceMode('alibaba_first')}
@@ -2247,7 +2299,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       autoPatchSourceMode === 'alibaba_first' ? 'bg-orange-600 text-white' : 'text-slate-700 hover:bg-orange-50'
                     }`}
                   >
-                    Alibaba First → Google Auto
+                    Alibaba → Clean
                   </button>
                   <button
                     type="button"
@@ -2256,7 +2308,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       autoPatchSourceMode === 'google_only' ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-blue-50'
                     }`}
                   >
-                    Google / Web First
+                    Web Search
                   </button>
                 </div>
               </div>
@@ -2481,6 +2533,22 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 type="button"
                 disabled={Boolean(localUploadProgress?.active)}
                 onClick={() => {
+                  setAutoPatchSourceMode('verified_clean_photo');
+                  void runBatchAutoFix(filteredPatchableItems, {
+                    sourceMode: 'verified_clean_photo',
+                    forceRepatch: true
+                  });
+                }}
+                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items using Verified Clean Photo (blocks screenshots, purple cards & watermarks)`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Clean Photo Fix ({filteredPatchableItems.length})</span>
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(localUploadProgress?.active)}
+                onClick={() => {
                   setAutoPatchSourceMode('alibaba_first');
                   void runBatchAutoFix(filteredPatchableItems, {
                     sourceMode: 'alibaba_first',
@@ -2488,7 +2556,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   });
                 }}
                 className="px-2.5 py-1 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items from Alibaba first with automatic Google & verified fallback`}
+                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items from Alibaba first with Clean Photo fallback`}
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Patch {activeFilterLabel} from Alibaba ({filteredPatchableItems.length})</span>
@@ -2504,26 +2572,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   });
                 }}
                 className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items directly from Google / Web`}
+                title={`Patch all ${filteredPatchableItems.length} ${activeFilterLabel} items directly from Web Photo Search`}
               >
                 <Globe className="w-3 h-3" />
-                <span>Patch {activeFilterLabel} from Google ({filteredPatchableItems.length})</span>
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(localUploadProgress?.active)}
-                onClick={() => {
-                  setAutoPatchSourceMode('alibaba_first');
-                  void runBatchAutoFix(filteredPatchableItems, {
-                    sourceMode: 'alibaba_first',
-                    forceRepatch: true
-                  });
-                }}
-                className="px-2.5 py-1 rounded-md bg-[#0F294D] hover:bg-blue-900 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                title={`Try Alibaba first, then fall back to Google for all ${filteredPatchableItems.length} ${activeFilterLabel} items`}
-              >
-                <Wand2 className="w-3 h-3" />
-                <span>Alibaba → Google</span>
+                <span>Web Search ({filteredPatchableItems.length})</span>
               </button>
             </div>
           </div>
@@ -2703,6 +2755,26 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                 type="button"
                 disabled={selectedPatchTargets.length === 0 || Boolean(localUploadProgress?.active)}
                 onClick={() => {
+                  setAutoPatchSourceMode('verified_clean_photo');
+                  void runBatchAutoFix(selectedPatchTargets, {
+                    sourceMode: 'verified_clean_photo',
+                    forceRepatch: true
+                  });
+                }}
+                className="px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                title="Patch all selected images with Verified Clean Photo (blocks screenshots, spec cards & watermarks)"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {bgSnapshot.active
+                    ? `Queue Clean Photo (${selectedPatchTargets.length})`
+                    : `Clean Photo Fix (${selectedPatchTargets.length})`}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={selectedPatchTargets.length === 0 || Boolean(localUploadProgress?.active)}
+                onClick={() => {
                   setAutoPatchSourceMode('alibaba_first');
                   void runBatchAutoFix(selectedPatchTargets, {
                     sourceMode: 'alibaba_first',
@@ -2710,13 +2782,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   });
                 }}
                 className="px-2.5 py-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                title="Patch all selected images from Alibaba first with automatic Google & verified fallback"
+                title="Patch all selected images from Alibaba first with Clean Photo fallback"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>
                   {bgSnapshot.active
                     ? `Queue Alibaba (${selectedPatchTargets.length})`
-                    : `Patch Selected from Alibaba (${selectedPatchTargets.length})`}
+                    : `Alibaba (${selectedPatchTargets.length})`}
                 </span>
               </button>
               <button
@@ -2730,30 +2802,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                   });
                 }}
                 className="px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                title="Patch all selected images directly from Google / Web photos"
+                title="Patch all selected images directly from Web Photo Search"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>
                   {bgSnapshot.active
-                    ? `Queue Google (${selectedPatchTargets.length})`
-                    : `Patch Selected from Google (${selectedPatchTargets.length})`}
+                    ? `Queue Web (${selectedPatchTargets.length})`
+                    : `Web Search (${selectedPatchTargets.length})`}
                 </span>
-              </button>
-              <button
-                type="button"
-                disabled={selectedPatchTargets.length === 0 || Boolean(localUploadProgress?.active)}
-                onClick={() => {
-                  setAutoPatchSourceMode('alibaba_first');
-                  void runBatchAutoFix(selectedPatchTargets, {
-                    sourceMode: 'alibaba_first',
-                    forceRepatch: true
-                  });
-                }}
-                className="px-2.5 py-1.5 rounded-md bg-[#0F294D] hover:bg-blue-900 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                title="Patch all selected images using Alibaba first and automatically fall back to Google if unmatched"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>Alibaba → Google ({selectedPatchTargets.length})</span>
               </button>
               <button
                 type="button"
@@ -3373,9 +3429,31 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       <button
                         type="button"
                         disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
+                        onClick={() => setVisualPickingItem(item)}
+                        className="px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        title="Visually browse clean, watermark-free candidate photos and pick the exact real photo"
+                      >
+                        <ImageIcon className="w-3 h-3" />
+                        <span>Pick Photo</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
+                        onClick={() => void handleAutoFixSingle(item, 'verified_clean_photo')}
+                        className="px-2.5 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        title="1-click Verified Clean Photo fix (smart B2B disambiguation, blocks screenshots & watermarks)"
+                      >
+                        <Sparkles className={`w-3 h-3 ${rowBusyLabel === 'Clean Photo...' ? 'animate-spin' : ''}`} />
+                        <span>{rowBusyLabel === 'Clean Photo...' ? 'Fixing...' : 'Clean Fix'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
                         onClick={() => void handleAutoFixSingle(item, 'alibaba_first')}
                         className="px-2.5 py-1.5 rounded-md bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        title="1-click patch this image from Alibaba first (auto-falls back to Google & verified category photo)"
+                        title="1-click patch this image from Alibaba first with Clean Photo fallback"
                       >
                         <RotateCcw className={`w-3 h-3 ${rowBusyLabel === 'Auto-fixing...' ? 'animate-spin' : ''}`} />
                         <span>{rowBusyLabel === 'Auto-fixing...' ? 'Fixing...' : 'Alibaba'}</span>
@@ -3384,34 +3462,12 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                       <button
                         type="button"
                         disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
-                        onClick={() => void handleAutoFixSingle(item, 'google_only')}
-                        className="px-2.5 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 text-[#0F294D] border border-blue-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        title="1-click patch this image directly from Google / Web photos"
-                      >
-                        <Globe className={`w-3 h-3 ${rowBusyLabel === 'Google...' ? 'animate-spin' : ''}`} />
-                        <span>{rowBusyLabel === 'Google...' ? 'Google...' : 'Google'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
-                        onClick={() => void handleAutoFixSingle(item, 'alibaba_first')}
-                        className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        title="1-click Auto-Fix (Alibaba first, then Google fallback) & delete old server file"
-                      >
-                        <Wand2 className={`w-3 h-3 ${rowBusyLabel === 'Auto-fixing...' ? 'animate-spin' : ''}`} />
-                        <span>{rowBusyLabel === 'Auto-fixing...' ? 'Fixing...' : 'Auto-Fix'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={Boolean(rowBusyLabel) || Boolean(batchProgress?.active)}
                         onClick={() => setInspectingItem(item)}
                         className="px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        title="Pick from ~50 verified web photos or media library"
+                        title="Open full image inspector & media library"
                       >
                         <Eye className="w-3 h-3 text-[#0F294D]" />
-                        <span>Photos</span>
+                        <span>Inspect</span>
                       </button>
 
                       <button
@@ -3715,6 +3771,48 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           imageName={croppingItem.title}
           onSave={editedDataUrl => void handleSaveCroppedRowImage(croppingItem, editedDataUrl)}
           onClose={() => setCroppingItem(null)}
+        />
+      )}
+
+      {/* Visual Clean Photo Picker Modal (Preview 18 disambiguated watermark-free photos & save in 1 click) */}
+      {visualPickingItem && (
+        <VisualPhotoPickerModal
+          target={{
+            id: visualPickingItem.id,
+            type: visualPickingItem.type,
+            title: visualPickingItem.title,
+            category: visualPickingItem.category,
+            currentUrl: visualPickingItem.currentUrl,
+            fieldPath: visualPickingItem.fieldPath,
+            siteLocationLabel: visualPickingItem.siteLocationLabel
+          }}
+          onClose={() => setVisualPickingItem(null)}
+          onApplied={({ id, newUrl, deletedOldUrls }) => {
+            const targetItem = visualPickingItem;
+            backgroundAutoFixService.recordManualSessionChange([
+              {
+                id,
+                deletedOldCount: deletedOldUrls.length,
+                action: 'AUTO_FIX'
+              }
+            ]);
+            setStateVersion(v => v + 1);
+            if (
+              targetItem.type === 'CATEGORY' ||
+              targetItem.type === 'HERO_SLIDE' ||
+              targetItem.type === 'SITE_ASSET'
+            ) {
+              void refreshFromServer().catch(() => {});
+            }
+            setBannerNotice({
+              type: 'success',
+              text: `Saved chosen clean photo for "${targetItem.title}" — Located at ${targetItem.siteLocationLabel}${
+                deletedOldUrls.length > 0 ? ` (${deletedOldUrls.length} old file deleted from server).` : '.'
+              }`,
+              changedItem: { ...targetItem, currentUrl: newUrl },
+              showChangedTabShortcut: true
+            });
+          }}
         />
       )}
     </div>

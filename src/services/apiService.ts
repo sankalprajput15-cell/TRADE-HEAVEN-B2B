@@ -36,6 +36,11 @@ import { productImageManagerService, normalizeProductAssetUrl } from './productI
 import { getSavedLiveSuppliers } from './liveCatalogSearchService';
 import { pickVerifiedSectorImage } from '../utils/supplierProductImage';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
+import {
+  sanitizeRealContactPhone,
+  sanitizeRealContactEmail,
+  isSyntheticFakeRfqRecord
+} from '../utils/realContactValidator';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 
 // Safe fetch wrapper to avoid hanging requests if backend database/API fails to respond
@@ -2443,12 +2448,18 @@ export const api = {
     }
 
     try {
-      // 1. Fetch live inquiries directly from BigRock PHP API (GET /api.php?action=get_rfqs)
-      const liveRfqs = await bigrockApi.fetchRfqs();
+      // 1. Fetch live inquiries from BigRock PHP API & admin-uploaded real PDF/CSV RFQs
+      const [liveRfqs, importedRealRfqs] = await Promise.all([
+        bigrockApi.fetchRfqs().catch(() => []),
+        fetch('/api/v1/public/imported-rfqs', { headers: { Accept: 'application/json' } })
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => (Array.isArray(d?.rfqs) ? (d.rfqs as RfqRequirement[]) : []))
+          .catch(() => [])
+      ]);
       const rawList = Array.isArray(liveRfqs) && liveRfqs.length > 0 ? liveRfqs : [];
-      const stored = loadStoredRfqs();
+      const stored = loadStoredRfqs().filter(r => !isSyntheticFakeRfqRecord(r));
       
-      // Merge live RFQs, stored local RFQs, and MOCK_RFQS avoiding duplicates, filtering permanently deleted RFQs
+      // Merge live RFQs, PDF-imported real RFQs, stored local RFQs, and real catalog RFQs (strictly zero fake/synthetic leads)
       const deletedRfqIds = getDeletedRfqIdsSet();
       const isDeletedRfq = (rfq: RfqRequirement | null | undefined) => {
         if (!rfq || !rfq.id) return true;
@@ -2460,15 +2471,22 @@ export const api = {
       await loadFullCatalogData();
       const baseCatalogRfqs = getCatalogRfqs();
       const map = new Map<string, RfqRequirement>();
-      [...baseCatalogRfqs, ...stored, ...rawList].forEach(rfq => {
-        if (rfq && rfq.id && !isDeletedRfq(rfq)) {
+      [...importedRealRfqs, ...baseCatalogRfqs, ...stored, ...rawList].forEach(rfq => {
+        if (rfq && rfq.id && !isDeletedRfq(rfq) && !isSyntheticFakeRfqRecord(rfq)) {
           map.set(rfq.id, rfq);
         }
       });
 
       let list = Array.from(map.values())
-        .filter(r => !isDeletedRfq(r))
-        .map(r => sanitizeRfqForB2B(r));
+        .filter(r => !isDeletedRfq(r) && !isSyntheticFakeRfqRecord(r))
+        .map(r => {
+          const cleanRfq = sanitizeRfqForB2B(r);
+          return {
+            ...cleanRfq,
+            buyerPhone: sanitizeRealContactPhone(cleanRfq.buyerPhone, cleanRfq.buyerCountry),
+            buyerEmail: sanitizeRealContactEmail(cleanRfq.buyerEmail)
+          };
+        });
 
       if (queryParams?.category && queryParams.category !== 'ALL') {
         list = list.filter(r => (r.category || '').toLowerCase() === queryParams!.category!.toLowerCase());
@@ -2493,8 +2511,15 @@ export const api = {
       console.warn('[api.getRfqs fetch]:', err);
       const deletedRfqIds = getDeletedRfqIdsSet();
       return getCatalogRfqs()
-        .filter(r => r?.id && !deletedRfqIds.has(String(r.id)) && !deletedRfqIds.has(String(r.id).replace(/^rfq-/i, '')))
-        .map(r => sanitizeRfqForB2B(r))
+        .filter(r => r?.id && !isSyntheticFakeRfqRecord(r) && !deletedRfqIds.has(String(r.id)) && !deletedRfqIds.has(String(r.id).replace(/^rfq-/i, '')))
+        .map(r => {
+          const cleanRfq = sanitizeRfqForB2B(r);
+          return {
+            ...cleanRfq,
+            buyerPhone: sanitizeRealContactPhone(cleanRfq.buyerPhone, cleanRfq.buyerCountry),
+            buyerEmail: sanitizeRealContactEmail(cleanRfq.buyerEmail)
+          };
+        })
         .map(rfq => securityService.gateRfqRequirement(rfq, actualUser || null));
     }
   },
@@ -2511,8 +2536,8 @@ export const api = {
       ownerUid,
       buyerName: rfq.buyerName || callerUser?.name || 'Enterprise Procurement Desk',
       buyerCompany: rfq.buyerCompany || callerUser?.companyName || 'Global Industrial Buyer Ltd.',
-      buyerEmail: rfq.buyerEmail || callerUser?.email || 'support@tradeheaven.net',
-      buyerPhone: rfq.buyerPhone || '+1 312 894 2200',
+      buyerEmail: sanitizeRealContactEmail(rfq.buyerEmail || callerUser?.email),
+      buyerPhone: sanitizeRealContactPhone(rfq.buyerPhone, rfq.buyerCountry || callerUser?.country),
       buyerCountry: rfq.buyerCountry || callerUser?.country || 'United States',
       buyerVerified: callerUser?.isVerified ?? true,
       productName: rfq.productName || 'Industrial Sourcing Tender',
@@ -2779,8 +2804,15 @@ export const api = {
   // VERIFIED BUYERS DIRECTORY & PROFILES (SERVER-SIDE GATED)
   // ==========================================
   async getBuyers(callerUser?: AuthUser | null): Promise<DetailedBuyerProfile[]> {
-    return (activeBuyersStore || []).map(buyer => 
-      securityService.gateBuyerProfile(buyer, callerUser || null)
+    return (activeBuyersStore || []).map(buyer =>
+      securityService.gateBuyerProfile(
+        {
+          ...buyer,
+          contactPhone: sanitizeRealContactPhone(buyer.contactPhone, buyer.country),
+          contactEmail: sanitizeRealContactEmail(buyer.contactEmail)
+        },
+        callerUser || null
+      )
     );
   },
 

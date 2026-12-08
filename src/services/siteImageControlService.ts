@@ -46,7 +46,20 @@ export interface SiteImageAutoFixItemInput {
   fieldPath?: string;
 }
 
-export type ImageAutoPatchSourceMode = 'alibaba_first' | 'alibaba_only' | 'google_only';
+export type ImageAutoPatchSourceMode =
+  | 'verified_clean_photo'
+  | 'alibaba_first'
+  | 'alibaba_only'
+  | 'google_only';
+
+export interface VisualPhotoCandidate {
+  url: string;
+  thumbUrl: string;
+  title: string;
+  source: 'bing_photo' | 'openverse';
+  width?: number;
+  height?: number;
+}
 
 export interface SiteImageAutoFixRowResult {
   id: string;
@@ -357,7 +370,7 @@ export async function autoFixSiteImages(
   if (items.length === 0) return { results: [] };
 
   const fastBatchMode = Boolean(opts?.fastBatchMode || items.length > 1);
-  const sourceMode: ImageAutoPatchSourceMode = opts?.sourceMode || 'alibaba_first';
+  const sourceMode: ImageAutoPatchSourceMode = opts?.sourceMode || 'verified_clean_photo';
   const forceRepatch = Boolean(opts?.forceRepatch);
   const timeoutMs = items.length > 1 ? 45000 : 25000;
   const serverResultsById = new Map<string, SiteImageAutoFixRowResult>();
@@ -748,5 +761,110 @@ export async function compressAndOptimizeSiteImages(
 
   throw new Error(lastError);
 }
+
+/**
+ * Fetches pre-filtered, watermark-free, disambiguated photographic candidates
+ * so the admin can visually inspect and pick the exact real photo before saving.
+ */
+export async function fetchVisualPhotoCandidates(params: {
+  title: string;
+  category?: string;
+  customQuery?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  queryUsed: string;
+  page: number;
+  candidates: VisualPhotoCandidate[];
+}> {
+  const res = await fetch('/api/v1/admin/site-images/visual-candidates', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      title: params.title,
+      category: params.category || '',
+      customQuery: params.customQuery || '',
+      page: params.page || 1,
+      limit: params.limit || 18
+    })
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.message || `Failed to load candidate photos (HTTP ${res.status}).`);
+  }
+  return {
+    queryUsed: String(json.queryUsed || params.customQuery || params.title || ''),
+    page: Number(json.page || params.page || 1),
+    candidates: Array.isArray(json.candidates) ? json.candidates : []
+  };
+}
+
+/**
+ * Downloads the exact candidate photo chosen by the admin, converts it to fast WebP,
+ * saves it across all server stores, and deletes the replaced old file.
+ */
+export async function applyPickedVisualCandidate(params: {
+  id: string;
+  type: UnifiedSiteImageTargetType;
+  title: string;
+  category: string;
+  candidateUrl: string;
+  currentUrl?: string;
+  fieldPath?: string;
+}): Promise<{
+  success: boolean;
+  newUrl: string;
+  oldUrl?: string;
+  deletedOldUrls: string[];
+  updatedAt: string;
+  imageUpdatedAt: number;
+  sourceUrl?: string;
+  imageContentHash?: string;
+  pixelHash?: string;
+}> {
+  const res = await fetch('/api/v1/admin/site-images/apply-picked-candidate', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(params)
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success || !json?.newUrl) {
+    throw new Error(json?.message || `Failed to apply picked photo (HTTP ${res.status}).`);
+  }
+  const cleanNewUrl = normalizeProductAssetUrl(String(json.newUrl)).split('?')[0];
+  const deletedOldUrls: string[] = Array.isArray(json.deletedOldUrls) ? json.deletedOldUrls : [];
+  productImageManagerService.applyServerOverrideSnapshot([
+    {
+      id: params.id,
+      url: cleanNewUrl,
+      updatedAt: String(json.updatedAt || new Date().toISOString()),
+      updatedBy: 'admin-visual-picker',
+      locked: true,
+      serverVerified: true,
+      deletedOldUrls,
+      ...(json.sourceUrl ? { sourceUrl: String(json.sourceUrl) } : {}),
+      ...(json.imageContentHash ? { imageContentHash: String(json.imageContentHash) } : {}),
+      ...(json.pixelHash ? { pixelHash: String(json.pixelHash) } : {})
+    }
+  ]);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('tradeheaven_product_images_updated'));
+    window.dispatchEvent(new Event('tradeheaven_products_updated'));
+  }
+  return {
+    success: true,
+    newUrl: cleanNewUrl,
+    oldUrl: json.oldUrl,
+    deletedOldUrls,
+    updatedAt: String(json.updatedAt || new Date().toISOString()),
+    imageUpdatedAt: Number(json.imageUpdatedAt || Date.now()),
+    sourceUrl: json.sourceUrl,
+    imageContentHash: json.imageContentHash,
+    pixelHash: json.pixelHash
+  };
+}
+
 
 

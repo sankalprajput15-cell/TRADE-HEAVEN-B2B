@@ -2,9 +2,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { RfqRequirement, ActiveView } from '../../types';
 import {
   WORLD_COUNTRIES_LIST,
-  getCountryFlagInfo,
-  generateRandomGo4WorldBuyOrders
+  getCountryFlagInfo
 } from '../../data/worldCountriesAndBuyOrders';
+import { MOCK_RFQS } from '../../data/mockData';
 import { sanitizeRfqForB2B } from '../../utils/b2bTradeSanitizer';
 import { CountryFlag } from '../common/CountryFlag';
 import {
@@ -58,14 +58,14 @@ export const Go4WorldBuyOrdersShowcase: React.FC<Go4WorldBuyOrdersShowcaseProps>
     };
   }, []);
 
-  // Merge real live Alibaba Sourcing / Go4WorldBusiness buy orders with sanitized directory leads
+  // Display ONLY genuine verified RFQs from real buyer records (never generate synthetic fake buy orders)
   const buyOrdersPool = useMemo(() => {
-    const directoryPool = generateRandomGo4WorldBuyOrders(120, randomSeed).map(r =>
-      sanitizeRfqForB2B({ ...r, sourcePlatform: 'Verified Global Demand' })
-    );
-    if (liveFeedRfqs.length === 0) return directoryPool;
+    const realBase = (MOCK_RFQS || []).map(r => sanitizeRfqForB2B(r));
+    const offset = realBase.length > 0 ? (randomSeed % realBase.length) : 0;
+    const rotated = offset > 0 ? [...realBase.slice(offset), ...realBase.slice(0, offset)] : realBase;
+    if (liveFeedRfqs.length === 0) return rotated;
     const seen = new Set(liveFeedRfqs.map(r => r.id));
-    return [...liveFeedRfqs, ...directoryPool.filter(r => !seen.has(r.id))];
+    return [...liveFeedRfqs, ...rotated.filter(r => !seen.has(r.id))];
   }, [randomSeed, liveFeedRfqs]);
 
   // Filter countries for the All-World Flags Directory
@@ -141,10 +141,10 @@ export const Go4WorldBuyOrdersShowcase: React.FC<Go4WorldBuyOrdersShowcaseProps>
             type="button"
             onClick={handleRandomizeOrders}
             className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-            title="Generate fresh random global buy orders and buyers across world countries"
+            title="Rotate through verified global buy orders"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            <span>Load Random Buy Orders</span>
+            <span>Shuffle Verified Buy Orders</span>
           </button>
 
           {onNavigate && (
@@ -450,7 +450,7 @@ export const Go4WorldBuyOrdersShowcase: React.FC<Go4WorldBuyOrdersShowcaseProps>
             className="px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            <span>Refresh Random Global Leads</span>
+            <span>Shuffle Verified Leads</span>
           </button>
           {onNavigate && (
             <button

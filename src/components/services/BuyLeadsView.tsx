@@ -43,8 +43,10 @@ import {
   BookmarkCheck,
   MapPin,
   User,
-  TrendingUp
+  TrendingUp,
+  Upload
 } from 'lucide-react';
+import { RealPdfBuyLeadsImporterModal } from '../admin/RealPdfBuyLeadsImporterModal';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';
 import { DailyFreeLeadBanner } from '../marketplace/DailyFreeLeadBanner';
@@ -66,7 +68,8 @@ import {
 import { Product } from '../../types';
 import { getSavedLeadIds, toggleSaveLead, subscribeToSavedLeads } from '../../services/savedLeadsService';
 import { CountryFlag } from '../common/CountryFlag';
-import { WORLD_COUNTRIES_LIST, generateRandomGo4WorldBuyOrders } from '../../data/worldCountriesAndBuyOrders';
+import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
+import { isSyntheticFakeRfqRecord } from '../../utils/realContactValidator';
 
 interface Props {
   selectedCurrency: Currency;
@@ -188,6 +191,7 @@ export const BuyLeadsView: React.FC<Props> = ({
   const [freeLeadStatus, setFreeLeadStatus] = useState<FreeLeadState>(getFreeLeadStatus());
   const [leadAccessModalRfq, setLeadAccessModalRfq] = useState<RfqRequirement | null>(null);
   const [isLeadAccessModalOpen, setIsLeadAccessModalOpen] = useState(false);
+  const [isPdfImporterOpen, setIsPdfImporterOpen] = useState(false);
 
   const rfqsRef = useRef<RfqRequirement[]>(rfqs);
   rfqsRef.current = rfqs;
@@ -366,10 +370,8 @@ export const BuyLeadsView: React.FC<Props> = ({
     }
   }, [currentUser]);
 
-  const handleLoadRandomWorldBuyOrders = () => {
-    const seed = Math.floor(Math.random() * 500) + 1;
-    const freshOrders = generateRandomGo4WorldBuyOrders(36, seed);
-    setRfqs(prev => [...freshOrders, ...prev]);
+  const handleRefreshVerifiedLeads = () => {
+    void loadLiveRfqs(false);
     setCurrentPage(1);
   };
 
@@ -628,78 +630,8 @@ export const BuyLeadsView: React.FC<Props> = ({
     return list;
   }, [rfqs, searchTerm, selectedCategory, selectedCountry, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy, curr]);
 
-  const pageGenSeedRef = useRef<number>(1);
-
-  const ensurePageHorizon = useCallback(
-    (targetPage: number) => {
-      const cleanSearch = sanitizeSearchKeyword(searchTerm);
-      const desiredMinItems = cleanSearch
-        ? Math.max(1, targetPage) * itemsPerPage
-        : (Math.max(1, targetPage) + 1) * itemsPerPage;
-      const deficit = desiredMinItems - filtered.length;
-      if (deficit <= 0) return;
-
-      const batchCount = cleanSearch
-        ? Math.min(itemsPerPage, Math.max(6, deficit))
-        : Math.max(itemsPerPage * 2, deficit + itemsPerPage);
-      const existingIds = new Set<string>(rfqsRef.current.map(r => r.id));
-      const nextSeed = pageGenSeedRef.current++;
-
-      const newPageBatch = generateAndPersistNextPageRfqs({
-        page: Math.max(1, targetPage) + nextSeed,
-        count: batchCount,
-        searchTerm: cleanSearch,
-        category: selectedCategory,
-        country: selectedCountry,
-        budgetRange: selectedBudgetRange,
-        minBudget: minBudget !== '' ? parseFloat(minBudget) : undefined,
-        maxBudget: maxBudget !== '' ? parseFloat(maxBudget) : undefined,
-        urgentOnly,
-        existingIds,
-        seed: nextSeed * 19,
-        currentUser
-      });
-
-      if (newPageBatch.length > 0) {
-        setRfqs(prev => {
-          const merged = sortRfqsRealFirst(mergeRfqLists(prev, newPageBatch));
-          if (onRfqsUpdatedRef.current) {
-            onRfqsUpdatedRef.current(merged);
-          }
-          return merged;
-        });
-      }
-    },
-    [
-      filtered.length,
-      itemsPerPage,
-      searchTerm,
-      selectedCategory,
-      selectedCountry,
-      selectedBudgetRange,
-      minBudget,
-      maxBudget,
-      urgentOnly,
-      currentUser
-    ]
-  );
-
-  // Automatically expand RFQ pages ahead of currentPage when browsing all leads, or if a search has 0 matches after scanning
-  useEffect(() => {
-    if (isLoading || isScanningDemand) return;
-    const cleanSearch = sanitizeSearchKeyword(searchTerm);
-    if (cleanSearch.length >= 2) {
-      if (currentPage > 1 && filtered.length < currentPage * itemsPerPage) {
-        ensurePageHorizon(currentPage);
-      } else if (filtered.length === 0) {
-        ensurePageHorizon(1);
-      }
-      return;
-    }
-    if (filtered.length < (currentPage + 1) * itemsPerPage) {
-      ensurePageHorizon(currentPage);
-    }
-  }, [currentPage, filtered.length, itemsPerPage, isLoading, isScanningDemand, searchTerm, ensurePageHorizon]);
+  // STRICT REAL-DATA POLICY: Never synthesize fake next-page buy leads when paginating or searching.
+  const ensurePageHorizon = useCallback((_targetPage: number) => {}, []);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -810,15 +742,27 @@ export const BuyLeadsView: React.FC<Props> = ({
             <span>{sanitizeSearchKeyword(searchTerm) ? 'Share Search' : 'Share Hub'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleLoadRandomWorldBuyOrders}
-            className="px-4 py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center gap-2 border border-emerald-300 transition-all cursor-pointer shadow-2xs"
-            title="Generate random global buy orders with world country flags"
-          >
-            <RefreshCw className="w-4 h-4 text-emerald-600" />
-            <span>Load Random Buy Orders</span>
-          </button>
+          {currentUser?.role === 'ADMIN' ? (
+            <button
+              type="button"
+              onClick={() => setIsPdfImporterOpen(true)}
+              className="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+              title="Upload real buyer PDF or CSV files (zero fake numbers)"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Upload Real Leads (PDF / CSV)</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleRefreshVerifiedLeads}
+              className="px-4 py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center gap-2 border border-emerald-300 transition-all cursor-pointer shadow-2xs"
+              title="Refresh verified real buy leads"
+            >
+              <RefreshCw className="w-4 h-4 text-emerald-600" />
+              <span>Refresh Verified Leads</span>
+            </button>
+          )}
 
           <button
             onClick={onOpenCreateRfq}
@@ -1620,25 +1564,25 @@ export const BuyLeadsView: React.FC<Props> = ({
                         <div className="flex items-center gap-2 truncate">
                           <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-bold truncate">
-                            {canViewDirectContact ? (rfq.buyerName || 'Procurement Director') : 'Daniel Al-Mansoor (Buyer)'}
+                            {canViewDirectContact ? (rfq.buyerName || 'Verified Buyer Representative') : 'Protected Buyer Name'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
                           <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-semibold truncate">
-                            {canViewDirectContact ? (rfq.buyerCompany || 'Global Trading Corp') : 'Emirates Fresh Imports LLC'}
+                            {canViewDirectContact ? (rfq.buyerCompany || 'Verified Buyer Company') : 'Protected Company Name'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
                           <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-mono truncate">
-                            {canViewDirectContact ? (rfq.buyerPhone || '+1 312 555 0194') : '+971 50 482 1900'}
+                            {canViewDirectContact ? (rfq.buyerPhone || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-mono truncate">
-                            {canViewDirectContact ? (rfq.buyerEmail || 'procurement@buyer.com') : 'sourcing@emiratesimports.ae'}
+                            {canViewDirectContact ? (rfq.buyerEmail || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
@@ -1646,7 +1590,7 @@ export const BuyLeadsView: React.FC<Props> = ({
                           <span className="truncate">
                             {canViewDirectContact
                               ? (rfq.buyerAddress || `${rfq.destinationPort || 'Trade Zone'}, ${rfq.buyerCountry}`)
-                              : 'Plot 42, Jebel Ali Free Zone, Dubai, UAE'}
+                              : 'Protected Buyer Address'}
                           </span>
                         </div>
                       </div>
@@ -1752,7 +1696,7 @@ export const BuyLeadsView: React.FC<Props> = ({
 
           <PaginationControls
             currentPage={safeCurrentPage}
-            totalPages={sanitizeSearchKeyword(searchTerm) || minBudget !== '' || maxBudget !== '' || selectedBudgetRange !== 'ALL' ? totalPages : Math.max(totalPages, safeCurrentPage + 1)}
+            totalPages={totalPages}
             totalItems={filtered.length}
             itemsPerPage={itemsPerPage}
             onPageChange={setCurrentPage}
@@ -1760,7 +1704,7 @@ export const BuyLeadsView: React.FC<Props> = ({
             itemsPerPageOptions={rfqItemsPerPageOptions}
             itemLabel="leads"
             scrollTargetId="buy-leads-view-root"
-            continuousNext={!sanitizeSearchKeyword(searchTerm) && minBudget === '' && maxBudget === '' && selectedBudgetRange === 'ALL'}
+            continuousNext={false}
             onLoadNextPage={ensurePageHorizon}
           />
         </div>
@@ -1802,6 +1746,18 @@ export const BuyLeadsView: React.FC<Props> = ({
         onClose={() => setIsLeadAccessModalOpen(false)}
         onProceedToPremiumServices={handleProceedToPremiumServices}
         selectedCurrency={selectedCurrency}
+      />
+
+      {/* Admin Real PDF / CSV Buy-Lead Importer (Zero Fake Contacts) */}
+      <RealPdfBuyLeadsImporterModal
+        isOpen={isPdfImporterOpen}
+        onClose={() => setIsPdfImporterOpen(false)}
+        onImported={(savedRfqs) => {
+          if (Array.isArray(savedRfqs) && savedRfqs.length > 0) {
+            setRfqs(prev => sortRfqsRealFirst(mergeRfqLists(savedRfqs, prev)));
+          }
+          void loadLiveRfqs(true);
+        }}
       />
     </div>
   );
