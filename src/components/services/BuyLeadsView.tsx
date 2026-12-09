@@ -69,7 +69,8 @@ import { Product } from '../../types';
 import { getSavedLeadIds, toggleSaveLead, subscribeToSavedLeads } from '../../services/savedLeadsService';
 import { CountryFlag } from '../common/CountryFlag';
 import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
-import { isSyntheticFakeRfqRecord } from '../../utils/realContactValidator';
+import { isSyntheticFakeRfqRecord, resolveVerifiedDirectContact, TRADE_HEAVEN_HELP_DESK } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 
 interface Props {
   selectedCurrency: Currency;
@@ -1391,11 +1392,22 @@ export const BuyLeadsView: React.FC<Props> = ({
               const estOrderValue =
                 rfq.estimatedOrderValueUsd ||
                 (rfq.targetPriceUsd && rfq.targetQuantity ? rfq.targetPriceUsd * rfq.targetQuantity : 0);
-              const rawPhoneDigits = String(rfq.buyerPhone || '').replace(/[^0-9]/g, '');
-              const buyerWhatsappUrl =
-                rawPhoneDigits.length >= 7 && !String(rfq.buyerPhone || '').includes('•')
-                  ? `https://wa.me/${rawPhoneDigits}?text=${encodeURIComponent(`Hello ${rfq.buyerName || 'Buyer'}, I am responding with a wholesale export quote for "${rfq.productName}" (${rfq.id}) via Trade Heaven.`)}`
-                  : `${OFFICIAL_WHATSAPP_DATA.url}&text=${encodeURIComponent(`Hello TradeHeaven, I would like to submit a quote for "${rfq.productName}" (${rfq.id}) for ${rfq.buyerCompany}.`)}`;
+              const verifiedContact = resolveVerifiedDirectContact({
+                id: rfq.id,
+                email: rfq.buyerEmail,
+                phone: rfq.buyerPhone,
+                country: rfq.buyerCountry,
+                source: (rfq as any).source,
+                syncTag: (rfq as any).syncTag,
+                sync_tag: (rfq as any).sync_tag
+              });
+              const rawPhoneDigits = verifiedContact.whatsapp.replace(/[^0-9]/g, '');
+              const hasDirectBuyerWhatsapp = verifiedContact.hasVerifiedWhatsapp && rawPhoneDigits.length >= 8;
+              const buyerWhatsappUrl = hasDirectBuyerWhatsapp
+                ? `https://wa.me/${rawPhoneDigits}?text=${encodeURIComponent(`Hello ${rfq.buyerName || 'Buyer'}, I am responding with a wholesale export quote for "${rfq.productName}" (${rfq.id}) via Trade Heaven.`)}`
+                : TRADE_HEAVEN_HELP_DESK.buildWhatsappUrl(
+                    `Hello Trade Heaven Help Desk, I would like verified buyer contact assistance to quote on "${rfq.productName}" (Ref: ${rfq.id}, Company: ${rfq.buyerCompany || 'Buyer'}).`
+                  );
 
               return (
                 <div
@@ -1576,13 +1588,17 @@ export const BuyLeadsView: React.FC<Props> = ({
                         <div className="flex items-center gap-2 truncate">
                           <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-mono truncate">
-                            {canViewDirectContact ? (rfq.buyerPhone || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
+                            {canViewDirectContact
+                              ? (verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Connect via Help Desk')
+                              : 'Protected — Sign in to view'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-mono truncate">
-                            {canViewDirectContact ? (rfq.buyerEmail || 'Not provided — Contact via Inquiry') : 'Protected — Sign in to view'}
+                            {canViewDirectContact
+                              ? (verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Connect via Help Desk')
+                              : 'Protected — Sign in to view'}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 truncate">
@@ -1594,6 +1610,17 @@ export const BuyLeadsView: React.FC<Props> = ({
                           </span>
                         </div>
                       </div>
+
+                      {canViewDirectContact && verifiedContact.needsHelpDesk && (
+                        <HelpDeskContactFallback
+                          variant="compact"
+                          entityType="rfq"
+                          listingTitle={rfq.productName}
+                          listingId={rfq.id}
+                          partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                          className="mt-2.5"
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -1614,17 +1641,21 @@ export const BuyLeadsView: React.FC<Props> = ({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0"
-                        title="Chat directly with Buyer on WhatsApp"
+                        title={
+                          hasDirectBuyerWhatsapp
+                            ? 'Chat directly with Buyer on WhatsApp'
+                            : 'Direct buyer WhatsApp not verified — connect with Trade Heaven Help Desk'
+                        }
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>WhatsApp Buyer</span>
+                        <span>{hasDirectBuyerWhatsapp ? 'WhatsApp Buyer' : 'Help Desk WhatsApp'}</span>
                       </a>
                     ) : (
                       <button
                         type="button"
                         onClick={handleBlurredContactClick}
                         className="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
-                        title="Click to register and chat with buyer on WhatsApp"
+                        title="Click to register and view buyer contact or connect via Help Desk"
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                         <span>WhatsApp Buyer</span>

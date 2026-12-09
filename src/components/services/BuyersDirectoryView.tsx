@@ -13,6 +13,8 @@ import { CountryFlag } from '../common/CountryFlag';
 import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
 import { productImageManagerService } from '../../services/productImageManagerService';
 import { isGenericOrPlaceholderImageUrl } from '../../utils/imageUrlUtils';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 import { 
   Building2, 
   Search, 
@@ -529,11 +531,37 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                       paidMembersOnly={isPaidEntity(buyer)}
                       resourceTitle="Buyer Procurement Desk Contact"
                     >
-                      <div className="space-y-1 text-xs text-slate-700">
-                        <div><strong>Lead:</strong> {buyer.contactPerson} ({buyer.contactDesignation})</div>
-                        <div><strong>Email:</strong> {buyer.contactEmail || 'Contact via Inquiry Form'}</div>
-                        <div><strong>Phone:</strong> {buyer.contactPhone || 'Contact via Inquiry Form'}</div>
-                      </div>
+                      {(() => {
+                        const verifiedContact = resolveVerifiedDirectContact({
+                          id: buyer.id,
+                          email: buyer.contactEmail,
+                          phone: buyer.contactPhone,
+                          whatsapp: (buyer as any).whatsapp,
+                          country: buyer.country
+                        });
+                        return (
+                          <div className="space-y-2 text-xs text-slate-700">
+                            <div><strong>Lead:</strong> {buyer.contactPerson} ({buyer.contactDesignation})</div>
+                            <div>
+                              <strong>Email:</strong>{' '}
+                              {verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Connect via Help Desk'}
+                            </div>
+                            <div>
+                              <strong>Phone:</strong>{' '}
+                              {verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Connect via Help Desk'}
+                            </div>
+                            {verifiedContact.needsHelpDesk && (
+                              <HelpDeskContactFallback
+                                variant="compact"
+                                entityType="buyer"
+                                listingTitle={buyer.companyName}
+                                listingId={buyer.id}
+                                partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                              />
+                            )}
+                          </div>
+                        );
+                      })()}
                     </PremiumContactGate>
                   </div>
                 </div>

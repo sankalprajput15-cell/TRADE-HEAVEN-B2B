@@ -474,10 +474,10 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp';
       } else if (/jade|nephrite|cabochon|\bgold\b|bullion|dore|nugget|prod-au-|rfq-au-/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cabochon-030ac4d9198d.webp';
-      } else if (/solar|battery|lithium|ess|renewable|energy|inverter|photovoltaic|panel|monocryst/.test(subjectText)) {
+      } else if (/diesel|fuel|en590|en\s*590|jet\s*a1|petrol|crude|espo|lng|lpg|gasoline|bitumen|petroleum/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg';
+      } else if (/(?:solar|battery|lithium|\bess\b|renewable\s*energy|clean\s*energy|inverter|photovoltaic|solar\s*panel|monocryst|\bpv\b)/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-renewable-solar.jpg';
-      } else if (/diesel|fuel|en590|jet\s*a1|petrol|crude|espo|lng|lpg|gasoline|bitumen|petroleum/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/trade-heaven-certified-en590-diesel-10ppm-d6-virg-882b9c8285a0.webp';
       } else if (/sunflower|cooking\s*oil|edible\s*oil|biodiesel/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp';
       } else if (/shrimp|seafood|fish|lobster|crab|salmon|prawn/.test(subjectText)) {

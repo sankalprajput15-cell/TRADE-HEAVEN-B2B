@@ -321,7 +321,7 @@ export function isMismatchedProductImageUrl(
   if (lowerUrl.includes('sidath-vimukthi') && !/(vanilla|pod|bean|spice|extract|orchid)/i.test(target)) return true;
   if (lowerUrl.includes('whatsapp_image_') && !/(jade|cabochon|turquoise|gemstone|nephrite|matrix|mineral|stone|jewel|crystal|blackstone|yunnan)/i.test(target)) return true;
   if (/(diesel[-_]?generat|genset)/i.test(lowerUrl) && !/(diesel|generator|genset|cummins|caterpillar|power\s*gen)/i.test(target)) return true;
-  if (/(solar[-_]?panel|photovoltaic)/i.test(lowerUrl) && !/(solar|photovoltaic|pv|monocrystalline|polycrystalline|renewable|inverter)/i.test(target)) return true;
+  if (/(solar[-_]?panel|photovoltaic|renewable[-_]?energy[-_]?solar|category-renewable-solar)/i.test(lowerUrl) && (!/(solar|photovoltaic|pv|monocrystalline|polycrystalline|renewable|inverter|battery)/i.test(target) || /(diesel|en590|en\s*590|fuel|petroleum|crude|bitumen|coal)/i.test(target))) return true;
   if (
     lowerUrl.includes('category-automotive-ev') &&
     (!/(auto|vehicle|car\b|truck|ev\b|electric\s*vehicle|tire|tyre|brake|motor|engine|chassis)/i.test(target) ||

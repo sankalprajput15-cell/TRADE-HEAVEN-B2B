@@ -22,6 +22,8 @@ import {
 import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
 import { bigrockApi, DbInquiry } from '../../services/bigrockApi';
 import { Incoterm } from '../../types';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 
 export interface UnifiedContactModalProps {
   isOpen: boolean;
@@ -75,8 +77,11 @@ export const UnifiedContactInquiryModal: React.FC<UnifiedContactModalProps> = ({
     }
   }, [targetType, targetTitle, supplierCompany]);
 
-  const defaultEmail = contactEmail || 'support@tradeheaven.net';
-  const defaultPhone = contactPhone || '+1 (800) 555-0199';
+  const verifiedContact = resolveVerifiedDirectContact({
+    id: targetId,
+    email: contactEmail,
+    phone: contactPhone
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,21 +214,41 @@ export const UnifiedContactInquiryModal: React.FC<UnifiedContactModalProps> = ({
 
         {/* Revealed Contact Details Drawer */}
         {showDirectContact && (
-          <div className="bg-blue-50/90 border-b border-blue-200 px-4 sm:px-6 py-3 text-xs space-y-1.5 text-blue-950 animate-in slide-in-from-top-2 duration-150">
-            <div className="font-bold flex items-center gap-1.5 text-blue-900">
-              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>Verified Desk Contact Channels (BigRock MySQL CRM):</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
-              <div className="bg-white/80 p-2 rounded-lg border border-blue-200/60 flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span className="truncate"><strong>Email:</strong> {defaultEmail}</span>
-              </div>
-              <div className="bg-white/80 p-2 rounded-lg border border-blue-200/60 flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span><strong>Phone:</strong> {defaultPhone}</span>
-              </div>
-            </div>
+          <div className="bg-blue-50/90 border-b border-blue-200 px-4 sm:px-6 py-3 text-xs space-y-2.5 text-blue-950 animate-in slide-in-from-top-2 duration-150">
+            {verifiedContact.hasAnyVerifiedContact && (
+              <>
+                <div className="font-bold flex items-center gap-1.5 text-blue-900">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Verified Direct Contact Channels:</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+                  <div className="bg-white/80 p-2 rounded-lg border border-blue-200/60 flex items-center gap-2">
+                    <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">
+                      <strong>Email:</strong>{' '}
+                      {verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Use Help Desk below'}
+                    </span>
+                  </div>
+                  <div className="bg-white/80 p-2 rounded-lg border border-blue-200/60 flex items-center gap-2">
+                    <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      <strong>Phone:</strong>{' '}
+                      {verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Use Help Desk below'}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {verifiedContact.needsHelpDesk && (
+              <HelpDeskContactFallback
+                variant="detailed"
+                entityType={targetType === 'SUPPLIER' || targetType === 'PRODUCT' ? 'supplier' : targetType === 'RFQ' ? 'rfq' : 'buyer'}
+                listingTitle={targetTitle || supplierCompany}
+                listingId={targetId}
+                partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+              />
+            )}
           </div>
         )}
 

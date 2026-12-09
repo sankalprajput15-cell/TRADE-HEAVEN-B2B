@@ -777,7 +777,7 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
         buyerName: visit.buyerContact,
         buyerCompany: visit.buyerCompany,
         buyerCountry: visit.buyerCountry,
-        buyerEmail: `${visit.buyerContact.toLowerCase().replace(/[^a-z]/g, '.')}@${visit.buyerCompany.toLowerCase().replace(/[^a-z]/g, '')}.com`,
+        buyerEmail: '',
         productTitle: visit.equipmentModelInquired,
         quantityRequested: visit.quantityRequested,
         destinationPort: visit.deliveryTerms || 'Port of Discharge',
@@ -795,7 +795,7 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
         buyerName: visit.buyerContact,
         buyerCompany: visit.buyerCompany,
         buyerCountry: visit.buyerCountry,
-        buyerEmail: `${visit.buyerContact.toLowerCase().replace(/[^a-z]/g, '.')}@${visit.buyerCompany.toLowerCase().replace(/[^a-z]/g, '')}.com`,
+        buyerEmail: '',
         productTitle: visit.petroleumProduct,
         quantityRequested: visit.quantityRequested,
         destinationPort: visit.deliveryTerms || 'Port of Rotterdam / Houston',
@@ -807,15 +807,15 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
       }));
     }
 
-    // Generic rich B2B buyer inquiries
+    // Generic B2B buyer inquiries (direct contact routed via Trade Heaven Help Desk until verified)
     return [
       {
         id: 'inq-seed-01',
         buyerName: 'David H. Sterling (VP Procurement)',
         buyerCompany: 'Sterling Global Energy & Infrastructure GmbH',
         buyerCountry: 'Germany',
-        buyerEmail: 'd.sterling@sterling-infra.de',
-        buyerPhone: '+49 89 2441 8900',
+        buyerEmail: '',
+        buyerPhone: '',
         productTitle: products[0]?.title || 'Industrial Heavy Equipment',
         quantityRequested: '2 Units',
         targetPriceUsd: 38000,
@@ -831,8 +831,8 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
         buyerName: 'Marcus T. Vance (Director)',
         buyerCompany: 'Nordic Minerals & Heavy Machinery AB',
         buyerCountry: 'Sweden',
-        buyerEmail: 'm.vance@nordicminerals.se',
-        buyerPhone: '+46 8 505 20400',
+        buyerEmail: '',
+        buyerPhone: '',
         productTitle: products[0]?.title || 'Industrial Heavy Equipment',
         quantityRequested: '1 Unit',
         targetPriceUsd: 40000,
@@ -848,8 +848,8 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
         buyerName: 'Amina Al-Mansoor',
         buyerCompany: 'Gulf Integrated Logistics & Marine LLC',
         buyerCountry: 'United Arab Emirates',
-        buyerEmail: 'amina@gulfintegrated.ae',
-        buyerPhone: '+971 4 390 1200',
+        buyerEmail: '',
+        buyerPhone: '',
         productTitle: products[1]?.title || products[0]?.title || 'Export Quality Materials',
         quantityRequested: '500 Units',
         destinationPort: 'Jebel Ali Port (AEJEA), Dubai',

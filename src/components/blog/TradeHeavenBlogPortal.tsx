@@ -1,18 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Calendar,
-  CheckCircle2,
   ChevronDown,
+  ExternalLink,
   Globe,
+  RefreshCw,
+  Save,
   Search,
   ShieldCheck,
   Tag,
+  TrendingUp,
+  Upload,
 } from 'lucide-react';
 import {
   B2BBlogPost,
+  BlogIndexingStatus,
+  BlogTargetCountryCode,
   BlogTargetRegion,
   DEMO_B2B_BLOG_POSTS,
 } from '../../data/b2bBlogDemoData';
@@ -35,6 +42,47 @@ interface TradeHeavenBlogPortalProps {
 type RegionFilter = 'All' | BlogTargetRegion;
 
 const REGION_TABS: RegionFilter[] = ['All', 'USA', 'Canada', 'Europe', 'Global'];
+const SITE_ORIGIN = 'https://tradeheaven.net';
+
+const RANK_COUNTRIES: Array<{ code: BlogTargetCountryCode; label: string; short: string }> = [
+  { code: 'us', label: 'USA (gl=us)', short: 'USA' },
+  { code: 'ca', label: 'Canada (gl=ca)', short: 'Canada' },
+  { code: 'gb', label: 'UK / Europe (gl=gb)', short: 'UK/EU' },
+];
+
+interface LiveSeoTrackerSettings {
+  lookerStudioEmbedUrl: string;
+  gscPropertyUrl: string;
+  defaultTargetCountry: BlogTargetCountryCode;
+  lastGscCsvImportAt: string | null;
+  lastGscCsvFilename: string;
+  lastGscMatchedRows: number;
+}
+
+interface LiveSeoTrackerSummary {
+  totalBlogs: number;
+  indexedBlogs: number;
+  pendingBlogs: number;
+  notIndexedBlogs: number;
+  totalImpressions: number;
+  totalClicks: number;
+  avgCtr: number;
+  avgPosition: number;
+}
+
+function isSafeLookerStudioUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'lookerstudio.google.com' || parsed.hostname === 'datastudio.google.com')
+    );
+  } catch {
+    return false;
+  }
+}
 
 function formatPublishedDate(rawDate: string): string {
   try {
@@ -127,6 +175,139 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
   const [selectedSlug, setSelectedSlug] = useState<string | null>(initialSlug || null);
   const [openFaqIndices, setOpenFaqIndices] = useState<number[]>([0]);
 
+  // Live Google Ranking & Visibility State (synced with /api/v1/admin/seo-tracker/state)
+  const [rankCountry, setRankCountry] = useState<BlogTargetCountryCode>('us');
+  const [seoSettings, setSeoSettings] = useState<LiveSeoTrackerSettings>({
+    lookerStudioEmbedUrl: '',
+    gscPropertyUrl: 'sc-domain:tradeheaven.net',
+    defaultTargetCountry: 'us',
+    lastGscCsvImportAt: null,
+    lastGscCsvFilename: '',
+    lastGscMatchedRows: 0,
+  });
+  const [seoSummary, setSeoSummary] = useState<LiveSeoTrackerSummary | null>(null);
+  const [trackerBlogsBySlug, setTrackerBlogsBySlug] = useState<Record<string, B2BBlogPost>>({});
+  const [isLoadingRankings, setIsLoadingRankings] = useState<boolean>(false);
+  const [isImportingCsv, setIsImportingCsv] = useState<boolean>(false);
+  const [showLookerPanel, setShowLookerPanel] = useState<boolean>(false);
+  const [lookerUrlDraft, setLookerUrlDraft] = useState<string>('');
+  const [isSavingLooker, setIsSavingLooker] = useState<boolean>(false);
+  const [rankNotice, setRankNotice] = useState<string | null>(null);
+  const [rankError, setRankError] = useState<string | null>(null);
+  const gscCsvInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadLiveRankingState = useCallback(async () => {
+    setIsLoadingRankings(true);
+    try {
+      const res = await fetch('/api/v1/admin/seo-tracker/state', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.success) return;
+      if (data.settings) {
+        setSeoSettings(data.settings);
+        setLookerUrlDraft(data.settings.lookerStudioEmbedUrl || '');
+        const c = data.settings.defaultTargetCountry;
+        if (c === 'us' || c === 'ca' || c === 'gb') setRankCountry(c);
+        if (isSafeLookerStudioUrl(data.settings.lookerStudioEmbedUrl || '')) {
+          setShowLookerPanel(true);
+        }
+      }
+      if (data.summary) setSeoSummary(data.summary);
+      if (Array.isArray(data.blogs)) {
+        const bySlug: Record<string, B2BBlogPost> = {};
+        for (const item of data.blogs) {
+          if (item?.slug) bySlug[String(item.slug).toLowerCase()] = item;
+        }
+        setTrackerBlogsBySlug(bySlug);
+      }
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      setIsLoadingRankings(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveRankingState();
+  }, [loadLiveRankingState]);
+
+  const handleImportGscCsvHere = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setIsImportingCsv(true);
+    setRankError(null);
+    setRankNotice(null);
+    try {
+      const csvText = await file.text();
+      const res = await fetch('/api/v1/admin/seo-tracker/import-gsc-csv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ csvText, fileName: file.name }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to import Google Search Console CSV.');
+      }
+      if (data.settings) setSeoSettings(data.settings);
+      if (data.summary) setSeoSummary(data.summary);
+      if (Array.isArray(data.blogs)) {
+        const bySlug: Record<string, B2BBlogPost> = {};
+        for (const item of data.blogs) {
+          if (item?.slug) bySlug[String(item.slug).toLowerCase()] = item;
+        }
+        setTrackerBlogsBySlug(bySlug);
+      }
+      setRankNotice(
+        `Synced "${file.name}": matched ${data.matchedRows ?? 0} blog post(s) with real Google Search Console rankings and metrics.`
+      );
+    } catch (err: any) {
+      setRankError(err?.message || 'Could not import GSC CSV file.');
+    } finally {
+      setIsImportingCsv(false);
+    }
+  };
+
+  const handleSaveLookerEmbedHere = async (overrideUrl?: string) => {
+    const targetUrl = overrideUrl !== undefined ? overrideUrl : lookerUrlDraft.trim();
+    if (targetUrl && !isSafeLookerStudioUrl(targetUrl)) {
+      setRankError('Paste a valid https://lookerstudio.google.com/embed/... URL from Looker Studio.');
+      return;
+    }
+    setIsSavingLooker(true);
+    setRankError(null);
+    setRankNotice(null);
+    try {
+      const res = await fetch('/api/v1/admin/seo-tracker/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          lookerStudioEmbedUrl: targetUrl,
+          defaultTargetCountry: rankCountry,
+          gscPropertyUrl: seoSettings.gscPropertyUrl || 'sc-domain:tradeheaven.net',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to save Looker Studio URL.');
+      }
+      setSeoSettings(data.settings);
+      setLookerUrlDraft(data.settings.lookerStudioEmbedUrl || '');
+      setRankNotice(
+        targetUrl
+          ? 'Live Looker Studio ranking dashboard connected.'
+          : 'Looker Studio dashboard disconnected.'
+      );
+    } catch (err: any) {
+      setRankError(err?.message || 'Could not save Looker Studio URL.');
+    } finally {
+      setIsSavingLooker(false);
+    }
+  };
+
   // Sync external initialSlug prop changes
   useEffect(() => {
     setSelectedSlug(initialSlug || null);
@@ -142,12 +323,29 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     return () => window.removeEventListener(BLOG_CONFIG_UPDATED_EVENT, handleConfigUpdate);
   }, []);
 
-  // Derived active dataset (merges live/published JSON guides with built-in guides)
+  // Derived active dataset (merges live/published JSON guides + real synced GSC ranking metrics)
   const allPosts = useMemo(() => {
     const source =
       livePosts.length > 0 ? mergeBlogPostLists(livePosts, DEMO_B2B_BLOG_POSTS) : DEMO_B2B_BLOG_POSTS;
-    return source.filter((p) => p.status === 'published');
-  }, [livePosts]);
+    return source
+      .filter((p) => p.status === 'published')
+      .map((p) => {
+        const tracked = trackerBlogsBySlug[p.slug.toLowerCase()];
+        if (!tracked) return p;
+        return {
+          ...p,
+          seo_title: tracked.seo_title || p.seo_title,
+          target_country: tracked.target_country || p.target_country,
+          long_tail_keywords: tracked.long_tail_keywords || p.long_tail_keywords,
+          indexing_status: tracked.indexing_status || p.indexing_status,
+          gsc_impressions: tracked.gsc_impressions ?? p.gsc_impressions,
+          gsc_clicks: tracked.gsc_clicks ?? p.gsc_clicks,
+          gsc_ctr: tracked.gsc_ctr ?? p.gsc_ctr,
+          gsc_avg_position: tracked.gsc_avg_position ?? p.gsc_avg_position,
+          gsc_last_synced_at: tracked.gsc_last_synced_at ?? p.gsc_last_synced_at,
+        };
+      });
+  }, [livePosts, trackerBlogsBySlug]);
 
   // Active single post when viewing /blog/:slug
   const activeArticle = useMemo(() => {
@@ -736,6 +934,238 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
             </div>
           </header>
 
+          {/* Live Google Ranking & Indexing Strip (100% Real GSC Data + Looker Studio + Live SERP Checks) */}
+          <section
+            aria-label="Live Google Ranking and Indexing"
+            className="mb-8 border border-slate-200 rounded-lg bg-white overflow-hidden"
+          >
+            <div className="px-4 sm:px-5 py-3.5 bg-[#F8FAFC] border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <TrendingUp className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Live Google Ranking &amp; Indexing ({SITE_ORIGIN.replace('https://', '')}/blog)
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Real Google Search Console metrics, live Looker Studio dashboard, and
+                    depersonalized country rank checks.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="sr-only" htmlFor="blog-portal-rank-country">
+                  Target ranking country
+                </label>
+                <select
+                  id="blog-portal-rank-country"
+                  value={rankCountry}
+                  onChange={(e) => setRankCountry(e.target.value as BlogTargetCountryCode)}
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:border-[#1D4ED8]"
+                >
+                  {RANK_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  ref={gscCsvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleImportGscCsvHere}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => gscCsvInputRef.current?.click()}
+                  disabled={isImportingCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {isImportingCsv ? 'Syncing CSV...' : 'Import GSC CSV'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowLookerPanel((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  {showLookerPanel ? 'Hide Live Dashboard' : 'Live Looker Dashboard'}
+                </button>
+
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(
+                    `site:${SITE_ORIGIN}/blog`
+                  )}&gl=${encodeURIComponent(rankCountry)}&hl=en&pws=0`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors"
+                >
+                  Check All Indexed
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void loadLiveRankingState()}
+                  disabled={isLoadingRankings}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                  title="Refresh live ranking data"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRankings ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {(rankNotice || rankError) && (
+              <div
+                className={`px-4 py-2.5 text-xs border-b border-slate-200 flex items-center justify-between gap-3 ${
+                  rankError
+                    ? 'bg-red-50 text-red-800'
+                    : 'bg-emerald-50 text-emerald-900'
+                }`}
+              >
+                <span>{rankError || rankNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRankError(null);
+                    setRankNotice(null);
+                  }}
+                  className="font-semibold hover:underline cursor-pointer shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {/* 4-Column Real Ranking KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 bg-white">
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-slate-500">Indexed Blogs</div>
+                <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {seoSummary?.indexedBlogs ?? 0}{' '}
+                  <span className="text-xs font-medium text-slate-400">
+                    / {seoSummary?.totalBlogs ?? allPosts.length}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 tabular-nums">
+                  {seoSummary?.pendingBlogs ?? allPosts.length} Pending ·{' '}
+                  {seoSummary?.notIndexedBlogs ?? 0} Not Indexed
+                </div>
+              </div>
+
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-slate-500">Total Impressions</div>
+                <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {(seoSummary?.totalImpressions ?? 0).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {seoSettings.lastGscCsvImportAt
+                    ? `Synced ${formatPublishedDate(seoSettings.lastGscCsvImportAt)}`
+                    : 'Import GSC CSV to sync'}
+                </div>
+              </div>
+
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-slate-500">Total Organic Clicks</div>
+                <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {(seoSummary?.totalClicks ?? 0).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-500 tabular-nums">
+                  Avg CTR: {(seoSummary?.avgCtr ?? 0).toFixed(2)}%
+                </div>
+              </div>
+
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-slate-500">Average Google Rank</div>
+                <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {seoSummary && seoSummary.avgPosition > 0
+                    ? `#${seoSummary.avgPosition.toFixed(1)}`
+                    : '—'}
+                </div>
+                <a
+                  href={`https://search.google.com/search-console/performance/search-analytics?resource_id=${encodeURIComponent(
+                    seoSettings.gscPropertyUrl || 'sc-domain:tradeheaven.net'
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                >
+                  Open Search Console
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            {/* Inline Live Looker Studio Dashboard Panel */}
+            {showLookerPanel && (
+              <div className="border-t border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <input
+                    type="url"
+                    value={lookerUrlDraft}
+                    onChange={(e) => setLookerUrlDraft(e.target.value)}
+                    placeholder="Paste Google Looker Studio Embed URL (https://lookerstudio.google.com/embed/reporting/...)"
+                    aria-label="Google Looker Studio Embed URL"
+                    className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8]"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveLookerEmbedHere()}
+                      disabled={isSavingLooker}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-md cursor-pointer disabled:opacity-60"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {isSavingLooker ? 'Saving...' : 'Save Embed URL'}
+                    </button>
+                    {seoSettings.lookerStudioEmbedUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveLookerEmbedHere('')}
+                        disabled={isSavingLooker}
+                        className="px-3 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-md hover:text-red-700 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {isSafeLookerStudioUrl(seoSettings.lookerStudioEmbedUrl || '') ? (
+                  <div className="rounded-md overflow-hidden border border-slate-200 bg-white">
+                    <iframe
+                      title="Live Google Search Console Looker Studio Rankings"
+                      src={seoSettings.lookerStudioEmbedUrl}
+                      className="w-full h-[540px] border-0"
+                      allowFullScreen
+                      sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                      referrerPolicy="no-referrer-when-downgrade"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600">
+                    Connect your Google Search Console property in{' '}
+                    <a
+                      href="https://lookerstudio.google.com/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#1D4ED8] hover:underline"
+                    >
+                      Looker Studio
+                    </a>
+                    , click <strong>File &rarr; Embed report &rarr; Embed URL</strong>, and paste it
+                    above to display live Google rankings and queries right here.
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+
           {/* Filter Bar: Region Tabs + Keyword Search */}
           <div className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div
@@ -816,55 +1246,137 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredPosts.map((post) => (
-                <article
-                  key={post.slug}
-                  className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-6 flex flex-col justify-between hover:border-[#2563EB] transition-colors"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[#1D4ED8] text-[11px] font-bold uppercase tracking-wider">
-                        {post.target_region}
-                      </span>
-                      <span className="text-xs text-slate-500 font-medium">
-                        {formatPublishedDate(post.published_at)}
-                      </span>
+              {filteredPosts.map((post) => {
+                const liveBlogUrl = `${SITE_ORIGIN}/blog/${post.slug}`;
+                const indexingStatus: BlogIndexingStatus = post.indexing_status || 'Pending';
+                const impressions = Number(post.gsc_impressions) || 0;
+                const clicks = Number(post.gsc_clicks) || 0;
+                const avgPos = Number(post.gsc_avg_position) || 0;
+                const hasSyncedMetrics = impressions > 0 || clicks > 0 || avgPos > 0;
+                const checkIndexHref = `https://www.google.com/search?q=${encodeURIComponent(
+                  `site:${liveBlogUrl}`
+                )}`;
+                const checkLiveRankHref = `https://www.google.com/search?q=${encodeURIComponent(
+                  post.primary_keyword
+                )}&gl=${encodeURIComponent(rankCountry)}&hl=en&pws=0`;
+                const gscInspectHref = `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(
+                  seoSettings.gscPropertyUrl || 'sc-domain:tradeheaven.net'
+                )}`;
+                const statusBadgeCls =
+                  indexingStatus === 'Indexed'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : indexingStatus === 'Not Indexed'
+                      ? 'bg-red-50 text-red-800 border-red-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200';
+
+                return (
+                  <article
+                    key={post.slug}
+                    className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-6 flex flex-col justify-between hover:border-[#2563EB] transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[#1D4ED8] text-[11px] font-bold uppercase tracking-wider">
+                            {post.target_region}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${statusBadgeCls}`}
+                          >
+                            {indexingStatus}
+                          </span>
+                        </div>
+                        <span className="text-xs text-slate-500 font-medium">
+                          {formatPublishedDate(post.published_at)}
+                        </span>
+                      </div>
+
+                      <h2 className="text-lg font-bold text-slate-900 leading-snug mb-2.5">
+                        <a
+                          href={`/blog/${post.slug}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleOpenArticle(post.slug);
+                          }}
+                          className="hover:text-[#1D4ED8] transition-colors"
+                        >
+                          {post.title}
+                        </a>
+                      </h2>
+
+                      <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                        {post.meta_description}
+                      </p>
                     </div>
 
-                    <h2 className="text-lg font-bold text-slate-900 leading-snug mb-2.5">
-                      <a
-                        href={`/blog/${post.slug}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          handleOpenArticle(post.slug);
-                        }}
-                        className="hover:text-[#1D4ED8] transition-colors"
-                      >
-                        {post.title}
-                      </a>
-                    </h2>
+                    <div className="space-y-3">
+                      {/* Real Live Ranking & Visibility Row */}
+                      <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                          <span className="font-semibold text-slate-700">
+                            {hasSyncedMetrics && avgPos > 0
+                              ? `Google Rank #${avgPos.toFixed(1)}`
+                              : 'Rank: Live Check'}
+                          </span>
+                          <span className="text-slate-500">
+                            {hasSyncedMetrics
+                              ? `${impressions.toLocaleString()} impr · ${clicks.toLocaleString()} clicks`
+                              : 'Not synced in CSV yet'}
+                          </span>
+                        </div>
 
-                    <p className="text-sm text-slate-600 leading-relaxed mb-4">
-                      {post.meta_description}
-                    </p>
-                  </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a
+                            href={checkLiveRankHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded transition-colors"
+                            title={`Check live Google rank for "${post.primary_keyword}" (${rankCountry.toUpperCase()}, pws=0)`}
+                          >
+                            Check Live Rank ({rankCountry.toUpperCase()})
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          <a
+                            href={checkIndexHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors"
+                            title={`Check Google index: site:${liveBlogUrl}`}
+                          >
+                            Index
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          <a
+                            href={gscInspectHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors"
+                            title="Inspect URL in Google Search Console"
+                          >
+                            GSC
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
 
-                  <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded px-2 py-1 truncate max-w-[62%]">
-                      <Tag className="w-3 h-3 text-[#2563EB] shrink-0" />
-                      <span className="truncate">{post.primary_keyword}</span>
-                    </span>
+                      <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded px-2 py-1 truncate max-w-[62%]">
+                          <Tag className="w-3 h-3 text-[#2563EB] shrink-0" />
+                          <span className="truncate">{post.primary_keyword}</span>
+                        </span>
 
-                    <button
-                      type="button"
-                      onClick={() => handleOpenArticle(post.slug)}
-                      className="text-xs sm:text-sm font-bold text-[#1D4ED8] hover:text-[#2563EB] whitespace-nowrap cursor-pointer"
-                    >
-                      Read Guide →
-                    </button>
-                  </div>
-                </article>
-              ))}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenArticle(post.slug)}
+                          className="text-xs sm:text-sm font-bold text-[#1D4ED8] hover:text-[#2563EB] whitespace-nowrap cursor-pointer"
+                        >
+                          Read Guide →
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
 

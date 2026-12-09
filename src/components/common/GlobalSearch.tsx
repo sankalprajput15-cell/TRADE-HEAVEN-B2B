@@ -29,6 +29,7 @@ import { SafeImage } from './SafeImage';
 import { MOCK_PRODUCTS, MOCK_COMPANIES, MOCK_RFQS, CATEGORIES_TREE, CURRENCY_RATES } from '../../data/mockData';
 import { getAllSuppliersWithUsers } from '../../services/apiService';
 import { ActiveView, Product, Currency } from '../../types';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 
 export interface GlobalSearchProps {
   onNavigate: (view: ActiveView | string, props?: any) => void;
@@ -848,12 +849,20 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                                   {company.tier || 'VERIFIED'}
                                 </span>
                               </p>
-                              {company.contactPerson && (
-                                <p className="text-[11px] font-semibold text-blue-700 truncate">
-                                  Supplier Name: <HighlightText text={company.contactPerson} highlight={query} />
-                                  {company.contactEmail ? ` (${company.contactEmail})` : ''}
-                                </p>
-                              )}
+                              {company.contactPerson && (() => {
+                                const vc = resolveVerifiedDirectContact({
+                                  id: company.id,
+                                  email: company.contactEmail,
+                                  phone: company.contactPhone,
+                                  country: company.country
+                                });
+                                return (
+                                  <p className="text-[11px] font-semibold text-blue-700 truncate">
+                                    Supplier Name: <HighlightText text={company.contactPerson} highlight={query} />
+                                    {vc.hasVerifiedEmail ? ` (${vc.email})` : ''}
+                                  </p>
+                                );
+                              })()}
                               <p className="text-[10px] text-slate-500 truncate">
                                 {company.businessType} • {company.country} • Verified B2B Exporter
                               </p>

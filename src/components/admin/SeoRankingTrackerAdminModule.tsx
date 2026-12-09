@@ -3,7 +3,6 @@ import {
   BarChart3,
   Check,
   Copy,
-  Download,
   ExternalLink,
   FileSpreadsheet,
   Globe,
@@ -249,27 +248,6 @@ export const SeoRankingTrackerAdminModule: React.FC<SeoRankingTrackerAdminModule
     } finally {
       setIsImportingCsv(false);
     }
-  };
-
-  const handleDownloadSampleGscCsv = () => {
-    const header = 'Top pages,Clicks,Impressions,CTR,Position';
-    const sampleRows = blogs.slice(0, 4).map((b, i) => {
-      const url = `${SITE_ORIGIN}/blog/${b.slug}`;
-      return `${url},${Math.max(12, 48 - i * 9)},${Math.max(180, 920 - i * 180)},${(
-        5.2 -
-        i * 0.6
-      ).toFixed(2)}%,${(6.4 + i * 3.1).toFixed(1)}`;
-    });
-    const csvContent = [header, ...sampleRows].join('\n') + '\n';
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'tradeheaven-gsc-pages-template.csv';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
   };
 
   const handleUpdateIndexingStatus = async (slug: string, nextStatus: BlogIndexingStatus) => {
@@ -698,14 +676,17 @@ export const SeoRankingTrackerAdminModule: React.FC<SeoRankingTrackerAdminModule
               onChange={handleImportGscCsvFile}
               className="hidden"
             />
-            <button
-              type="button"
-              onClick={handleDownloadSampleGscCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            <a
+              href={`https://search.google.com/search-console/performance/search-analytics?resource_id=${encodeURIComponent(
+                settings.gscPropertyUrl || 'sc-domain:tradeheaven.net'
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              Sample GSC CSV
-            </button>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+              Export Pages CSV in GSC
+            </a>
             <button
               type="button"
               onClick={() => csvFileInputRef.current?.click()}

@@ -26,6 +26,8 @@ import {
   recordServerDailyMessageSend,
   SupplierDailyMessageQuota
 } from '../../services/freeLeadService';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 
 interface Props {
   rfq: RfqRequirement;
@@ -250,41 +252,64 @@ export const PitchBuyerModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Unmasked Buyer Contact Info for free community leads */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 block">
-                  Direct Contact Details (Unlocked with Daily Free Credit)
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-slate-400">Buyer Company</div>
-                      <div className="font-bold text-slate-800 truncate">{rfq.buyerCompany}</div>
-                    </div>
-                  </div>
+              {/* Unmasked Buyer Contact Info — Strictly Validated or Routed to Help Desk */}
+              {(() => {
+                const verifiedContact = resolveVerifiedDirectContact({
+                  id: rfq.id,
+                  email: rfq.buyerEmail,
+                  phone: rfq.buyerPhone,
+                  country: rfq.buyerCountry,
+                  source: (rfq as any).source,
+                  syncTag: (rfq as any).syncTag,
+                  sync_tag: (rfq as any).sync_tag
+                });
+                return (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 block">
+                      Direct Contact Details ({verifiedContact.isFullyVerified ? 'Verified' : 'Help Desk Assisted'})
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-slate-400">Buyer Company</div>
+                          <div className="font-bold text-slate-800 truncate">{rfq.buyerCompany}</div>
+                        </div>
+                      </div>
 
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-slate-400">Buyer Direct Email</div>
-                      <div className="font-mono font-bold text-slate-800 truncate">
-                        {rfq.buyerEmail || `${rfq.buyerCompany.toLowerCase().replace(/[^a-z0-9]/g, '')}@procurement.com`}
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-slate-400">Buyer Direct Email</div>
+                          <div className="font-mono font-bold text-slate-800 truncate">
+                            {verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Use Help Desk'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Phone className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[10px] text-slate-400">Telephone / WhatsApp</div>
+                          <div className="font-mono font-bold text-slate-800 truncate">
+                            {verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Use Help Desk'}
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-indigo-600 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-slate-400">Telephone / WhatsApp</div>
-                      <div className="font-mono font-bold text-slate-800 truncate">
-                        {rfq.buyerPhone || '+1 (555) 382-9901'}
-                      </div>
-                    </div>
+                    {verifiedContact.needsHelpDesk && (
+                      <HelpDeskContactFallback
+                        variant="compact"
+                        entityType="rfq"
+                        listingTitle={rfq.productName}
+                        listingId={rfq.id}
+                        partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                      />
+                    )}
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {isSent ? (
                 <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">

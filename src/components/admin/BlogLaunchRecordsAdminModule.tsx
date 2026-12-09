@@ -222,7 +222,7 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
                     : 'bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Built-in &amp; Repo JSON
+                Published JSON Feed
               </button>
               <button
                 type="button"
@@ -304,7 +304,7 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
               onClick={() => handleSwitchMode('DEMO')}
               className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shrink-0 cursor-pointer"
             >
-              Switch to Demo Guides
+              Switch to Published JSON Feed
             </button>
           </div>
         )}
@@ -318,7 +318,7 @@ export const BlogLaunchRecordsAdminModule: React.FC<BlogLaunchRecordsAdminModule
           </div>
           <div className="text-2xl font-extrabold text-slate-900 mt-1">{activeRecords.length}</div>
           <div className="text-xs text-slate-500 mt-1">
-            Source: {dataSourceMode === 'LIVE_PHP' ? 'Live MySQL (get_blogs.php)' : 'Demo Catalog'}
+            Source: {dataSourceMode === 'LIVE_PHP' ? 'Live MySQL (get_blogs.php)' : 'Live Published JSON Feed'}
           </div>
         </div>
 

@@ -93,9 +93,9 @@ export function buildVendorProfileForUser(
     companyName: user?.companyName || (user?.name ? `${user.name} Enterprise` : 'My Trade Heaven Storefront'),
     country: user?.country || 'Global',
     contactPerson: user?.name || 'Trade Representative',
-    contactEmail: user?.email || 'contact@tradeheaven.net',
-    contactPhone: user?.phone || '+1 (800) 555-0199',
-    whatsapp: user?.phone || '+1 (800) 555-0199',
+    contactEmail: user?.email || '',
+    contactPhone: user?.phone || '',
+    whatsapp: user?.phone || '',
     tier: (user?.tier as any) || 'GOLD'
   });
 

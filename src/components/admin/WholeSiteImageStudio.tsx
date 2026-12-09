@@ -72,6 +72,7 @@ import {
   BackgroundAutoFixItem,
   BackgroundAutoFixSnapshot
 } from '../../services/backgroundAutoFixService';
+import { getSavedLiveProducts } from '../../services/liveCatalogSearchService';
 
 export type SiteImageTargetType = 'PRODUCT' | 'CATEGORY' | 'RFQ' | 'HERO_SLIDE' | 'SITE_ASSET';
 
@@ -299,12 +300,14 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
   const [serverIntegrityAudit, setServerIntegrityAudit] = useState<{
     duplicateIds: Set<string>;
     duplicateReasonById: Record<string, string>;
+    duplicatePeersById: Record<string, Array<{ id: string; title: string; type: SiteImageTargetType }>>;
     missingNoSourceIds: Set<string>;
     badGraphicIds: Set<string>;
     badGraphicReasonById: Record<string, string>;
   }>({
     duplicateIds: new Set(),
     duplicateReasonById: {},
+    duplicatePeersById: {},
     missingNoSourceIds: new Set(),
     badGraphicIds: new Set(),
     badGraphicReasonById: {}
@@ -391,6 +394,10 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
             integrityRes.value.duplicateReasonById && typeof integrityRes.value.duplicateReasonById === 'object'
               ? integrityRes.value.duplicateReasonById
               : {},
+          duplicatePeersById:
+            integrityRes.value.duplicatePeersById && typeof integrityRes.value.duplicatePeersById === 'object'
+              ? integrityRes.value.duplicatePeersById
+              : {},
           missingNoSourceIds: new Set<string>(Array.isArray(integrityRes.value.missingNoSourceIds) ? integrityRes.value.missingNoSourceIds : []),
           badGraphicIds: new Set<string>(
             Array.isArray(integrityRes.value.badGraphicOrScreenshotIds)
@@ -463,6 +470,12 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
           images: imgUrl ? [imgUrl] : [],
           description: String(s.description || s.title || '')
         } as Product);
+      }
+      for (const lp of getSavedLiveProducts()) {
+        const lpid = String(lp?.id || '').trim();
+        if (lpid && !isProdDeleted(lpid) && !mergedProdMap.has(lpid)) {
+          mergedProdMap.set(lpid, lp);
+        }
       }
       setProducts(Array.from(mergedProdMap.values()));
 
@@ -831,7 +844,7 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
       if (ul.includes('abc-dry-chemical') && !/(fire|extinguisher|abc|safety)/i.test(tj)) return true;
       if (ul.includes('oem-specification-accounting') && !/(accounting|financial|banking|software)/i.test(tj)) return true;
       if (ul.includes('industrial-ball-bearings-frozen-shri') && !/(bearing|shrimp)/i.test(tj)) return true;
-      if (ul.includes('monocrystalli') && !/(solar|photovoltaic|\bpv\b|monocrystalline|panel|germanium|wafer|infrared)/i.test(tj)) return true;
+      if (/(monocrystalli|solar[-_]?panel|photovoltaic|category-renewable-solar|renewable[-_]?energy[-_]?solar)/i.test(ul) && (/\b(?:diesel|en\s*590|en590|ulsd|fuel|petroleum|crude|bitumen|coal)\b/i.test(tj) || !/(solar|photovoltaic|\bpv\b|monocrystalline|panel|renewable|germanium|wafer|infrared|inverter|battery)/i.test(tj))) return true;
       if ((ul.includes('black-jade') || ul.includes('raw-stone')) && (!/(jade|cabochon|nephrite|gem|gemstone|crystal)/i.test(tj) || /(quartz|slab|tile|building|construction|cement)/i.test(tj))) return true;
       if ((ul.includes('5-axis-cnc') || ul.includes('cnc-milling')) && !/(cnc|milling|lathe|machining|tooling)/i.test(tj)) return true;
       if ((ul.includes('medical-ipl') || ul.includes('photorejuvenation')) && !/(ipl|photorejuvenation|laser\s*machine|aesthetic\s*machine|hair\s*removal)/i.test(tj)) return true;
@@ -3333,8 +3346,13 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
                             {item.status === 'DUPLICATE' ? (
                               <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[10px]">
                                 Duplicate{(() => {
-                                  const peers = duplicatePeersByUrl.get(item.currentUrl);
-                                  return peers && peers.length > 1 ? ` · ${peers.length}x` : '';
+                                  const urlPeers = duplicatePeersByUrl.get(item.currentUrl) || [];
+                                  const serverPeers = serverIntegrityAudit.duplicatePeersById[item.id] || [];
+                                  const count = Math.max(
+                                    urlPeers.length,
+                                    serverPeers.length > 0 ? serverPeers.length + 1 : 0
+                                  );
+                                  return count > 1 ? ` · ${count}x` : '';
                                 })()}
                               </span>
                             ) : (
@@ -3712,11 +3730,19 @@ export const WholeSiteImageStudio: React.FC<WholeSiteImageStudioProps> = ({ onVi
               });
             }
           }}
-          duplicatePeers={
-            inspectingItem.currentUrl
+          duplicatePeers={(() => {
+            const urlPeers = inspectingItem.currentUrl
               ? (duplicatePeersByUrl.get(inspectingItem.currentUrl) || []).filter(p => p.id !== inspectingItem.id)
-              : undefined
-          }
+              : [];
+            const serverPeers = (serverIntegrityAudit.duplicatePeersById[inspectingItem.id] || []).filter(
+              p => p.id !== inspectingItem.id
+            );
+            const merged = new Map<string, { id: string; title: string; type: string }>();
+            for (const p of [...urlPeers, ...serverPeers]) {
+              if (!merged.has(p.id)) merged.set(p.id, p);
+            }
+            return merged.size > 0 ? Array.from(merged.values()) : undefined;
+          })()}
           onCheckLiveOnSite={() => handleCheckLiveOnSite(inspectingItem)}
           onImageDeleted={(_id, deletedFile) => {
             if (deletedFile) {

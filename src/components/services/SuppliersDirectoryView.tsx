@@ -18,6 +18,7 @@ import { useSiteContent } from '../../context/SiteContentContext';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import regeneratedSupplierCoalImg from '../../assets/images/regenerated_image_1794231796775.jpg';
 import { 
   Search, 
@@ -514,11 +515,24 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                           <div className="text-[11px] text-slate-500 flex items-center gap-1.5 truncate">
                             <span>{flagEmoji} {countryDisplay}</span>
                             <span aria-hidden="true">·</span>
-                            {isUserPremium ? (
-                              <span className="text-emerald-700 font-medium truncate">
-                                {isMelissaCompany ? 'melissa@mpcommoditybrokers.com' : (company.contactEmail || 'Direct Desk Active')}
-                              </span>
-                            ) : (
+                            {isUserPremium ? (() => {
+                              const verifiedSupplierContact = resolveVerifiedDirectContact({
+                                id: company.id,
+                                email: company.contactEmail,
+                                phone: company.contactPhone,
+                                country: company.country
+                              });
+                              const displayEmail = isMelissaCompany
+                                ? 'melissa@mpcommoditybrokers.com'
+                                : verifiedSupplierContact.hasVerifiedEmail
+                                ? verifiedSupplierContact.email
+                                : 'Connect via Trade Heaven Help Desk';
+                              return (
+                                <span className={`${verifiedSupplierContact.hasVerifiedEmail || isMelissaCompany ? 'text-emerald-700' : 'text-amber-700'} font-medium truncate`}>
+                                  {displayEmail}
+                                </span>
+                              );
+                            })() : (
                               <span className="text-slate-500 truncate">
                                 {company.responseRate || '98%'} Response ({company.avgResponseTime || '< 2h'})
                               </span>

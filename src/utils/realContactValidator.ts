@@ -1,13 +1,40 @@
 /**
- * Strict Real-Contact Validator & Sanitizer for Trade Heaven B2B Buy Leads & Buyers.
+ * Strict Real-Contact Validator, Sanitizer & Help Desk Fallback Policy
+ * for Trade Heaven B2B Buy Leads, Buyers & Suppliers.
  *
  * ZERO-FAKE-DATA POLICY:
  * - Never invents, synthesizes, or guesses phone numbers or emails.
  * - Rejects placeholder/synthetic phone patterns (555-xxxx, 123456, +1 800 generated stubs,
- *   hardcoded fake fallbacks, and non-existent ITU country calling codes).
- * - Verifies that every phone number's international dialing prefix matches the buyer's country.
- * - Rejects malformed emails (whitespace in domain) and synthetically generated placeholder domains.
+ *   UK 020 7946 Ofcom drama numbers, hardcoded fake fallbacks, and non-existent ITU calling codes).
+ * - Verifies that every phone number's international dialing prefix matches the party's country.
+ * - Rejects malformed emails (whitespace in domain), platform stub emails, and synthetically
+ *   generated directory domains.
+ * - When a listing's direct contact is not verified or not provided, routes clients directly
+ *   to the official Trade Heaven Help Desk (help@tradeheaven.net / WhatsApp +91 85329 34479).
  */
+
+export const TRADE_HEAVEN_HELP_DESK = {
+  name: 'Trade Heaven Help Desk',
+  email: 'help@tradeheaven.net',
+  phone: '+91 85329 34479',
+  whatsappDigits: '918532934479',
+  whatsappDisplay: '+91 85329 34479',
+  buildWhatsappUrl(contextMessage?: string): string {
+    const text =
+      contextMessage && contextMessage.trim()
+        ? contextMessage.trim()
+        : 'Hello Trade Heaven Help Desk, I would like direct assistance connecting with a verified buyer/supplier.';
+    return `https://wa.me/918532934479?text=${encodeURIComponent(text)}`;
+  },
+  buildMailtoUrl(subject?: string, body?: string): string {
+    const s = encodeURIComponent(subject || 'Trade Heaven Help Desk — Verified Contact Request');
+    const b = encodeURIComponent(
+      body ||
+        'Hello Trade Heaven Help Desk,\n\nDirect contact was not verified or not provided on this listing. Please assist in connecting me directly with this counterparty.\n'
+    );
+    return `mailto:help@tradeheaven.net?subject=${s}&body=${b}`;
+  }
+} as const;
 
 export const VALID_COUNTRY_CALLING_CODES: Record<string, string[]> = {
   'united states': ['1'],
@@ -93,6 +120,7 @@ export const VALID_COUNTRY_CALLING_CODES: Record<string, string[]> = {
   'bahrain': ['973'],
   'turkey': ['90'],
   'turkiye': ['90'],
+  'republic of türkiye': ['90'],
   'israel': ['972'],
   'jordan': ['962'],
   'lebanon': ['961'],
@@ -188,29 +216,62 @@ const FAKE_PHONE_PATTERNS = [
   /\b000[-\s.]?0000\b/i,
   /\b999[-\s.]?9999\b/i,
   /^\+?1[-\s.(]*800[-\s.)]*\d{3}[-\s.]?\d{4}$/i,
-  /\+1[-\s.(]*312[-\s.)]*555[-\s.]?0194/i,
-  /\+1[-\s.(]*416[-\s.)]*555[-\s.]?0198/i,
+  /\+1[-\s.(]*(?:212|214|310|312|416|555)[-\s.)]*555[-\s.]?\d{4}/i,
   /\+1[-\s.(]*555[-\s.)]*382[-\s.]?9901/i,
-  /\+971[-\s.]*50[-\s.]*482[-\s.]*9130/i,
-  /\+971[-\s.]*50[-\s.]*482[-\s.]*1900/i,
-  /\+46[-\s.]*8[-\s.]*123[-\s.]*4567/i,
-  /\+44[-\s.]*20[-\s.]*7946[-\s.]*0\d{3}/i, // UK Ofcom drama/fiction reserved range 020 7946 0000-0999
+  /\+971[-\s.]*50[-\s.]*482[-\s.]*(?:9130|1900)/i,
+  /\+971[-\s.]*(?:4[-\s.]*881[-\s.]*4920|50[-\s.]*619[-\s.]*3840|4[-\s.]*390[-\s.]*1200)/i,
+  /\+31[-\s.]*10[-\s.]*(?:892[-\s.]*4410|742[-\s.]*1950)/i,
+  /\+65[-\s.]*(?:9184[-\s.]*6205|6862[-\s.]*4190)/i,
+  /\+966[-\s.]*(?:55[-\s.]*739[-\s.]*2041|13[-\s.]*847[-\s.]*5210)/i,
+  /\+49[-\s.]*(?:40[-\s.]*3709[-\s.]*8820|89[-\s.]*2441[-\s.]*8900|69[-\s.]*123456)/i,
+  /\+46[-\s.]*8[-\s.]*(?:123[-\s.]*4567|505[-\s.]*20400)/i,
+  /\+44[-\s.]*20[-\s.]*7946[-\s.]*\d{4}/i, // UK Ofcom drama/fiction reserved range 020 7946 xxxx
   /•|\*{3,}|xxx/i
 ];
 
 const FAKE_EMAIL_PATTERNS = [
-  /\s/, // Spaces inside email address (e.g. "purchasing@global baking labs.com")
+  /\s/, // Spaces inside email address (e.g. "purchasing@apex airlines airways.com")
   /\.mock$/i,
   /\.example$/i,
   /@example\./i,
   /@buyer\.com$/i,
   /@procurement\.com$/i,
   /@tradeglobal\.com$/i,
-  /^procurement@almaktoumcommodities\.ae$/i,
-  /^sourcing@globaltradeimport\.com$/i,
-  /^sourcing@emiratesimports\.ae$/i,
-  /meridiansupplypartners|nexusrawmaterialsltd|vanguardtradingsa|keystoneprocurementpte|transoceanictrade|continentalsourcing|apexmerchantgroup|sovereignmerchantalliance|titanindustrialsupply|pinnacletradeltd|universalmaterialsbv|equatorcommoditiesgroup|wholesalealliance|resourcespteltd|procurementpartners|holdingsinternational|logisticstrade|supplychaingroup/i
+  /@globaltrade\.com$/i,
+  /@globaltradeimport\.com$/i,
+  /@tradeheaven-suppliers\.com$/i,
+  /^(?:support|buyer|contact|procurement|sales|info)@tradeheaven\.net$/i, // Platform stub, never a direct buyer/supplier email
+  /@(?:almaktoumcommodities\.ae|emiratesimports\.ae|europortagro\.nl|pacificrimagri\.sg|gulfharvestfoods\.sa|emiratesepcsupply\.ae|hanseaticindustrial\.de|jurongheavymaterials\.sg|alsharqcontracting\.sa|jafzadistribution\.ae|beneluxwholesale\.nl|thamescommercial\.co\.uk|pacificcoastsupply\.us)$/i,
+  /@(?:sterling-infra\.de|nordicminerals\.se|gulfintegrated\.ae|globalbambooimporters\.com|manhattanmenswear\.com|mayfairleather\.co\.uk|vanguardimporters\.com|primeimporters\.com|weldtechimporters\.com|plasmaimporters\.com|lasercoreimporters\.com|apexearthmoving\.com|titanheavy\.com|precisionindustrial\.com|sparkfabrication\.com|arcmasterwelders\.com|globalfoodimporters\.com|euroasiaculinary\.de|transglobalfleets\.com|nordictire\.se|apexpyrolysis\.in|nordiccleanenergy\.se|gulfheavypower\.ae|aerojetlogistics\.co\.uk|apexsafetysolutions\.com|vanguardppe\.co\.uk|saudi-infratech\.com|riodocemining\.com|agrarhandel-nord\.de|apexpolymers\.fr|optikphotonics-jena\.de|yamamoto-semicon\.co\.jp)$/i,
+  /meridiansupplypartners|nexusrawmaterialsltd|vanguardtradingsa|keystoneprocurementpte|transoceanictrade|continentalsourcing|apexmerchantgroup|sovereignmerchantalliance|titanindustrialsupply|pinnacletradeltd|universalmaterialsbv|equatorcommoditiesgroup|wholesalealliance|resourcespteltd|procurementpartners|holdingsinternational|logisticstrade|supplychaingroup|industriesltd\.|enterprisesag\.|commercialsourcinginc\.|globaltrading\.|commoditiescorp\./i
 ];
+
+// Synthetic batch-generated catalog/buyer/RFQ IDs whose contacts were never user-verified
+const SYNTHETIC_CATALOG_ID_PREFIXES = [
+  'rfq-jet-', 'buy-jet-', 'comp-jet-',
+  'rfq-espo-', 'buy-espo-', 'comp-espo-',
+  'rfq-coal-', 'buy-coal-', 'comp-coal-',
+  'rfq-csh-', 'buy-csh-', 'comp-csh-',
+  'rfq-cp-', 'buy-cp-', 'comp-cp-',
+  'rfq-exc-', 'buyer-exc-', 'comp-th-exc-',
+  'rfq-au-', 'buy-au-', 'comp-au-',
+  'rfq-jam-', 'buy-jam-', 'comp-jam-',
+  'rfq-scrap-', 'buy-scrap-', 'comp-scrap-',
+  'rfq-sea-', 'buy-sea-', 'comp-sea-',
+  'rfq-clo-', 'buy-clo-', 'comp-clo-',
+  'rfq-van-', 'buy-van-', 'comp-van-',
+  'rfq-weld-', 'buyer-weld-', 'comp-th-weld-',
+  'buyer-g4w-', 'rfq-auto-', 'rfq-mkt-', 'rfq-ali-', 'rfq-g4w-',
+  'rfq-metric-', 'rfq-map-', 'rfq-world-',
+  'live-supp-', 'supp-live-', 'live-buyer-'
+];
+
+export function isSyntheticCatalogEntityId(id?: string | null): boolean {
+  if (!id || typeof id !== 'string') return false;
+  const normalized = id.trim().toLowerCase();
+  if (!normalized) return false;
+  return SYNTHETIC_CATALOG_ID_PREFIXES.some(prefix => normalized.startsWith(prefix));
+}
 
 function getExpectedCallingCodesForCountry(country?: string | null): string[] | null {
   if (!country) return null;
@@ -251,11 +312,17 @@ export function sanitizeRealContactPhone(
 ): string {
   if (!rawPhone || typeof rawPhone !== 'string') return '';
   let phone = rawPhone.trim();
-  if (!phone || phone === 'undefined' || phone === 'null' || phone.toLowerCase() === 'not provided') {
+  if (
+    !phone ||
+    phone === 'undefined' ||
+    phone === 'null' ||
+    phone.toLowerCase().includes('not provided') ||
+    phone.toLowerCase().includes('contact via')
+  ) {
     return '';
   }
 
-  // If multiple numbers separated by '/', validate the first valid one
+  // If multiple numbers separated by '/', validate each part
   if (phone.includes('/')) {
     const parts = phone.split('/').map(p => p.trim()).filter(Boolean);
     const validParts = parts
@@ -267,7 +334,7 @@ export function sanitizeRealContactPhone(
   // Normalize "+00XX-..." international prefix style found in some Egyptian/Chinese PDFs
   phone = phone.replace(/^\+00(\d)/, '+$1').replace(/^00(\d{2,3})[-\s]/, '+$1-');
 
-  // Fix genuine 10-digit US/Canada numbers that were extracted with '+' instead of '+1-' (e.g. "+470-654-0000")
+  // Fix genuine 10-digit US/Canada numbers that were extracted with '+' instead of '+1-'
   const expectedCodes = getExpectedCallingCodesForCountry(country);
   const rawDigitsOnly = phone.replace(/[^0-9]/g, '');
   if (
@@ -342,15 +409,81 @@ export function isSyntheticFakeRfqRecord(rfq: any): boolean {
   if (
     source === 'auto_generated' ||
     syncTag === 'market_sync' ||
-    id.startsWith('rfq-auto-') ||
-    id.startsWith('rfq-mkt-') ||
-    id.startsWith('rfq-ali-') ||
-    id.startsWith('rfq-g4w-') ||
-    id.startsWith('rfq-metric-') ||
-    id.startsWith('rfq-map-') ||
-    id.startsWith('rfq-world-')
+    isSyntheticCatalogEntityId(id)
   ) {
     return true;
   }
   return false;
+}
+
+export interface ResolvedDirectContact {
+  email: string;
+  phone: string;
+  whatsapp: string;
+  hasVerifiedEmail: boolean;
+  hasVerifiedPhone: boolean;
+  hasVerifiedWhatsapp: boolean;
+  hasAnyVerifiedContact: boolean;
+  isFullyVerified: boolean;
+  needsHelpDesk: boolean;
+}
+
+/**
+ * Resolves verified direct contact info for any RFQ, Buyer, or Supplier record.
+ * Strips any synthetic/unverified/malformed emails or phones and sets `needsHelpDesk = true`
+ * whenever direct contact is unverified or incomplete so UI components guide clients
+ * directly to the Trade Heaven Help Desk.
+ */
+export function resolveVerifiedDirectContact(input: {
+  id?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  country?: string | null;
+  source?: string | null;
+  syncTag?: string | null;
+  sync_tag?: string | null;
+  isSynthetic?: boolean;
+}): ResolvedDirectContact {
+  const isSynthetic =
+    Boolean(input.isSynthetic) ||
+    isSyntheticCatalogEntityId(input.id) ||
+    String(input.source || '').trim().toLowerCase() === 'auto_generated' ||
+    String(input.syncTag || input.sync_tag || '').trim().toLowerCase() === 'market_sync';
+
+  if (isSynthetic) {
+    return {
+      email: '',
+      phone: '',
+      whatsapp: '',
+      hasVerifiedEmail: false,
+      hasVerifiedPhone: false,
+      hasVerifiedWhatsapp: false,
+      hasAnyVerifiedContact: false,
+      isFullyVerified: false,
+      needsHelpDesk: true
+    };
+  }
+
+  const email = sanitizeRealContactEmail(input.email);
+  const phone = sanitizeRealContactPhone(input.phone, input.country);
+  const whatsapp = sanitizeRealContactPhone(input.whatsapp || input.phone, input.country);
+
+  const hasVerifiedEmail = Boolean(email);
+  const hasVerifiedPhone = Boolean(phone);
+  const hasVerifiedWhatsapp = Boolean(whatsapp);
+  const hasAnyVerifiedContact = hasVerifiedEmail || hasVerifiedPhone || hasVerifiedWhatsapp;
+  const isFullyVerified = hasVerifiedEmail && hasVerifiedPhone;
+
+  return {
+    email,
+    phone,
+    whatsapp,
+    hasVerifiedEmail,
+    hasVerifiedPhone,
+    hasVerifiedWhatsapp,
+    hasAnyVerifiedContact,
+    isFullyVerified,
+    needsHelpDesk: !isFullyVerified
+  };
 }

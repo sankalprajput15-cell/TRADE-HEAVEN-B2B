@@ -1542,7 +1542,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {activeTab === 'SEO_HEALTH' && (
-          <SeoHealthDashboard />
+          <SeoHealthDashboard
+            onOpenRankingTracker={() => handleSelectSidebarTab('SEO_RANKING_TRACKER')}
+            onOpenBlogArticle={(slug) => {
+              onNavigate('SEO_BLOG', { slug });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
 
         {activeTab === 'BLOG_LAUNCH_RECORDS' && (

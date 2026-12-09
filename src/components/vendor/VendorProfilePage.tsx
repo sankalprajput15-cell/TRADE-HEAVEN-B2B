@@ -64,6 +64,8 @@ import {
   Crown
 } from 'lucide-react';
 import { getProductEffectiveRating } from '../marketplace/FeaturedProductsCarousel';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 
 interface Props {
   companyId?: string;
@@ -1354,48 +1356,75 @@ export const VendorProfilePage: React.FC<Props> = ({
                 paidMembersOnly={true}
                 resourceTitle="Supplier Direct Trade Desk"
               >
-                <div className="space-y-2 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
-                  <div className="flex items-start gap-2">
-                    <Building2 className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-0.5" />
-                    <span><strong>Company:</strong> {profile.companyName}</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                    <span><strong>{profile.id === 'comp-melissa-mpcommodity' ? 'Location:' : 'Address:'}</strong> {profile.id === 'comp-melissa-mpcommodity' ? 'Sydney, Australia' : profile.address}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span><strong>Email:</strong> {profile.contactEmail || 'Contact via Inquiry Form'}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span><strong>Phone:</strong> {profile.contactPhone || 'Contact via Inquiry Form'}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <DollarSign className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span><strong>Payment:</strong> {(profile.acceptedPaymentTerms && profile.acceptedPaymentTerms[0]) || 'SBLC'}</span>
-                  </div>
-                  {profile.whatsapp && (
-                    <a
-                      href={`https://wa.me/${profile.whatsapp.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 font-bold pt-1"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Chat on WhatsApp ({profile.whatsapp})</span>
-                    </a>
-                  )}
-                  
-                  <button
-                    type="button"
-                    onClick={() => setIsContactInquiryModalOpen(true)}
-                    className="w-full mt-3.5 py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
-                  >
-                    <Mail className="w-3.5 h-3.5 shrink-0" />
-                    <span>View Full Contact</span>
-                  </button>
-                </div>
+                {(() => {
+                  const verifiedContact = resolveVerifiedDirectContact({
+                    id: profile.id,
+                    email: profile.contactEmail,
+                    phone: profile.contactPhone,
+                    whatsapp: profile.whatsapp,
+                    country: profile.country
+                  });
+                  return (
+                    <div className="space-y-2 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                      <div className="flex items-start gap-2">
+                        <Building2 className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-0.5" />
+                        <span><strong>Company:</strong> {profile.companyName}</span>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                        <span><strong>{profile.id === 'comp-melissa-mpcommodity' ? 'Location:' : 'Address:'}</strong> {profile.id === 'comp-melissa-mpcommodity' ? 'Sydney, Australia' : profile.address}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="break-all">
+                          <strong>Email:</strong>{' '}
+                          {verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Connect via Help Desk'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>
+                          <strong>Phone:</strong>{' '}
+                          {verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Connect via Help Desk'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <DollarSign className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span><strong>Payment:</strong> {(profile.acceptedPaymentTerms && profile.acceptedPaymentTerms[0]) || 'SBLC'}</span>
+                      </div>
+                      {verifiedContact.hasVerifiedWhatsapp && (
+                        <a
+                          href={`https://wa.me/${verifiedContact.whatsapp.replace(/[^0-9]/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 font-bold pt-1"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Chat on WhatsApp ({verifiedContact.whatsapp})</span>
+                        </a>
+                      )}
+                      {verifiedContact.needsHelpDesk && (
+                        <HelpDeskContactFallback
+                          variant="compact"
+                          entityType="supplier"
+                          listingTitle={profile.companyName}
+                          listingId={profile.id}
+                          partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                          className="mt-2"
+                        />
+                      )}
+                      
+                      <button
+                        type="button"
+                        onClick={() => setIsContactInquiryModalOpen(true)}
+                        className="w-full mt-3.5 py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                        <span>View Full Contact</span>
+                      </button>
+                    </div>
+                  );
+                })()}
               </PremiumContactGate>
             </div>
           </div>

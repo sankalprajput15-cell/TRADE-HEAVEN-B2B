@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import {
   Layers,
   Building2,
@@ -1484,9 +1485,23 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                               }
                               className="font-semibold text-slate-700 truncate cursor-pointer"
                             >
-                              {canViewBuyerContact
-                                ? `${rfq.buyerName || 'Procurement Director'} · ${rfq.buyerCompany} · ${rfq.buyerPhone || '+971 50 482 9130'}`
-                                : 'Tariq Al-Maktoum · Al-Maktoum Commodities LLC · +971 50 482 9130'}
+                              {canViewBuyerContact ? (() => {
+                                const verifiedContact = resolveVerifiedDirectContact({
+                                  id: rfq.id,
+                                  email: rfq.buyerEmail,
+                                  phone: rfq.buyerPhone,
+                                  country: rfq.buyerCountry,
+                                  source: (rfq as any).source,
+                                  syncTag: (rfq as any).syncTag,
+                                  sync_tag: (rfq as any).sync_tag
+                                });
+                                return `${rfq.buyerName || 'Procurement Director'} · ${rfq.buyerCompany} · ${
+                                  verifiedContact.hasVerifiedPhone
+                                    ? verifiedContact.phone
+                                    : 'Connect via Trade Heaven Help Desk'
+                                }`;
+                              })()
+                                : 'Protected Buyer Contact · Sign in to view'}
                             </span>
                             <button
                               type="button"

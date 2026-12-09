@@ -1,6 +1,6 @@
 import { METRICS_DERIVED_RFQS } from './b2bTradeMetrics';
 import { MAPPED_CATALOG_DERIVED_RFQS, MAPPED_CATALOG_DERIVED_PRODUCTS, MAPPED_CATALOG_DATABASE } from './mappedCatalogDatabase';
-import { sanitizeRealContactPhone, sanitizeRealContactEmail } from '../utils/realContactValidator';
+import { sanitizeRealContactPhone, sanitizeRealContactEmail, resolveVerifiedDirectContact } from '../utils/realContactValidator';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 import { 
@@ -6093,11 +6093,21 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
   }
 ];
 
-export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = RAW_MOCK_BUYER_PROFILES.map((buyer) => ({
-  ...buyer,
-  contactPhone: sanitizeRealContactPhone(buyer.contactPhone, buyer.country),
-  contactEmail: sanitizeRealContactEmail(buyer.contactEmail)
-}));
+export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = RAW_MOCK_BUYER_PROFILES.map((buyer) => {
+  const vc = resolveVerifiedDirectContact({
+    id: buyer.id,
+    email: buyer.contactEmail,
+    phone: buyer.contactPhone,
+    whatsapp: buyer.whatsapp,
+    country: buyer.country
+  });
+  return {
+    ...buyer,
+    contactPhone: vc.phone,
+    contactEmail: vc.email,
+    whatsapp: vc.whatsapp
+  };
+});
 
 const BASE_MOCK_PRODUCTS: Product[] = [
   {
@@ -13094,10 +13104,19 @@ function interleaveRfqsByIndustry(rfqList: RfqRequirement[]): RfqRequirement[] {
   const buckets = new Map<string, RfqRequirement[]>();
   
   distinctRfqs.forEach((r) => {
-    // STRICT REAL-CONTACT POLICY: Validate real contacts only; strip fake/placeholder/mismatched
+    // STRICT REAL-CONTACT POLICY: Validate real contacts only; strip fake/placeholder/synthetic
     // phone numbers & emails and NEVER invent or fabricate replacement contact details.
-    r.buyerPhone = sanitizeRealContactPhone(r.buyerPhone, r.buyerCountry);
-    r.buyerEmail = sanitizeRealContactEmail(r.buyerEmail);
+    const resolvedContact = resolveVerifiedDirectContact({
+      id: r.id,
+      email: r.buyerEmail,
+      phone: r.buyerPhone,
+      country: r.buyerCountry,
+      source: (r as any).source,
+      syncTag: (r as any).syncTag,
+      sync_tag: (r as any).sync_tag
+    });
+    r.buyerPhone = resolvedContact.phone;
+    r.buyerEmail = resolvedContact.email;
 
     const ov =
       VERIFIED_BACKUP_OVERRIDES[r.id] ||

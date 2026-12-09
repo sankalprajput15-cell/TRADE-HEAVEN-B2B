@@ -14,6 +14,8 @@ import { SafeImage } from '../common/SafeImage';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
 import { isPaidEntity } from '../../services/freeLeadService';
 import { pickVerifiedSectorImage, isGenuineUploadedSupplierImage } from '../../utils/supplierProductImage';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 import { 
   ShieldCheck, 
   Award, 
@@ -508,49 +510,84 @@ export const BuyerProfilePage: React.FC<Props> = ({
           <div className="space-y-6">
             {/* Contact Card with Premium Contact Gate */}
             <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                  <Briefcase className="w-4 h-4 text-blue-600" />
-                  <span>Procurement Desk</span>
-                </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Verified Contact
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">{profile.contactPerson}</div>
-                  <div className="text-[11px] text-slate-500">{profile.contactDesignation}</div>
-                </div>
-
-                <PremiumContactGate
-                  currentUser={currentUser}
-                  onOpenUpgradeModal={onOpenUpgradeModal || (() => {})}
-                  isMasked={isContactMasked}
-                  paidMembersOnly={isPaidEntity(profile)}
-                  resourceTitle={isPaidEntity(profile) ? "Paid Member Protected Direct Contact" : "Corporate Buyer Direct Contact"}
-                >
-                  <div className="space-y-2.5 pt-2 text-xs text-slate-700">
-                    <div className="flex items-center gap-2">
-                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="font-mono">{profile.contactEmail || 'Contact via Inquiry Form'}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="font-mono">{profile.contactPhone || 'Contact via Inquiry Form'}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      <span className="font-mono">{profile.whatsapp || profile.contactPhone || 'Contact via Inquiry Form'}</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
-                      <span>{profile.address}, {profile.city}, {profile.country}</span>
-                    </div>
+            {(() => {
+              const verifiedContact = resolveVerifiedDirectContact({
+                id: profile.id,
+                email: profile.contactEmail,
+                phone: profile.contactPhone,
+                whatsapp: profile.whatsapp,
+                country: profile.country
+              });
+              return (
+                <>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                      <Briefcase className="w-4 h-4 text-blue-600" />
+                      <span>Procurement Desk</span>
+                    </h3>
+                    {verifiedContact.isFullyVerified ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Verified Contact
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                        Help Desk Assisted
+                      </span>
+                    )}
                   </div>
-                </PremiumContactGate>
-              </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">{profile.contactPerson}</div>
+                      <div className="text-[11px] text-slate-500">{profile.contactDesignation}</div>
+                    </div>
+
+                    <PremiumContactGate
+                      currentUser={currentUser}
+                      onOpenUpgradeModal={onOpenUpgradeModal || (() => {})}
+                      isMasked={isContactMasked}
+                      paidMembersOnly={isPaidEntity(profile)}
+                      resourceTitle={isPaidEntity(profile) ? "Paid Member Protected Direct Contact" : "Corporate Buyer Direct Contact"}
+                    >
+                      <div className="space-y-2.5 pt-2 text-xs text-slate-700">
+                        <div className="flex items-center gap-2">
+                          <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-mono break-all">
+                            {verifiedContact.hasVerifiedEmail ? verifiedContact.email : 'Not verified — Connect via Help Desk'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-mono">
+                            {verifiedContact.hasVerifiedPhone ? verifiedContact.phone : 'Not verified — Connect via Help Desk'}
+                          </span>
+                        </div>
+                        {verifiedContact.hasVerifiedWhatsapp && (
+                          <div className="flex items-center gap-2">
+                            <MessageCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span className="font-mono">{verifiedContact.whatsapp}</span>
+                          </div>
+                        )}
+                        <div className="flex items-start gap-2">
+                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                          <span>{profile.address}, {profile.city}, {profile.country}</span>
+                        </div>
+                        {verifiedContact.needsHelpDesk && (
+                          <HelpDeskContactFallback
+                            variant="compact"
+                            entityType="buyer"
+                            listingTitle={profile.companyName}
+                            listingId={profile.id}
+                            partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                            className="mt-2"
+                          />
+                        )}
+                      </div>
+                    </PremiumContactGate>
+                  </div>
+                </>
+              );
+            })()}
 
               <button
                 onClick={() => onNavigate ? onNavigate('NEGOTIATION_ROOM') : null}

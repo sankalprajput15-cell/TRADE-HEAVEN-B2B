@@ -2,6 +2,7 @@ import { CompanyProfile, Incoterm, Product, SupplierTier } from '../types';
 import { resolveRealisticB2bMoq } from '../utils/b2bTradeSanitizer';
 import { MOCK_PRODUCTS } from '../data/mockData';
 import { productImageManagerService } from './productImageManagerService';
+import { isGenericOrPlaceholderImageUrl, isMismatchedProductImageUrl } from '../utils/imageUrlUtils';
 import bulkTradeHeroImg from '../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 import factoryMachineryHeroImg from '../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
 import globalLogisticsHeroImg from '../assets/images/b2b_global_logistics_hero_1795156803921.webp';
@@ -14,10 +15,50 @@ const BUNDLED_CATALOG_FALLBACKS = [
   defaultCatalogImg
 ];
 
-function isReliableCatalogImgUrl(url?: string | null): boolean {
+const CURATED_DISK_COMMODITY_IMAGES: Array<{ pattern: RegExp; urls: string[] }> = [
+  {
+    pattern: /\b(?:en\s*590|en590|ulsd|diesel|gas\s*oil|automotive\s*diesel|gasoil)\b/i,
+    urls: [
+      '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
+      '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
+      '/assets/uploads/auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a-1795597255881.jpg',
+      '/assets/uploads/auto-automotive-diesel-fuel-en-590-10pp-d4152d507b-1795351587699.webp',
+      '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689-1795411864302.webp',
+      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-249dc454be31.webp',
+      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-6cac7882373c.jpg',
+      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-eccbdde49c37.webp',
+      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-feef7a8704dd.webp',
+      '/assets/uploads/trade-heaven-bulk-crude-oil-en590-diesel-and-lpg-80ca2e942695.webp',
+      '/assets/uploads/auto-refinery-en590-diesel-jet-494d2057d1de-1795596877020.webp'
+    ]
+  }
+];
+
+const GENERIC_HINT_STOPWORDS = new Set([
+  'energy', 'export', 'grade', 'iso', '9001', 'certified', 'direct', 'factory',
+  'wholesale', 'oem', 'custom', 'high', 'purity', 'commercial', 'bulk', 'supply',
+  'specification', 'premium', 'international', 'standard', 'lot', 'industrial',
+  'heavy', 'duty', 'turnkey', 'verified', 'spot', 'contract', 'allocation',
+  'refined', 'fuels', 'petrochemicals', 'products', 'product', 'commodity',
+  'global', 'general', 'trade', 'materials', 'equipment', 'machinery'
+]);
+
+function canonicalCatalogImgBase(url?: string | null): string {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  return s.split('?')[0].split('#')[0].trim();
+}
+
+function isReliableCatalogImgUrl(url?: string | null, contextHint?: string): boolean {
   const s = String(url || '').trim();
   if (!s) return false;
-  if (/unsplash\.com/i.test(s) || /^\/assets\/images\//i.test(s)) return false;
+  if (isGenericOrPlaceholderImageUrl(s)) return false;
+  if (/unsplash\.com|^\/assets\/images\/|owlsourcing|wp-content|alibaba\.com|annual-contract-monthly|bulk-container-load|vecteezy/i.test(s)) {
+    return false;
+  }
+  if (contextHint && isMismatchedProductImageUrl(s, contextHint)) {
+    return false;
+  }
   return s.startsWith('/assets/uploads/') || s.startsWith('data:image/') || s.startsWith('/assets/');
 }
 
@@ -34,33 +75,57 @@ function sanitizeLiveProductTitle(rawTitle?: string | null): string {
 
 function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<string>): string {
   const lower = String(hint || '').toLowerCase();
-  const tokens = lower.split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+  const tokens = lower
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length >= 3 && !GENERIC_HINT_STOPWORDS.has(t));
   const pool = Array.isArray(MOCK_PRODUCTS) ? MOCK_PRODUCTS : [];
 
-  const isUnused = (url: string) => !usedImages || !usedImages.has(url);
+  const isUnused = (url: string) => {
+    const base = canonicalCatalogImgBase(url);
+    return Boolean(base) && (!usedImages || !usedImages.has(base));
+  };
+  const markUsed = (url: string) => {
+    const base = canonicalCatalogImgBase(url);
+    if (base) usedImages?.add(base);
+  };
 
-  // 1. Collect ALL unique token-matched product images from the catalog, scored by match strength
+  // 0. Curated subject-exact on-disk commodity pools
+  for (const curated of CURATED_DISK_COMMODITY_IMAGES) {
+    if (curated.pattern.test(lower)) {
+      const unusedCurated = curated.urls.filter(isUnused);
+      if (unusedCurated.length > 0) {
+        const chosen = unusedCurated[Math.abs(index) % unusedCurated.length];
+        markUsed(chosen);
+        return chosen;
+      }
+    }
+  }
+
+  // 1. Collect ALL unique token-matched product images from the catalog, scored by strong subject match
   const scoredMatches: Array<{ img: string; score: number }> = [];
   const seenCandidates = new Set<string>();
 
-  for (const p of pool) {
-    const imgs = [
-      ...(Array.isArray(p?.images) ? p.images : []),
-      (p as any)?.image,
-      (p as any)?.image_url
-    ].filter((u): u is string => isReliableCatalogImgUrl(u));
-    if (imgs.length === 0) continue;
+  if (tokens.length > 0) {
+    for (const p of pool) {
+      const imgs = [
+        ...(Array.isArray(p?.images) ? p.images : []),
+        (p as any)?.image,
+        (p as any)?.image_url
+      ].filter((u): u is string => isReliableCatalogImgUrl(u, hint));
+      if (imgs.length === 0) continue;
 
-    const text = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
-    let score = 0;
-    for (const tok of tokens) {
-      if (text.includes(tok)) score += 1;
-    }
-    if (score > 0) {
-      for (const img of imgs) {
-        if (!seenCandidates.has(img)) {
-          seenCandidates.add(img);
-          scoredMatches.push({ img, score });
+      const text = `${p.title || ''} ${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (text.includes(tok)) score += 1;
+      }
+      if (score > 0) {
+        for (const img of imgs) {
+          const base = canonicalCatalogImgBase(img);
+          if (base && !seenCandidates.has(base)) {
+            seenCandidates.add(base);
+            scoredMatches.push({ img, score });
+          }
         }
       }
     }
@@ -70,17 +135,18 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
   const unusedMatched = scoredMatches.map(m => m.img).filter(isUnused);
   if (unusedMatched.length > 0) {
     const chosen = unusedMatched[Math.abs(index) % unusedMatched.length];
-    usedImages?.add(chosen);
+    markUsed(chosen);
     return chosen;
   }
 
-  // 2. Collect unique category-diverse verified catalog uploads so each row gets its own distinct image
+  // 2. Collect unique category-diverse verified catalog uploads so each row gets its own distinct non-mismatched image
   const verifiedUploads: string[] = [];
   const seenUploads = new Set<string>();
   for (const p of pool) {
     const img = p?.images?.[0];
-    if (isReliableCatalogImgUrl(img) && !seenUploads.has(img!)) {
-      seenUploads.add(img!);
+    const base = canonicalCatalogImgBase(img);
+    if (base && isReliableCatalogImgUrl(img, hint) && !seenUploads.has(base)) {
+      seenUploads.add(base);
       verifiedUploads.push(img!);
     }
   }
@@ -90,7 +156,7 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
   const unusedUploads = verifiedUploads.filter(isUnused);
   if (unusedUploads.length > 0) {
     const chosen = unusedUploads[(seedNum + Math.abs(index)) % unusedUploads.length];
-    usedImages?.add(chosen);
+    markUsed(chosen);
     return chosen;
   }
 
@@ -98,12 +164,12 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
   const unusedBundled = BUNDLED_CATALOG_FALLBACKS.filter(isUnused);
   const fallbackPool = unusedBundled.length > 0 ? unusedBundled : BUNDLED_CATALOG_FALLBACKS;
   const chosenFallback = fallbackPool[Math.abs(index) % fallbackPool.length];
-  usedImages?.add(chosenFallback);
+  markUsed(chosenFallback);
   return chosenFallback;
 }
 
-const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v4';
-const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v3';
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v5';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v4';
 const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v2';
 
 export interface SavedSearchBundle {
@@ -133,6 +199,10 @@ export function normalizeSearchCacheKey(raw?: string | null): string {
 function hydrateFromLocalStorage(): void {
   if (isHydratedFromStorage || typeof window === 'undefined') return;
   isHydratedFromStorage = true;
+  try {
+    localStorage.removeItem('tradeheaven_saved_search_cache_v4');
+    localStorage.removeItem('tradeheaven_live_saved_products_v3');
+  } catch {}
   try {
     const rawBundles = localStorage.getItem(SEARCH_BUNDLE_STORAGE_KEY);
     if (rawBundles) {
@@ -421,17 +491,21 @@ export function buildInstantSearchBundleForKeyword(
 
     const candImgUrl = liveCand?.imageUrl && liveCand.imageUrl.trim();
     const safeCandImgUrl =
-      candImgUrl && !/owlsourcing|wp-content|alibaba\.com|\/assets\/images\//i.test(candImgUrl)
+      candImgUrl && isReliableCatalogImgUrl(candImgUrl, `${resolvedTitle} ${category}`)
         ? candImgUrl
+        : '';
+    const validOverride =
+      existingOverride && isReliableCatalogImgUrl(existingOverride, `${resolvedTitle} ${category}`)
+        ? existingOverride
         : '';
 
     let primaryImage = '';
-    if (existingOverride && !usedBundleImages.has(existingOverride)) {
-      primaryImage = existingOverride;
-      usedBundleImages.add(existingOverride);
-    } else if (safeCandImgUrl && !usedBundleImages.has(safeCandImgUrl)) {
+    if (validOverride && !usedBundleImages.has(canonicalCatalogImgBase(validOverride))) {
+      primaryImage = validOverride;
+      usedBundleImages.add(canonicalCatalogImgBase(validOverride));
+    } else if (safeCandImgUrl && !usedBundleImages.has(canonicalCatalogImgBase(safeCandImgUrl))) {
       primaryImage = safeCandImgUrl;
-      usedBundleImages.add(safeCandImgUrl);
+      usedBundleImages.add(canonicalCatalogImgBase(safeCandImgUrl));
     } else {
       primaryImage = pickFallbackCatalogImage(`${resolvedTitle} ${category}`, i, usedBundleImages);
     }
@@ -467,8 +541,8 @@ export function buildInstantSearchBundleForKeyword(
       bannerUrl: primaryImage,
       description: `${companyName} (${memberLabel}) — Direct ${hub.businessType.toLowerCase()} and international wholesale exporter of ${displayKw} (${variant.grade}). Dispatches from ${hub.port}, ${hub.country} under FOB, CIF, and CFR terms with SGS pre-shipment inspection.`,
       contactPerson: hub.contactPerson,
-      contactEmail: `export@${domainSlug || 'globaltrade'}.com`,
-      contactPhone: `${hub.phonePrefix} ${4100 + i * 137}`,
+      contactEmail: '',
+      contactPhone: '',
       tradeAssuranceLimitUsd: isFree ? 50000 : 450000 + i * 125000,
       completedOrdersCount: isFree ? 12 + i * 3 : 85 + i * 24
     };
@@ -654,18 +728,27 @@ export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<Save
       if (res.ok) {
         const data = await res.json().catch(() => null);
         if (data && data.success && Array.isArray(data.products) && data.products.length > 0) {
-          // Keep any already-rendered instant product images stable so thumbnails never swap/flicker after typing
+          const usedLiveImgs = new Set<string>();
           const stabilizedProducts: Product[] = data.products.map((liveProd: Product, idx: number) => {
-            const prevImg = cached?.products?.[idx]?.images?.[0];
-            if (prevImg && isReliableCatalogImgUrl(prevImg)) {
-              return {
-                ...liveProd,
-                images: [prevImg, ...(Array.isArray(liveProd.images) ? liveProd.images.filter(u => u !== prevImg) : [])],
-                image: prevImg,
-                image_url: prevImg
-              };
+            const hint = `${liveProd.title || rawQuery} ${liveProd.category || ''}`;
+            const lockedOverride = productImageManagerService.getProductImage(liveProd.id);
+            const serverImg = liveProd?.images?.[0] || (liveProd as any)?.image || (liveProd as any)?.image_url;
+            let chosenImg = '';
+            if (lockedOverride && isReliableCatalogImgUrl(lockedOverride, hint) && !usedLiveImgs.has(canonicalCatalogImgBase(lockedOverride))) {
+              chosenImg = lockedOverride;
+            } else if (serverImg && isReliableCatalogImgUrl(serverImg, hint) && !usedLiveImgs.has(canonicalCatalogImgBase(serverImg))) {
+              chosenImg = serverImg;
+            } else {
+              chosenImg = pickFallbackCatalogImage(hint, idx, usedLiveImgs);
             }
-            return liveProd;
+            const canon = canonicalCatalogImgBase(chosenImg);
+            if (canon) usedLiveImgs.add(canon);
+            return {
+              ...liveProd,
+              images: [chosenImg],
+              image: chosenImg,
+              image_url: chosenImg
+            };
           });
 
           const liveBundle: SavedSearchBundle = {

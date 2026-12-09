@@ -34,7 +34,9 @@ import { resolveRealisticB2bMoq, sanitizeRfqForB2B } from './src/utils/b2bTradeS
 import {
   sanitizeRealContactPhone,
   sanitizeRealContactEmail,
-  isSyntheticFakeRfqRecord
+  isSyntheticFakeRfqRecord,
+  resolveVerifiedDirectContact,
+  TRADE_HEAVEN_HELP_DESK
 } from './src/utils/realContactValidator';
 import { execFile } from 'child_process';
 import {
@@ -277,7 +279,7 @@ const realHttpTelemetry = {
   status500: 0,
   totalRequests: 0,
   totalLatencyMs: 0,
-  avgLatencyMs: 12,
+  avgLatencyMs: 0,
   recentErrors: [] as HttpErrorLogEntry[]
 };
 
@@ -8868,15 +8870,40 @@ function standardizeServerRfq(r: any) {
     buyerName: r.buyerName || r.buyer_name || r.name || 'Procurement Officer',
     buyer_country: sanitizedCore.buyerCountry,
     buyerCountry: sanitizedCore.buyerCountry,
-    buyer_email: r.buyer_email || r.buyerEmail || r.email || '',
-    buyerEmail: r.buyerEmail || r.buyer_email || r.email || '',
-    buyer_phone: r.buyer_phone || r.buyerPhone || r.phone || '',
-    buyerPhone: r.buyerPhone || r.buyer_phone || r.phone || '',
+    ...(() => {
+      const vc = resolveVerifiedDirectContact({
+        id: idStr,
+        email: r.buyerEmail || r.buyer_email || r.email || '',
+        phone: r.buyerPhone || r.buyer_phone || r.phone || '',
+        country: sanitizedCore.buyerCountry,
+        source: isAuto ? 'auto_generated' : 'user',
+        syncTag: r.syncTag || r.sync_tag
+      });
+      return {
+        buyer_email: vc.email,
+        buyerEmail: vc.email,
+        buyer_phone: vc.phone,
+        buyerPhone: vc.phone,
+        contactVerified: vc.isFullyVerified,
+        ...(vc.needsHelpDesk
+          ? {
+              helpDeskContact: {
+                name: TRADE_HEAVEN_HELP_DESK.name,
+                email: TRADE_HEAVEN_HELP_DESK.email,
+                phone: TRADE_HEAVEN_HELP_DESK.phone,
+                whatsappUrl: TRADE_HEAVEN_HELP_DESK.buildWhatsappUrl(
+                  `Hello Trade Heaven Help Desk, I need verified buyer contact assistance for "${sanitizedCore.productName}" (Ref: ${idStr}).`
+                )
+              }
+            }
+          : {})
+      };
+    })(),
     buyer_address: r.buyer_address || r.buyerAddress || '',
     buyerAddress: r.buyerAddress || r.buyer_address || '',
     buyer_company: r.buyer_company || r.buyerCompany || r.company_name || r.company || 'Enterprise Buyer',
     buyerCompany: r.buyerCompany || r.buyer_company || r.company_name || r.company || 'Enterprise Buyer',
-    buyerVerified: true,
+    buyerVerified: !isAuto,
     targetDeliveryDate: r.targetDeliveryDate || new Date(Date.now() + 45 * 86400000).toISOString().split('T')[0],
     paymentTerms: r.paymentTerms || r.payment_terms || 'CIF, LC / TT',
     payment_terms: r.payment_terms || r.paymentTerms || 'CIF, LC / TT',
@@ -11559,8 +11586,8 @@ async function postLiveAutoBatchRfqs(rfqs: any[], keyword: string, insightSummar
         buyer_name: rfq.buyerName || rfq.buyer_name || 'International Procurement Directorate',
         buyer_company: rfq.buyerCompany || rfq.buyer_company || 'Global Infrastructure & Trade Corp.',
         buyer_country: rfq.buyerCountry || rfq.buyer_country || 'United Arab Emirates',
-        buyer_email: rfq.buyerEmail || rfq.buyer_email || 'procurement@almaktoumcommodities.ae',
-        buyer_phone: rfq.buyerPhone || rfq.buyer_phone || '+971 50 482 9130',
+        buyer_email: sanitizeRealContactEmail(rfq.buyerEmail || rfq.buyer_email || ''),
+        buyer_phone: sanitizeRealContactPhone(rfq.buyerPhone || rfq.buyer_phone || '', rfq.buyerCountry || rfq.buyer_country || ''),
         buyer_address: rfq.buyerAddress || rfq.buyer_address || '',
         source: 'auto_generated',
         sync_tag: 'market_sync',
@@ -12959,8 +12986,8 @@ Registered At: ${new Date().toISOString()}`
   // Submit RFQ
   if (action === 'submit_rfq' || action === 'create_rfq') {
     const buyerName = input.buyer_name || input.buyerName || input.name || 'Procurement Officer';
-    const buyerEmail = input.buyer_email || input.buyerEmail || input.email || 'buyer@tradeheaven.net';
-    const buyerPhone = input.buyer_phone || input.buyerPhone || input.phone || '';
+    const buyerEmail = sanitizeRealContactEmail(input.buyer_email || input.buyerEmail || input.email || '');
+    const buyerPhone = sanitizeRealContactPhone(input.buyer_phone || input.buyerPhone || input.phone || '', input.buyer_country || input.buyerCountry || input.country || '');
     const buyerAddress = input.buyer_address || input.buyerAddress || '';
     const buyerCompany = input.buyer_company || input.buyerCompany || input.company || buyerName;
     const buyerCountry = input.buyer_country || input.buyerCountry || input.country || 'United States';
@@ -16465,6 +16492,8 @@ const inFlightCatalogFixReservedContentHashes = new Set<string>();
 
 const fileContentHashCache = new Map<string, { mtimeMs: number; size: number; sha256: string; checkedAtMs?: number }>();
 const urlContentHashMemo = new Map<string, { sha256: string; expiresAtMs: number }>();
+const fileDHashCache = new Map<string, { mtimeMs: number; size: number; dHash: string; checkedAtMs?: number }>();
+const urlDHashMemo = new Map<string, { dHash: string; expiresAtMs: number }>();
 const mirroredAssetMetaByLocalUrl = new Map<string, { sourceUrl?: string; rawSha256?: string; fileSha256?: string; pixelHash?: string }>();
 let cachedSnapshotImageEntries: { mtimeMs: number; entries: Array<{ id: string; urls: string[] }> } | null = null;
 
@@ -16493,6 +16522,66 @@ async function computeImagePixelDHash(inputBuffer: Buffer): Promise<string | nul
   } catch {
     return null;
   }
+}
+
+async function getLocalUploadFileDHash(rawUrl: string | undefined | null): Promise<string> {
+  const clean = stripUrlQueryBase(rawUrl);
+  if (!clean || !clean.startsWith('/assets/uploads/')) return '';
+  const nowMs = Date.now();
+  const memo = urlDHashMemo.get(clean);
+  if (memo && nowMs < memo.expiresAtMs) {
+    return memo.dHash;
+  }
+  const diskPath = resolveLocalUploadDiskPath(clean);
+  if (!diskPath) {
+    urlDHashMemo.set(clean, { dHash: '', expiresAtMs: nowMs + 60_000 });
+    return '';
+  }
+  const cached = fileDHashCache.get(diskPath);
+  if (cached && cached.checkedAtMs && nowMs - cached.checkedAtMs < 600_000) {
+    urlDHashMemo.set(clean, { dHash: cached.dHash, expiresAtMs: nowMs + 600_000 });
+    return cached.dHash;
+  }
+  try {
+    const st = await fs.promises.stat(diskPath);
+    if (!st.isFile() || st.size < 64) {
+      urlDHashMemo.set(clean, { dHash: '', expiresAtMs: nowMs + 60_000 });
+      return '';
+    }
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      cached.checkedAtMs = nowMs;
+      urlDHashMemo.set(clean, { dHash: cached.dHash, expiresAtMs: nowMs + 600_000 });
+      return cached.dHash;
+    }
+    const buf = await fs.promises.readFile(diskPath);
+    const dHash = (await computeImagePixelDHash(buf)) || '';
+    fileDHashCache.set(diskPath, { mtimeMs: st.mtimeMs, size: st.size, dHash, checkedAtMs: nowMs });
+    urlDHashMemo.set(clean, { dHash, expiresAtMs: nowMs + 600_000 });
+    return dHash;
+  } catch {
+    urlDHashMemo.set(clean, { dHash: '', expiresAtMs: nowMs + 60_000 });
+    return '';
+  }
+}
+
+async function getDiskImageDHashesBatch(rawUrls: Iterable<string>, concurrency = 24): Promise<Map<string, string>> {
+  const uniqueClean = Array.from(
+    new Set(
+      Array.from(rawUrls)
+        .map(u => stripUrlQueryBase(u))
+        .filter(u => u.startsWith('/assets/uploads/'))
+    )
+  );
+  const result = new Map<string, string>();
+  const batchSize = Math.max(1, concurrency);
+  for (let i = 0; i < uniqueClean.length; i += batchSize) {
+    const chunk = uniqueClean.slice(i, i + batchSize);
+    const hashes = await Promise.all(chunk.map(u => getLocalUploadFileDHash(u)));
+    for (let j = 0; j < chunk.length; j++) {
+      if (hashes[j]) result.set(chunk[j], hashes[j]);
+    }
+  }
+  return result;
 }
 
 function extractUploadUrlHashToken(rawUrl: string | undefined | null): string {
@@ -16689,8 +16778,9 @@ function buildGlobalAttachedImageRegistry(
   // 2. Server listings, products, and RFQs
   for (const l of serverListingsStore) {
     if (!l) continue;
-    const lid = `prod-db-${l.id}`;
-    if (excludeId && (lid === excludeId || String(l.id) === excludeId)) continue;
+    const rawLid = String(l.id || '').trim();
+    const lid = /^(?:prod-|th-|listing-|item-)/i.test(rawLid) ? rawLid : `prod-db-${rawLid}`;
+    if (excludeId && (lid === excludeId || rawLid === excludeId)) continue;
     recordAttachedUrl(l.image_url || l.images?.[0]);
   }
   for (const p of serverProductsStore) {
@@ -22473,12 +22563,12 @@ function executeAutonomousServerSeoCycle(triggeredBy = 'AUTONOMOUS_30M_CRON_DAEM
         const files = fs.readdirSync(entry.dir).filter(f => /\.(jpg|jpeg|png|webp|avif|svg|gif)$/i.test(f) && !isBlockedAdminUploadServerAsset(f));
         uploadedImagesCount += files.length;
         for (const f of files.slice(0, 60)) {
-          imageUrls.push(`https://www.tradeheaven.org${entry.prefix}/${encodeURIComponent(f)}`);
+          imageUrls.push(`https://tradeheaven.net${entry.prefix}/${encodeURIComponent(f)}`);
         }
       }
     }
 
-    // Refresh sitemap lastmod timestamps and count actual <loc> URLs in sitemap.xml
+    // Count actual <loc> URLs in sitemap.xml without clobbering individual blog <lastmod> dates
     const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
     let sitemapUpdated = false;
     let sitemapUrlsCount = 0;
@@ -22487,11 +22577,6 @@ function executeAutonomousServerSeoCycle(triggeredBy = 'AUTONOMOUS_30M_CRON_DAEM
         const rawSitemap = fs.readFileSync(sitemapPath, 'utf8');
         const locMatches = rawSitemap.match(/<loc>[^<]+<\/loc>/g);
         sitemapUrlsCount = locMatches ? locMatches.length : 0;
-        const todayDate = nowIso.split('T')[0];
-        const updatedSitemap = rawSitemap.replace(/<lastmod>[^<]+<\/lastmod>/g, `<lastmod>${todayDate}</lastmod>`);
-        if (updatedSitemap !== rawSitemap) {
-          fs.writeFileSync(sitemapPath, updatedSitemap, 'utf8');
-        }
         sitemapUpdated = true;
       }
     } catch {}
@@ -22537,10 +22622,41 @@ function executeAutonomousServerSeoCycle(triggeredBy = 'AUTONOMOUS_30M_CRON_DAEM
 
 // Public permissionless endpoint to inspect the 24/7/365 30-minute SEO daemon & real HTTP telemetry
 app.get('/api/v1/seo/autonomous-status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  let liveSitemapUrlsCount = 0;
+  try {
+    const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
+    if (fs.existsSync(sitemapPath)) {
+      const rawSitemap = fs.readFileSync(sitemapPath, 'utf8');
+      const locMatches = rawSitemap.match(/<loc>[^<]+<\/loc>/g);
+      liveSitemapUrlsCount = locMatches ? locMatches.length : 0;
+    }
+  } catch {}
+
+  let liveUploadedImagesCount = 0;
+  try {
+    const uploadsDir = path.join(process.cwd(), 'public', 'assets', 'uploads');
+    if (fs.existsSync(uploadsDir)) {
+      liveUploadedImagesCount = fs
+        .readdirSync(uploadsDir)
+        .filter(f => /\.(jpg|jpeg|png|webp|avif|svg|gif)$/i.test(f) && !isBlockedAdminUploadServerAsset(f)).length;
+    }
+  } catch {}
+
+  let livePublishedBlogsCount = 0;
+  try {
+    livePublishedBlogsCount = loadMergedPublishedBlogsFromDisk().filter(b => b.status === 'published').length;
+  } catch {}
+
   return res.json({
     success: true,
     data: {
       ...autonomousSeoServerState,
+      sitemapUrlsCount: liveSitemapUrlsCount,
+      uploadedImagesCount: liveUploadedImagesCount,
+      publishedBlogsCount: livePublishedBlogsCount,
+      indexedUrlsCount: liveSitemapUrlsCount,
+      serverUptimeSeconds: Math.round(process.uptime()),
       httpTelemetry: realHttpTelemetry
     }
   });
@@ -24511,8 +24627,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: 'Just now',
         buyerName: 'Tariq Al-Maktoum',
         buyerCompany: 'Al-Maktoum Global Food & Commodities LLC',
-        buyerEmail: 'procurement@almaktoumcommodities.ae',
-        buyerPhone: '+971 50 482 9130',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Warehouse G-14, Jebel Ali Free Zone (JAFZA South), Dubai, United Arab Emirates'
       },
       {
@@ -24523,8 +24639,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '38 mins ago',
         buyerName: 'Hendrik van der Berg',
         buyerCompany: 'EuroPort Agro & Food Imports B.V.',
-        buyerEmail: 'h.vanderberg@europortagro.nl',
-        buyerPhone: '+31 10 892 4410',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Waalhaven Oostzijde 84, 3087 BM Rotterdam, Netherlands'
       },
       {
@@ -24535,8 +24651,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '2 hours ago',
         buyerName: 'Marcus Tan Wei Ming',
         buyerCompany: 'Pacific Rim Agri-Trading Pte. Ltd.',
-        buyerEmail: 'sourcing@pacificrimagri.sg',
-        buyerPhone: '+65 9184 6205',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: '18 Boon Lay Way, #06-112 TradeHub 21, Singapore 609966'
       },
       {
@@ -24547,8 +24663,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '3 hours ago',
         buyerName: 'Faisal Al-Qahtani',
         buyerCompany: 'Gulf Harvest Foodstuffs Trading Co.',
-        buyerEmail: 'imports@gulfharvestfoods.sa',
-        buyerPhone: '+966 55 739 2041',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'King Abdulaziz Road, Al-Baghdadiyah Dist., Jeddah 22234, Saudi Arabia'
       }
     ],
@@ -24561,8 +24677,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: 'Just now',
         buyerName: 'Rashid Al-Mansoori',
         buyerCompany: 'Emirates Industrial & EPC Supply LLC',
-        buyerEmail: 'tenders@emiratesepcsupply.ae',
-        buyerPhone: '+971 4 881 4920',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Plot S-412, Jebel Ali Industrial Zone (JAFZA), Dubai, United Arab Emirates'
       },
       {
@@ -24573,8 +24689,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '42 mins ago',
         buyerName: 'Lukas Schneider',
         buyerCompany: 'Hanseatic Metals & Industrial Procurement GmbH',
-        buyerEmail: 'procurement@hanseaticindustrial.de',
-        buyerPhone: '+49 40 3709 8820',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Am Sandtorkai 54, 20457 Hamburg, Germany'
       },
       {
@@ -24585,8 +24701,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '2 hours ago',
         buyerName: 'Kenneth Lim Boon Heng',
         buyerCompany: 'Jurong Heavy Equipment & Materials Pte. Ltd.',
-        buyerEmail: 'sourcing@jurongheavymaterials.sg',
-        buyerPhone: '+65 6862 4190',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: '21 Tuas South Avenue 2, Jurong Industrial Estate, Singapore 637898'
       },
       {
@@ -24597,8 +24713,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '3 hours ago',
         buyerName: 'Khalid Al-Harbi',
         buyerCompany: 'Al-Sharq Infrastructure & Energy Contracting Co.',
-        buyerEmail: 'rfq@alsharqcontracting.sa',
-        buyerPhone: '+966 13 847 5210',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: '2nd Industrial City, Dammam 34326, Eastern Province, Saudi Arabia'
       }
     ],
@@ -24611,8 +24727,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: 'Just now',
         buyerName: 'Omar Al-Suwaidi',
         buyerCompany: 'JAFZA Commercial Distribution & Supply LLC',
-        buyerEmail: 'buying@jafzadistribution.ae',
-        buyerPhone: '+971 50 619 3840',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Logistics District Bldg 9, Dubai South / JAFZA, Dubai, UAE'
       },
       {
@@ -24623,8 +24739,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '35 mins ago',
         buyerName: 'Pieter Bakker',
         buyerCompany: 'Benelux Wholesale & Commercial Group B.V.',
-        buyerEmail: 'p.bakker@beneluxwholesale.nl',
-        buyerPhone: '+31 10 742 1950',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Waalhaven Zuidzijde 32, 3089 JH Rotterdam, Netherlands'
       },
       {
@@ -24635,8 +24751,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '2 hours ago',
         buyerName: 'David Harrison',
         buyerCompany: 'Thames Commercial Imports & Distribution Ltd.',
-        buyerEmail: 'procurement@thamescommercial.co.uk',
-        buyerPhone: '+44 20 7946 8120',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: 'Unit 14, London Gateway Logistics Park, Stanford-le-Hope SS17 9DY, UK'
       },
       {
@@ -24647,8 +24763,8 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
         postedLabel: '3 hours ago',
         buyerName: 'Michael Ramirez',
         buyerCompany: 'Pacific Coast Wholesale Supply Corp.',
-        buyerEmail: 'sourcing@pacificcoastsupply.us',
-        buyerPhone: '+1 310 555 0194',
+        buyerEmail: '',
+        buyerPhone: '',
         buyerAddress: '1850 Harbor Blvd, Long Beach, CA 90802, United States'
       }
     ]
@@ -24731,16 +24847,69 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     return res.json({ success: false, products: [], suppliers: [], fromCache: false });
   }
 
-  // 1. Instant Auto-Save Cache Hit (0ms on repeat searches)
+  // 1. Validate Auto-Save Cache Hit (invalidate if any product has missing disk file, duplicate SHA/dHash/URL, infographic banner, or cross-category mismatch)
   const cached = serverLiveSearchCache.get(normKw);
   if (cached && Array.isArray(cached.products) && cached.products.length > 0) {
-    return res.json({
-      success: true,
-      fromCache: true,
-      keyword: rawKw,
-      products: cached.products,
-      suppliers: cached.suppliers || []
-    });
+    const seenUrls = new Set<string>();
+    const seenShas = new Set<string>();
+    const seenDHashes = new Set<string>();
+    let cacheHealthy = true;
+    for (const p of cached.products) {
+      const u = normalizeAuditImageUrl(p?.image || p?.image_url || p?.images?.[0]);
+      const pText = `${p?.title || rawKw} ${p?.category || ''}`.toLowerCase();
+      if (
+        !u ||
+        isGenericOrPlaceholderServerUrl(u) ||
+        /(?:annual-contract-monthly|bulk-container-load|owlsourcing|wp-content|alibaba\.com|vecteezy)/i.test(u) ||
+        isExtremeCrossCategoryUploadUrl(u.toLowerCase(), pText)
+      ) {
+        cacheHealthy = false;
+        break;
+      }
+      if (seenUrls.has(u)) {
+        cacheHealthy = false;
+        break;
+      }
+      seenUrls.add(u);
+      if (u.startsWith('/assets/uploads/')) {
+        const diskPath = resolveLocalUploadDiskPath(u);
+        if (!diskPath) {
+          cacheHealthy = false;
+          break;
+        }
+        const sha = getLocalUploadFileSha256(u);
+        if (sha) {
+          if (seenShas.has(sha)) {
+            cacheHealthy = false;
+            break;
+          }
+          seenShas.add(sha);
+        }
+        const dh = await getLocalUploadFileDHash(u);
+        if (dh) {
+          if (seenDHashes.has(dh)) {
+            cacheHealthy = false;
+            break;
+          }
+          seenDHashes.add(dh);
+        }
+        const qCheck = await isDiskFileBadGraphicOrScreenshot(diskPath);
+        if (!qCheck.ok) {
+          cacheHealthy = false;
+          break;
+        }
+      }
+    }
+    if (cacheHealthy) {
+      return res.json({
+        success: true,
+        fromCache: true,
+        keyword: rawKw,
+        products: cached.products,
+        suppliers: cached.suppliers || []
+      });
+    }
+    serverLiveSearchCache.delete(normKw);
   }
 
   // 2. Fetch live product images & titles (fast 1.5s budget) + build Free & Paid suppliers and detailed products
@@ -24914,7 +25083,19 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
   const categoryTokens = resolvedCategory
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter(t => t.length >= 4 && !['global', 'commodities', 'materials', 'products', 'industrial'].includes(t));
+    .filter(
+      t =>
+        t.length >= 4 &&
+        ![
+          'global',
+          'commodities',
+          'materials',
+          'products',
+          'industrial',
+          'energy'
+        ].includes(t)
+    );
+  const targetSubjectLower = `${titleKw} ${resolvedCategory}`.toLowerCase();
 
   let anySafeUploadFallback = '';
   try {
@@ -24925,6 +25106,12 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
         const webUrl = `/assets/uploads/${f}`;
         if (isBlockedAdminUploadServerAsset(webUrl)) continue;
         const low = f.toLowerCase();
+        if (
+          /(?:annual-contract-monthly|bulk-container-load|vecteezy)/i.test(low) ||
+          isExtremeCrossCategoryUploadUrl(webUrl.toLowerCase(), targetSubjectLower)
+        ) {
+          continue;
+        }
         if (!anySafeUploadFallback && low.startsWith('auto-')) {
           anySafeUploadFallback = webUrl;
         }
@@ -24941,10 +25128,19 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     // Non-blocking
   }
 
-  let fallbackImg = localMatchedUploads[0] || categoryMatchedUploads[0] || anySafeUploadFallback || '/assets/uploads/auto-agriculture-agro-commodities-04cdb2b5e2f7.jpg';
+  let fallbackImg =
+    localMatchedUploads[0] ||
+    categoryMatchedUploads[0] ||
+    anySafeUploadFallback ||
+    diverseSafeUploads[0] ||
+    '/assets/uploads/auto-agriculture-agro-commodities-04cdb2b5e2f7.jpg';
   try {
     const diskMatch = findMatchingLocalMasterImageOnDisk(titleKw, resolvedCategory, new Set());
-    if (diskMatch?.exactUnusedUrl) {
+    if (
+      diskMatch?.exactUnusedUrl &&
+      !/(?:annual-contract-monthly|bulk-container-load)/i.test(diskMatch.exactUnusedUrl) &&
+      !isExtremeCrossCategoryUploadUrl(diskMatch.exactUnusedUrl.toLowerCase(), targetSubjectLower)
+    ) {
       if (!localMatchedUploads.includes(diskMatch.exactUnusedUrl)) {
         localMatchedUploads.push(diskMatch.exactUnusedUrl);
       }
@@ -24959,7 +25155,10 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       const u = String(item?.url || '').trim();
       const t = String(item?.title || '').trim();
       if (!u) return false;
-      if (/(?:owlsourcing|wp-content|blogspot|medium\.com|pinterest\.|alicdn\.com|alibaba\.com)/i.test(u)) {
+      if (/(?:owlsourcing|wp-content|blogspot|medium\.com|pinterest\.|alicdn\.com|alibaba\.com|annual-contract-monthly|bulk-container-load|vecteezy)/i.test(u)) {
+        return false;
+      }
+      if (isExtremeCrossCategoryUploadUrl(u.toLowerCase(), targetSubjectLower)) {
         return false;
       }
       if (/(?:top\s+chinese\s+wholesale|wholesale\s+websites|blog|guide|review)/i.test(t)) {
@@ -24988,17 +25187,62 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
         ]
       : [];
 
-  const uniquePoolUrls: string[] = [];
-  const seenPoolCanonicals = new Set<string>();
-  for (const rawPoolU of [
+  const curatedFuelBonusPool = /\b(?:en\s*590|en590|ulsd|diesel|gas\s*oil)\b/i.test(normKw)
+    ? [
+        '/assets/uploads/auto-refinery-en590-diesel-jet-494d2057d1de-1795596877020.webp',
+        '/assets/uploads/auto-buyers-en590-commercial-wholesale-sp-5dcfedfa9097.jpg',
+        '/assets/uploads/auto-buyers-en590-iso-9001-sgs-inspected--52986efc0923.jpg',
+        '/assets/uploads/cat-en590-diesel-10ppm-fuel-3a8ee6673ceb-1795703144572.webp',
+        '/assets/uploads/auto-crude-oil-commercial-wholesale-speci-3fee6da6de3c.png',
+        '/assets/uploads/auto-buy-jet-fuel-a1-aviation-turbine-fue-ec2f49dd65e0.webp',
+        '/assets/uploads/auto-aviation-turbine-jet-fuel-193d5d06edfd-1795351306099.webp',
+        '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
+        '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
+        '/assets/uploads/auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a-1795597255881.jpg',
+        '/assets/uploads/auto-automotive-diesel-fuel-en-590-10pp-d4152d507b-1795351587699.webp',
+        '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689-1795411864302.webp',
+        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-249dc454be31.webp',
+        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-6cac7882373c.jpg',
+        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-eccbdde49c37.webp',
+        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-feef7a8704dd.webp',
+        '/assets/uploads/trade-heaven-bulk-crude-oil-en590-diesel-and-lpg-80ca2e942695.webp'
+      ]
+    : [];
+
+  const catalogUsedUrlSet = new Set<string>(Array.from(collectAllUsedCatalogImageUrls().keys()));
+  const rawCandidateOrder = [
+    ...curatedFuelBonusPool,
     ...localMatchedUploads,
     ...sanitizedLiveCandidates.map(c => c.url),
     ...categoryMatchedUploads,
     ...rotatedDiverse
-  ]) {
+  ];
+  const orderedCandidates = [
+    ...rawCandidateOrder.filter(u => !catalogUsedUrlSet.has(normalizeAuditImageUrl(u))),
+    ...rawCandidateOrder.filter(u => catalogUsedUrlSet.has(normalizeAuditImageUrl(u)))
+  ];
+
+  const uniquePoolUrls: string[] = [];
+  const seenPoolCanonicals = new Set<string>();
+  const seenPoolShas = new Set<string>();
+  const seenPoolDHashes = new Set<string>();
+  for (const rawPoolU of orderedCandidates) {
     if (uniquePoolUrls.length >= 12) break;
     const canon = normalizeAuditImageUrl(rawPoolU);
     if (!canon || seenPoolCanonicals.has(canon)) continue;
+    if (isExtremeCrossCategoryUploadUrl(canon.toLowerCase(), targetSubjectLower)) continue;
+    if (canon.startsWith('/assets/uploads/')) {
+      const dp = resolveLocalUploadDiskPath(canon);
+      if (!dp) continue;
+      const sha = getLocalUploadFileSha256(canon);
+      if (sha && seenPoolShas.has(sha)) continue;
+      const dh = await getLocalUploadFileDHash(canon);
+      if (dh && seenPoolDHashes.has(dh)) continue;
+      const qRes = await isDiskFileBadGraphicOrScreenshot(dp);
+      if (!qRes.ok) continue;
+      if (sha) seenPoolShas.add(sha);
+      if (dh) seenPoolDHashes.add(dh);
+    }
     seenPoolCanonicals.add(canon);
     uniquePoolUrls.push(rawPoolU);
   }
@@ -25038,8 +25282,8 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       factorySizeSqM: tpl.membershipStatus === 'paid' ? 28000 : 9500,
       productionLinesCount: tpl.membershipStatus === 'paid' ? 8 : 3,
       contactPerson: tpl.contactPerson,
-      contactEmail: `export.${slug}.${idx + 1}@tradeheaven-suppliers.com`,
-      contactPhone: `+${90 + idx * 7} 50 ${410 + idx} ${8200 + idx * 19}`,
+      contactEmail: '',
+      contactPhone: '',
       description: `${companyName} is a verified ${tpl.membershipStatus === 'free' ? 'Free Member' : `${tpl.tier} Paid Member`} manufacturer and bulk exporter of ${titleKw} based in ${tpl.city}, ${tpl.country}. Dispatching via ${tpl.port} with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.`,
       productOfSupplyImage: chosenImg,
       productOfSupplyTitle: `${titleKw} — ${gradeVariants[idx].gradeLabel}`,
@@ -25465,10 +25709,10 @@ Strict B2B realism requirements:
         buyerCompany: String(item.buyerCompany || 'Global Commodity Importers Ltd.').trim(),
         buyer_country: String(item.buyerCountry || 'United Arab Emirates').trim(),
         buyerCountry: String(item.buyerCountry || 'United Arab Emirates').trim(),
-        buyer_email: String(item.buyerEmail || `sourcing${idx + 1}@globaltradeimport.com`).trim(),
-        buyerEmail: String(item.buyerEmail || `sourcing${idx + 1}@globaltradeimport.com`).trim(),
-        buyer_phone: String(item.buyerPhone || '+971 50 482 1900').trim(),
-        buyerPhone: String(item.buyerPhone || '+971 50 482 1900').trim(),
+        buyer_email: sanitizeRealContactEmail(String(item.buyerEmail || '').trim()),
+        buyerEmail: sanitizeRealContactEmail(String(item.buyerEmail || '').trim()),
+        buyer_phone: sanitizeRealContactPhone(String(item.buyerPhone || '').trim(), String(item.buyerCountry || '')),
+        buyerPhone: sanitizeRealContactPhone(String(item.buyerPhone || '').trim(), String(item.buyerCountry || '')),
         buyer_address: String(item.buyerAddress || `${item.destinationPort || 'Trade Zone'}, ${item.buyerCountry || 'UAE'}`).trim(),
         buyerAddress: String(item.buyerAddress || `${item.destinationPort || 'Trade Zone'}, ${item.buyerCountry || 'UAE'}`).trim(),
         paymentTerms: String(item.paymentTerms || `${incoterm}, LC / TT`).trim(),
@@ -25663,10 +25907,10 @@ app.post('/api/v1/rfqs/auto-batch-persist', async (req, res) => {
         buyerCompany: String(raw.buyerCompany || raw.buyer_company || 'Global Trading Corp'),
         buyer_country: String(raw.buyerCountry || raw.buyer_country || 'United States'),
         buyerCountry: String(raw.buyerCountry || raw.buyer_country || 'United States'),
-        buyer_email: String(raw.buyerEmail || raw.buyer_email || 'sourcing@globaltrade.com'),
-        buyerEmail: String(raw.buyerEmail || raw.buyer_email || 'sourcing@globaltrade.com'),
-        buyer_phone: String(raw.buyerPhone || raw.buyer_phone || ''),
-        buyerPhone: String(raw.buyerPhone || raw.buyer_phone || ''),
+        buyer_email: sanitizeRealContactEmail(String(raw.buyerEmail || raw.buyer_email || '')),
+        buyerEmail: sanitizeRealContactEmail(String(raw.buyerEmail || raw.buyer_email || '')),
+        buyer_phone: sanitizeRealContactPhone(String(raw.buyerPhone || raw.buyer_phone || ''), String(raw.buyerCountry || raw.buyer_country || '')),
+        buyerPhone: sanitizeRealContactPhone(String(raw.buyerPhone || raw.buyer_phone || ''), String(raw.buyerCountry || raw.buyer_country || '')),
         buyer_address: String(raw.buyerAddress || raw.buyer_address || ''),
         buyerAddress: String(raw.buyerAddress || raw.buyer_address || ''),
         paymentTerms: String(raw.paymentTerms || raw.payment_terms || 'CIF, LC / TT'),
@@ -30575,8 +30819,16 @@ export interface CatalogAuditLogEntry {
 }
 
 function normalizeAuditImageUrl(rawUrl: string | undefined | null): string {
-  const clean = String(rawUrl || '').trim();
-  if (!clean) return '';
+  let clean = String(rawUrl || '').trim();
+  if (!clean || clean === '(empty)' || clean === '(pending audit fix)') return '';
+  if (/^\/api\/(?:img|v1\/products\/proxy-image)\?/i.test(clean)) {
+    try {
+      const q = clean.split('?')[1] || '';
+      const params = new URLSearchParams(q);
+      const inner = params.get('url');
+      if (inner) clean = inner.trim();
+    } catch {}
+  }
   let out = clean.replace(/^\/assets\/aistudio\//, '/assets/uploads/');
   const qIdx = out.indexOf('?');
   if (qIdx !== -1) out = out.slice(0, qIdx);
@@ -30600,8 +30852,9 @@ function collectAllUsedCatalogImageUrls(excludeRecordId?: string): Map<string, {
   const skipId = String(excludeRecordId || '').trim();
 
   for (const l of serverListingsStore) {
-    const lid = `prod-db-${l.id}`;
-    if (skipId && (lid === skipId || String(l.id) === skipId)) continue;
+    const rawLid = String(l.id || '').trim();
+    const lid = /^(?:prod-|th-|listing-|item-)/i.test(rawLid) ? rawLid : `prod-db-${rawLid}`;
+    if (skipId && (lid === skipId || rawLid === skipId)) continue;
     const ov = serverProductImageState?.overrides?.[lid];
     const img = normalizeAuditImageUrl(ov?.primary || l.image_url || l.images?.[0]);
     if (img && !used.has(img)) {
@@ -30643,6 +30896,7 @@ function detectCatalogImageIssue(
     title: string;
     category: string;
     imageUrl: string;
+    diskDHash?: string;
   },
   seenUrls: Map<string, { id: string; title: string; type: string }>,
   opts?: { skipDiskStat?: boolean }
@@ -30882,7 +31136,7 @@ function detectCatalogImageIssue(
     }
   }
 
-  // 5. Duplicate detection across entire catalog (both normalized/alias-resolved URL and visual content hash)
+  // 5. Duplicate detection across entire catalog (normalized/alias-resolved URL, disk SHA-256 bytes, perceptual dHash, and sourceUrl)
   const existingClaim = seenUrls.get(cleanUrl);
   if (existingClaim && existingClaim.id !== record.id) {
     return {
@@ -30893,9 +31147,8 @@ function detectCatalogImageIssue(
   }
 
   const recordOv = serverProductImageState?.overrides?.[record.id];
-  const recordContentHash =
-    String(recordOv?.imageContentHash || '').trim() ||
-    (cleanUrl.startsWith('/assets/uploads/') && !opts?.skipDiskStat ? getLocalUploadFileSha256(cleanUrl) : '');
+  const diskSha = cleanUrl.startsWith('/assets/uploads/') && !opts?.skipDiskStat ? getLocalUploadFileSha256(cleanUrl) : '';
+  const recordContentHash = diskSha || String(recordOv?.imageContentHash || '').trim();
   if (recordContentHash && recordContentHash.length >= 12) {
     const hashKey = `hash:${recordContentHash.slice(0, 32)}`;
     const existingHashClaim = seenUrls.get(hashKey);
@@ -30903,7 +31156,33 @@ function detectCatalogImageIssue(
       return {
         flagged: true,
         issueType: 'DUPLICATE',
-        reason: `Visually identical duplicate image already used by ${existingHashClaim.type} "${existingHashClaim.title}" (${existingHashClaim.id})`
+        reason: `Identical image file bytes already used by ${existingHashClaim.type} "${existingHashClaim.title}" (${existingHashClaim.id})`
+      };
+    }
+  }
+
+  const pxHash = String(record.diskDHash || recordOv?.pixelHash || '').trim();
+  if (pxHash && pxHash.length >= 12) {
+    const pxKey = `px:${pxHash}`;
+    const existingPxClaim = seenUrls.get(pxKey);
+    if (existingPxClaim && existingPxClaim.id !== record.id) {
+      return {
+        flagged: true,
+        issueType: 'DUPLICATE',
+        reason: `Visually identical image (dHash) already used by ${existingPxClaim.type} "${existingPxClaim.title}" (${existingPxClaim.id})`
+      };
+    }
+  }
+
+  const srcU = typeof recordOv?.sourceUrl === 'string' ? recordOv.sourceUrl.trim().split('#')[0] : '';
+  if (srcU && /^https?:\/\//i.test(srcU)) {
+    const srcKey = `src:${srcU}`;
+    const existingSrcClaim = seenUrls.get(srcKey);
+    if (existingSrcClaim && existingSrcClaim.id !== record.id) {
+      return {
+        flagged: true,
+        issueType: 'DUPLICATE',
+        reason: `Duplicate source photo URL already used by ${existingSrcClaim.type} "${existingSrcClaim.title}" (${existingSrcClaim.id})`
       };
     }
   }
@@ -31248,8 +31527,9 @@ function isExtremeCrossCategoryUploadUrl(urlLower: string, targetJoinedLower: st
     return true;
   }
   if (
-    /(monocrystalli|solar-panel|photovoltaic)/i.test(urlLower) &&
-    !/(solar|photovoltaic|\bpv\b|monocrystalline|panel|renewable|germanium|wafer|infrared)/i.test(targetJoinedLower)
+    /(monocrystalli|solar[-_]?panel|photovoltaic|category-renewable-solar|renewable[-_]?energy[-_]?solar)/i.test(urlLower) &&
+    (/\b(?:diesel|en\s*590|en590|ulsd|fuel|petroleum|crude|bitumen|coal)\b/i.test(targetJoinedLower) ||
+      !/(solar|photovoltaic|\bpv\b|monocrystalline|panel|renewable|germanium|wafer|infrared|inverter|battery)/i.test(targetJoinedLower))
   ) return true;
   if (
     /(black-jade|raw-stone|cabochon|nephrite)/i.test(urlLower) &&
@@ -32270,21 +32550,72 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
   const LIVE_NETWORK_WALL_DEADLINE_MS = 6000;
   const networkWallDeadline = auditStartedAt + LIVE_NETWORK_WALL_DEADLINE_MS;
   const seenUrls = new Map<string, { id: string; title: string; type: string }>();
+
+  // Pre-warm perceptual disk dHashes across all active upload URLs so visual re-encodes / crops are always detected
+  const prewarmUrls: string[] = [];
+  for (const l of serverListingsStore) {
+    const rawLid = String(l?.id || '').trim();
+    const lid = /^(?:prod-|th-|listing-|item-)/i.test(rawLid) ? rawLid : `prod-db-${rawLid}`;
+    const ov = serverProductImageState?.overrides?.[lid];
+    const u = normalizeAuditImageUrl(ov?.primary || l?.image_url || l?.images?.[0]);
+    if (u.startsWith('/assets/uploads/')) prewarmUrls.push(u);
+  }
+  for (const p of serverProductsStore) {
+    const ov = serverProductImageState?.overrides?.[String(p?.id || '')];
+    const u = normalizeAuditImageUrl(ov?.primary || p?.images?.[0] || p?.image || p?.image_url);
+    if (u.startsWith('/assets/uploads/')) prewarmUrls.push(u);
+  }
+  for (const r of serverRfqsStore) {
+    const rid = typeof r?.id === 'string' && r.id.startsWith('rfq-') ? r.id : `rfq-${r?.id}`;
+    const ov = serverProductImageState?.overrides?.[rid];
+    const u = normalizeAuditImageUrl(ov?.primary || r?.image_url || r?.image || r?.images?.[0]);
+    if (u.startsWith('/assets/uploads/')) prewarmUrls.push(u);
+  }
+  for (const bundle of serverLiveSearchCache.values()) {
+    for (const lp of bundle?.products || []) {
+      const ov = serverProductImageState?.overrides?.[String(lp?.id || '')];
+      const u = normalizeAuditImageUrl(ov?.primary || lp?.image || lp?.image_url || lp?.images?.[0]);
+      if (u.startsWith('/assets/uploads/')) prewarmUrls.push(u);
+    }
+  }
+  for (const ov of Object.values(serverProductImageState?.overrides || {})) {
+    const u = normalizeAuditImageUrl(ov?.primary);
+    if (u.startsWith('/assets/uploads/')) prewarmUrls.push(u);
+  }
+  const diskDHashByUrl = await getDiskImageDHashesBatch(prewarmUrls, 24);
+
   const getAuditHashKey = (recordId: string, imgUrl: string, ov?: ProductImageOverrideEntry | null): string => {
+    const clean = normalizeAuditImageUrl(imgUrl);
+    const diskSha = clean.startsWith('/assets/uploads/') ? getLocalUploadFileSha256(clean) : '';
     const rawHash =
-      String(ov?.imageContentHash || serverProductImageState?.overrides?.[recordId]?.imageContentHash || '').trim() ||
-      (imgUrl.startsWith('/assets/uploads/') ? getLocalUploadFileSha256(imgUrl) : '');
+      diskSha ||
+      String(ov?.imageContentHash || serverProductImageState?.overrides?.[recordId]?.imageContentHash || '').trim();
     return rawHash && rawHash.length >= 12 ? `hash:${rawHash.slice(0, 32)}` : '';
+  };
+  const getAuditPixelHashKey = (recordId: string, imgUrl: string, ov?: ProductImageOverrideEntry | null): string => {
+    const clean = normalizeAuditImageUrl(imgUrl);
+    const diskPx = clean.startsWith('/assets/uploads/') ? (diskDHashByUrl.get(clean) || '') : '';
+    const rawPx = diskPx || String(ov?.pixelHash || serverProductImageState?.overrides?.[recordId]?.pixelHash || '').trim();
+    return rawPx && rawPx.length >= 12 ? `px:${rawPx}` : '';
+  };
+  const getAuditSourceUrlKey = (ov?: ProductImageOverrideEntry | null): string => {
+    const srcU = typeof (ov as any)?.sourceUrl === 'string' ? String((ov as any).sourceUrl).trim().split('#')[0] : '';
+    return srcU && /^https?:\/\//i.test(srcU) ? `src:${srcU}` : '';
   };
   const markAuditImageSeen = (
     imgUrl: string,
     claim: { id: string; title: string; type: string },
     ov?: ProductImageOverrideEntry | null
   ) => {
-    if (!imgUrl) return;
-    seenUrls.set(imgUrl, claim);
-    const hk = getAuditHashKey(claim.id, imgUrl, ov);
+    const clean = normalizeAuditImageUrl(imgUrl) || imgUrl;
+    if (!clean) return;
+    seenUrls.set(clean, claim);
+    const hk = getAuditHashKey(claim.id, clean, ov);
     if (hk) seenUrls.set(hk, claim);
+    const pk = getAuditPixelHashKey(claim.id, clean, ov);
+    if (pk) seenUrls.set(pk, claim);
+    const sk = getAuditSourceUrlKey(ov);
+    if (sk) seenUrls.set(sk, claim);
   };
   const usedUrlsSet = new Set<string>(
     dryRun ? [] : Array.from(collectAllUsedCatalogImageUrls().keys())
@@ -32442,11 +32773,26 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     record: { id: string; type: 'PRODUCT' | 'RFQ' | 'CATEGORY' | 'OVERRIDE'; title: string; category: string }
   ): boolean => {
     if (!ov || !currentImg) return false;
-    if (isGenericOrPlaceholderServerUrl(currentImg)) return false;
-    if (seenUrls.has(currentImg)) return false;
-    const hashKey = getAuditHashKey(record.id, currentImg, ov);
-    if (hashKey && seenUrls.has(hashKey)) return false;
-    if (currentImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(currentImg)) {
+    const cleanImg = normalizeAuditImageUrl(currentImg);
+    if (!cleanImg || isGenericOrPlaceholderServerUrl(cleanImg)) return false;
+    const existingUrlClaim = seenUrls.get(cleanImg);
+    if (existingUrlClaim && existingUrlClaim.id !== record.id) return false;
+    const hashKey = getAuditHashKey(record.id, cleanImg, ov);
+    if (hashKey) {
+      const existingHashClaim = seenUrls.get(hashKey);
+      if (existingHashClaim && existingHashClaim.id !== record.id) return false;
+    }
+    const pxKey = getAuditPixelHashKey(record.id, cleanImg, ov);
+    if (pxKey) {
+      const existingPxClaim = seenUrls.get(pxKey);
+      if (existingPxClaim && existingPxClaim.id !== record.id) return false;
+    }
+    const srcKey = getAuditSourceUrlKey(ov);
+    if (srcKey) {
+      const existingSrcClaim = seenUrls.get(srcKey);
+      if (existingSrcClaim && existingSrcClaim.id !== record.id) return false;
+    }
+    if (cleanImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(cleanImg)) {
       return false;
     }
     if (isManualOverrideEntry(ov) || isAuditVerifiedOverrideEntry(ov)) {
@@ -32483,8 +32829,9 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
   for (let i = 0; i < serverListingsStore.length; i++) {
     const listing = serverListingsStore[i];
     if (!listing) continue;
-    const lid = `prod-db-${listing.id}`;
-    if (serverDeletedProductIds.has(String(listing.id)) || serverDeletedProductIds.has(lid)) continue;
+    const rawLid = String(listing.id || '').trim();
+    const lid = /^(?:prod-|th-|listing-|item-)/i.test(rawLid) ? rawLid : `prod-db-${rawLid}`;
+    if (serverDeletedProductIds.has(rawLid) || serverDeletedProductIds.has(lid) || scannedIds.has(lid)) continue;
     scannedIds.add(lid);
     totalScanned++;
     productsScanned++;
@@ -32517,7 +32864,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     }
 
     const check = detectCatalogImageIssue(
-      { id: lid, type: 'PRODUCT', title, category, imageUrl: currentImg },
+      { id: lid, type: 'PRODUCT', title, category, imageUrl: currentImg, diskDHash: diskDHashByUrl.get(currentImg) },
       seenUrls
     );
 
@@ -32628,7 +32975,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     }
 
     const check = detectCatalogImageIssue(
-      { id: pid, type: 'PRODUCT', title, category, imageUrl: currentImg },
+      { id: pid, type: 'PRODUCT', title, category, imageUrl: currentImg, diskDHash: diskDHashByUrl.get(currentImg) },
       seenUrls
     );
 
@@ -32740,7 +33087,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     }
 
     const check = detectCatalogImageIssue(
-      { id: rid, type: 'RFQ', title, category, imageUrl: currentImg },
+      { id: rid, type: 'RFQ', title, category, imageUrl: currentImg, diskDHash: diskDHashByUrl.get(currentImg) },
       seenUrls
     );
 
@@ -32829,9 +33176,23 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
           image_url: String(c.image || '').trim()
         }))
     : [];
+  const liveSearchCatalogItems: Array<{ id: string; type: 'PRODUCT'; title: string; category: string; image_url: string }> = [];
+  for (const bundle of serverLiveSearchCache.values()) {
+    for (const lp of bundle?.products || []) {
+      if (!lp?.id) continue;
+      liveSearchCatalogItems.push({
+        id: String(lp.id).trim(),
+        type: 'PRODUCT',
+        title: String(lp.title || lp.id),
+        category: String(lp.category || 'General'),
+        image_url: String(lp.image_url || lp.image || lp.images?.[0] || '').trim()
+      });
+    }
+  }
   const combinedCatalogExtras = [
     ...(Array.isArray(options?.extraCatalogItems) ? options!.extraCatalogItems! : []),
     ...siteContentCategoryItems,
+    ...liveSearchCatalogItems,
     ...snapshotItems
   ];
   for (const item of combinedCatalogExtras) {
@@ -32874,7 +33235,7 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     }
 
     const check = detectCatalogImageIssue(
-      { id: cid, type: rType, title, category, imageUrl: currentImg },
+      { id: cid, type: rType, title, category, imageUrl: currentImg, diskDHash: diskDHashByUrl.get(currentImg) },
       seenUrls
     );
 
@@ -32955,10 +33316,15 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
     if (!entry) continue;
 
     // Remove title-based override keys that point to broken files or duplicate another record's image
+    if (key === 'site-brand-logo' || key.startsWith('site-') || key.startsWith('hero-slide-')) {
+      continue;
+    }
     const isIdLikeKey = /^(prod-|th-|rfq-|listing-|item-|cat-)/i.test(key);
     const currentImg = normalizeAuditImageUrl(entry.primary);
 
     const entryHashKey = getAuditHashKey(key, currentImg, entry);
+    const entryPxKey = getAuditPixelHashKey(key, currentImg, entry);
+    const entrySrcKey = getAuditSourceUrlKey(entry);
     if (!isIdLikeKey) {
       // Title-based keys that are broken, placeholder, or duplicate an ID-keyed image must be pruned so they never re-create duplicates
       if (
@@ -32966,7 +33332,9 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
         isGenericOrPlaceholderServerUrl(currentImg) ||
         (currentImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(currentImg)) ||
         seenUrls.has(currentImg) ||
-        (entryHashKey && seenUrls.has(entryHashKey))
+        (entryHashKey && seenUrls.has(entryHashKey)) ||
+        (entryPxKey && seenUrls.has(entryPxKey)) ||
+        (entrySrcKey && seenUrls.has(entrySrcKey))
       ) {
         if (!dryRun) {
           delete serverProductImageState.overrides[key];
@@ -32990,41 +33358,86 @@ async function runFullCatalogImageAuditAndCleanup(options?: {
       if (rType === 'RFQ') rfqsScanned++;
       else if (rType === 'CATEGORY') categoriesScanned++;
       else productsScanned++;
-      markAuditImageSeen(currentImg, { id: key, title: key, type: 'OVERRIDE' }, entry);
+      markAuditImageSeen(currentImg, { id: key, title: key, type: rType }, entry);
       usedUrlsSet.add(currentImg);
       continue;
     }
 
     const ovCheckUrl = normalizeAuditImageUrl(entry.primary);
-    const ovCheckHashKey = getAuditHashKey(key, ovCheckUrl, entry);
+    const dupClaim =
+      (ovCheckUrl ? seenUrls.get(ovCheckUrl) : undefined) ||
+      (entryHashKey ? seenUrls.get(entryHashKey) : undefined) ||
+      (entryPxKey ? seenUrls.get(entryPxKey) : undefined) ||
+      (entrySrcKey ? seenUrls.get(entrySrcKey) : undefined);
+    const isDuplicateOverride = Boolean(dupClaim && dupClaim.id !== key);
+    const isSmallAuto =
+      ovCheckUrl.startsWith('/assets/uploads/auto-') &&
+      (() => {
+        try {
+          return fs.statSync(path.join(UPLOADS_DIR, path.basename(ovCheckUrl))).size < 3500;
+        } catch {
+          return true;
+        }
+      })();
+    const isMissingLocal = ovCheckUrl.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(ovCheckUrl);
     const isBrokenOrGeneric =
       !ovCheckUrl ||
       isGenericOrPlaceholderServerUrl(ovCheckUrl) ||
-      (ovCheckUrl.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(ovCheckUrl)) ||
-      (ovCheckUrl.startsWith('/assets/uploads/auto-') &&
-        (() => {
-          try {
-            return fs.statSync(path.join(UPLOADS_DIR, path.basename(ovCheckUrl))).size < 3500;
-          } catch {
-            return true;
-          }
-        })()) ||
-      seenUrls.has(ovCheckUrl) ||
-      Boolean(ovCheckHashKey && seenUrls.has(ovCheckHashKey));
-
-    if (isBrokenOrGeneric) {
-      if (!dryRun) {
-        delete serverProductImageState.overrides[key];
-      }
-      continue;
-    }
+      isMissingLocal ||
+      isSmallAuto;
 
     scannedIds.add(key);
     totalScanned++;
     if (rType === 'RFQ') rfqsScanned++;
     else if (rType === 'CATEGORY') categoriesScanned++;
     else productsScanned++;
-    markAuditImageSeen(ovCheckUrl, { id: key, title: key, type: 'OVERRIDE' }, entry);
+
+    if (isDuplicateOverride) {
+      duplicatesDetected++;
+      const dupReason = `Duplicate image already used by ${dupClaim!.type} "${dupClaim!.title}" (${dupClaim!.id})`;
+      if (dryRun) {
+        auditLog.push({
+          record_id: key,
+          record_type: rType,
+          title: key,
+          category: 'Override Registry',
+          issue_type: 'DUPLICATE',
+          issue_reason: dupReason,
+          old_image_url: ovCheckUrl || '(empty)',
+          new_image_url: '(pending audit fix)',
+          query_used: buildCommercialProductImageQuery(cleanProductSearchSubject(key), 'General'),
+          status: 'FLAGGED'
+        });
+      } else {
+        delete serverProductImageState.overrides[key];
+      }
+      continue;
+    }
+
+    if (isBrokenOrGeneric) {
+      mismatchedDetected++;
+      if (dryRun) {
+        auditLog.push({
+          record_id: key,
+          record_type: rType,
+          title: key,
+          category: 'Override Registry',
+          issue_type: isMissingLocal ? 'BROKEN_ASSET' : 'PLACEHOLDER_OR_MISSING',
+          issue_reason: isMissingLocal
+            ? `Broken local asset (file missing on disk: ${path.basename(ovCheckUrl)})`
+            : 'Placeholder or generic override image',
+          old_image_url: ovCheckUrl || '(empty)',
+          new_image_url: '(pending audit fix)',
+          query_used: buildCommercialProductImageQuery(cleanProductSearchSubject(key), 'General'),
+          status: 'FLAGGED'
+        });
+      } else {
+        delete serverProductImageState.overrides[key];
+      }
+      continue;
+    }
+
+    markAuditImageSeen(ovCheckUrl, { id: key, title: key, type: rType }, entry);
     usedUrlsSet.add(ovCheckUrl);
   }
 
@@ -34742,67 +35155,160 @@ app.get('/api/v1/admin/site-images/audit-integrity', async (_req, res) => {
     const dirSet = getCachedUploadsDirFileSet(true);
     const runtimeSet = getCachedRuntimeCacheDirFileSet(true);
 
-    const byUrl = new Map<string, string[]>();
-    const byAliasTarget = new Map<string, string[]>();
-    const bySourceUrl = new Map<string, string[]>();
-    const byContentHash = new Map<string, string[]>();
-    const byPixelHash = new Map<string, string[]>();
+    interface IntegrityAuditRecord {
+      id: string;
+      title: string;
+      type: 'PRODUCT' | 'RFQ' | 'CATEGORY' | 'OVERRIDE';
+      rawUrl: string;
+      cleanUrl: string;
+      canonicalUrl: string;
+      ov?: ProductImageOverrideEntry | null;
+      diskSha?: string;
+      diskDHash?: string;
+    }
+
+    const recordsById = new Map<string, IntegrityAuditRecord>();
+    const addRecordIfNew = (
+      id: string,
+      title: string,
+      type: 'PRODUCT' | 'RFQ' | 'CATEGORY' | 'OVERRIDE',
+      fallbackImg?: string
+    ) => {
+      const cleanId = String(id || '').trim();
+      if (!cleanId || cleanId === 'site-brand-logo' || cleanId.startsWith('site-') || cleanId.startsWith('hero-slide-')) return;
+      if (recordsById.has(cleanId)) return;
+      const ov = overrides[cleanId];
+      const rawUrl = String(ov?.primary || fallbackImg || '').trim();
+      if (!rawUrl) return;
+      const cleanUrl = stripUrlQueryBase(rawUrl.replace(/^\/assets\/aistudio\//, '/assets/uploads/'));
+      const canonicalUrl = normalizeAuditImageUrl(rawUrl);
+      if (!cleanUrl && !canonicalUrl) return;
+      recordsById.set(cleanId, {
+        id: cleanId,
+        title: String(title || cleanId),
+        type,
+        rawUrl,
+        cleanUrl: cleanUrl || canonicalUrl,
+        canonicalUrl: canonicalUrl || cleanUrl,
+        ov
+      });
+    };
+
+    for (const l of serverListingsStore) {
+      if (!l) continue;
+      const rawLid = String(l.id || '').trim();
+      const lid = /^(?:prod-|th-|listing-|item-)/i.test(rawLid) ? rawLid : `prod-db-${rawLid}`;
+      if (serverDeletedProductIds.has(rawLid) || serverDeletedProductIds.has(lid)) continue;
+      addRecordIfNew(lid, String(l.title || lid), 'PRODUCT', l.image_url || l.images?.[0]);
+    }
+    for (const p of serverProductsStore) {
+      if (!p?.id) continue;
+      const pid = String(p.id).trim();
+      if (serverDeletedProductIds.has(pid)) continue;
+      addRecordIfNew(pid, String(p.title || pid), 'PRODUCT', p.images?.[0] || p.image || p.image_url);
+    }
+    for (const r of serverRfqsStore) {
+      if (!r) continue;
+      const rid = typeof r.id === 'string' && r.id.startsWith('rfq-') ? r.id : `rfq-${r.id}`;
+      addRecordIfNew(rid, String(r.productName || r.product_name || r.title || rid), 'RFQ', r.image_url || r.image || r.images?.[0]);
+    }
+    const siteCats = Array.isArray(serverSiteContent?.homepage?.categoriesList) ? serverSiteContent.homepage.categoriesList : [];
+    for (const c of siteCats) {
+      if (!c?.id) continue;
+      addRecordIfNew(String(c.id).trim(), String(c.name || c.title || c.id), 'CATEGORY', c.image);
+    }
+    for (const bundle of serverLiveSearchCache.values()) {
+      for (const lp of bundle?.products || []) {
+        if (!lp?.id) continue;
+        addRecordIfNew(String(lp.id).trim(), String(lp.title || lp.id), 'PRODUCT', lp.image || lp.image_url || lp.images?.[0]);
+      }
+    }
+    try {
+      const snapPath = path.join(process.cwd(), 'public', 'data', 'fullCatalogSnapshot.json');
+      if (fs.existsSync(snapPath)) {
+        const parsedSnap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+        const snapArr = Array.isArray(parsedSnap) ? parsedSnap : [];
+        for (const s of snapArr) {
+          if (!s?.id) continue;
+          const sid = String(s.id).trim();
+          if (serverDeletedProductIds.has(sid)) continue;
+          const rType: 'PRODUCT' | 'RFQ' | 'CATEGORY' =
+            s.type === 'RFQ' ? 'RFQ' : s.type === 'CATEGORY' || sid.startsWith('cat-') ? 'CATEGORY' : 'PRODUCT';
+          addRecordIfNew(sid, String(s.title || sid), rType, s.image_url || s.image || s.images?.[0]);
+        }
+      }
+    } catch {}
+    for (const [id, ov] of Object.entries(overrides)) {
+      if (!ov?.primary) continue;
+      if (!/^(prod-|th-|rfq-|listing-|item-|cat-|comp-)/i.test(id)) continue;
+      const rType: 'PRODUCT' | 'RFQ' | 'CATEGORY' | 'OVERRIDE' =
+        id.startsWith('rfq-') ? 'RFQ' : id.startsWith('cat-') ? 'CATEGORY' : 'PRODUCT';
+      addRecordIfNew(id, id, rType, ov.primary);
+    }
+
+    const byUrl = new Map<string, IntegrityAuditRecord[]>();
+    const byAliasTarget = new Map<string, IntegrityAuditRecord[]>();
+    const bySourceUrl = new Map<string, IntegrityAuditRecord[]>();
+    const byContentHash = new Map<string, IntegrityAuditRecord[]>();
+    const byPixelHash = new Map<string, IntegrityAuditRecord[]>();
     const missingNoSourceIds: string[] = [];
     const missingHealPendingIds: string[] = [];
-    const diskFilesToAudit: Array<{ id: string; filePath: string }> = [];
+    const diskFilesToAudit: Array<{ id: string; filePath: string; canonicalUrl: string }> = [];
 
-    const pushBucket = (map: Map<string, string[]>, key: string, id: string) => {
+    const pushBucket = (map: Map<string, IntegrityAuditRecord[]>, key: string, rec: IntegrityAuditRecord) => {
       if (!key) return;
       const arr = map.get(key) || [];
-      arr.push(id);
+      arr.push(rec);
       map.set(key, arr);
     };
 
-    for (const [id, ov] of Object.entries(overrides)) {
-      if (!ov || !ov.primary) continue;
-      if (id === 'site-brand-logo' || id.startsWith('site-') || id.startsWith('hero-slide-')) continue;
-      const cleanU = stripUrlQueryBase(String(ov.primary));
-      if (!cleanU) continue;
+    for (const rec of recordsById.values()) {
+      const cleanU = rec.cleanUrl;
+      const canonU = rec.canonicalUrl;
+      pushBucket(byUrl, cleanU, rec);
 
-      pushBucket(byUrl, cleanU, id);
-
-      if (cleanU.startsWith('/assets/uploads/')) {
+      if (canonU.startsWith('/assets/uploads/')) {
+        pushBucket(byAliasTarget, canonU, rec);
         const baseFn = path.basename(cleanU);
-        let targetFn = baseFn;
-        let hops = 0;
-        while (virtualImageAliasesMap[targetFn] && hops < 8) {
-          targetFn = path.basename(String(virtualImageAliasesMap[targetFn]));
-          hops++;
-        }
-        if (targetFn !== baseFn) {
-          pushBucket(byAliasTarget, `/assets/uploads/${targetFn}`, id);
-        }
-        const onDisk = dirSet.has(baseFn) || runtimeSet.has(baseFn) || (targetFn !== baseFn && dirSet.has(targetFn));
-        const hasValidSrc = Boolean(typeof (ov as any).sourceUrl === 'string' && /^https?:\/\//i.test(String((ov as any).sourceUrl).trim()));
+        const targetFn = path.basename(canonU);
+        const diskPath = resolveLocalUploadDiskPath(cleanU) || resolveLocalUploadDiskPath(canonU);
+        const onDisk = Boolean(diskPath || dirSet.has(baseFn) || runtimeSet.has(baseFn) || dirSet.has(targetFn));
+        const hasValidSrc = Boolean(typeof (rec.ov as any)?.sourceUrl === 'string' && /^https?:\/\//i.test(String((rec.ov as any).sourceUrl).trim()));
         if (!onDisk) {
           if (hasValidSrc) {
-            missingHealPendingIds.push(id);
+            missingHealPendingIds.push(rec.id);
           } else {
-            missingNoSourceIds.push(id);
+            missingNoSourceIds.push(rec.id);
           }
-        } else if (dirSet.has(baseFn)) {
-          diskFilesToAudit.push({ id, filePath: path.join(UPLOADS_DIR, baseFn) });
+        } else if (diskPath) {
+          rec.diskSha = getLocalUploadFileSha256(canonU) || getLocalUploadFileSha256(cleanU);
+          diskFilesToAudit.push({ id: rec.id, filePath: diskPath, canonicalUrl: canonU });
         }
       }
 
-      const srcU = typeof (ov as any).sourceUrl === 'string' ? String((ov as any).sourceUrl).trim().split('#')[0] : '';
+      const srcU = typeof (rec.ov as any)?.sourceUrl === 'string' ? String((rec.ov as any).sourceUrl).trim().split('#')[0] : '';
       if (srcU && /^https?:\/\//i.test(srcU)) {
-        pushBucket(bySourceUrl, srcU, id);
+        pushBucket(bySourceUrl, srcU, rec);
       }
+    }
 
-      const cHash = String((ov as any).imageContentHash || '').trim();
+    // Batch-compute perceptual dHashes for all physical disk files used by catalog records (fast & cached by mtime+size)
+    const diskDHashMap = await getDiskImageDHashesBatch(
+      diskFilesToAudit.map(d => d.canonicalUrl),
+      24
+    );
+
+    for (const rec of recordsById.values()) {
+      if (rec.canonicalUrl.startsWith('/assets/uploads/')) {
+        rec.diskDHash = diskDHashMap.get(rec.canonicalUrl) || '';
+      }
+      const cHash = String(rec.diskSha || (rec.ov as any)?.imageContentHash || '').trim();
       if (cHash && cHash.length >= 12) {
-        pushBucket(byContentHash, cHash, id);
+        pushBucket(byContentHash, cHash, rec);
       }
-
-      const pxHash = String((ov as any).pixelHash || '').trim();
+      const pxHash = String(rec.diskDHash || (rec.ov as any)?.pixelHash || '').trim();
       if (pxHash && pxHash.length >= 12) {
-        pushBucket(byPixelHash, pxHash, id);
+        pushBucket(byPixelHash, pxHash, rec);
       }
     }
 
@@ -34830,14 +35336,24 @@ app.get('/api/v1/admin/site-images/audit-integrity', async (_req, res) => {
 
     const duplicateIdsSet = new Set<string>();
     const duplicateReasonById: Record<string, string> = {};
-    const markDuplicatesFromMap = (map: Map<string, string[]>, label: string) => {
-      for (const [, ids] of map.entries()) {
-        if (ids.length <= 1) continue;
-        for (const id of ids) {
-          duplicateIdsSet.add(id);
-          if (!duplicateReasonById[id]) {
-            duplicateReasonById[id] = `Duplicate (${label}) shared across ${ids.length} records`;
+    const duplicatePeersById: Record<string, Array<{ id: string; title: string; type: string }>> = {};
+    const markDuplicatesFromMap = (map: Map<string, IntegrityAuditRecord[]>, label: string) => {
+      for (const [, recs] of map.entries()) {
+        if (recs.length <= 1) continue;
+        for (const rec of recs) {
+          duplicateIdsSet.add(rec.id);
+          if (!duplicateReasonById[rec.id]) {
+            duplicateReasonById[rec.id] = `Duplicate (${label}) shared across ${recs.length} records`;
           }
+          const existingPeers = duplicatePeersById[rec.id] || [];
+          const peerIdsSeen = new Set(existingPeers.map(p => p.id));
+          for (const peer of recs) {
+            if (peer.id !== rec.id && !peerIdsSeen.has(peer.id)) {
+              peerIdsSeen.add(peer.id);
+              existingPeers.push({ id: peer.id, title: peer.title, type: peer.type });
+            }
+          }
+          duplicatePeersById[rec.id] = existingPeers;
         }
       }
     };
@@ -34846,7 +35362,7 @@ app.get('/api/v1/admin/site-images/audit-integrity', async (_req, res) => {
     markDuplicatesFromMap(byAliasTarget, 'same alias master');
     markDuplicatesFromMap(bySourceUrl, 'same source photo');
     markDuplicatesFromMap(byContentHash, 'identical image bytes');
-    markDuplicatesFromMap(byPixelHash, 'visually identical image');
+    markDuplicatesFromMap(byPixelHash, 'visually identical image (dHash)');
 
     let brokenAliasCount = 0;
     for (const target of Object.values(virtualImageAliasesMap)) {
@@ -34858,15 +35374,18 @@ app.get('/api/v1/admin/site-images/audit-integrity', async (_req, res) => {
     return res.json({
       success: true,
       totalOverrides: Object.keys(overrides).length,
+      totalScannedRecords: recordsById.size,
       totalPhysicalFiles: dirSet.size,
       duplicateIds: Array.from(duplicateIdsSet),
       duplicateCount: duplicateIdsSet.size,
       duplicateReasonById,
+      duplicatePeersById,
       badGraphicOrScreenshotIds,
       badGraphicOrScreenshotCount: badGraphicOrScreenshotIds.length,
       badGraphicReasonById,
       missingNoSourceIds,
       missingNoSourceCount: missingNoSourceIds.length,
+      missingHealPendingIds,
       missingHealPendingCount: missingHealPendingIds.length,
       brokenAliasCount
     });

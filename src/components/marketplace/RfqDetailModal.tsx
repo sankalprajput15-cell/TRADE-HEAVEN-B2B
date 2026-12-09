@@ -48,6 +48,8 @@ import {
   SupplierDailyMessageQuota
 } from '../../services/freeLeadService';
 import { PitchBuyerModal } from './PitchBuyerModal';
+import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 
 interface Props {
   rfq: RfqRequirement;
@@ -525,39 +527,58 @@ export const RfqDetailModal: React.FC<Props> = ({
                           <span>Connect with Priority Buyer</span>
                         </button>
                       </div>
-                    ) : isClaimed ? (
-                      <div className="space-y-1.5 text-xs text-slate-800 bg-amber-50/90 p-3.5 rounded-xl border border-amber-300 shadow-2xs">
-                        <div className="flex items-center justify-between text-[10px] font-black text-amber-950 pb-1 border-b border-amber-200">
-                          <span className="flex items-center gap-1">
-                            <Zap className="w-3 h-3 text-amber-700 fill-amber-700" />
-                            <span>Unlocked with 1 Daily Free Buy Order Credit</span>
-                          </span>
-                          <span className="font-mono text-[9px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold">Unvetted</span>
-                        </div>
-                        <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Verified Buyer Representative'}</div>
-                        <div className="flex items-center flex-wrap gap-1">
-                          <strong>Email:</strong>{' '}
-                          {rfq.buyerEmail ? (
-                            <a href={`mailto:${rfq.buyerEmail}`} className="text-blue-600 hover:underline font-mono font-bold">
-                              {rfq.buyerEmail}
-                            </a>
-                          ) : (
-                            <span className="text-slate-500 font-medium">Not provided — Contact via Trade Heaven Inquiry</span>
+                    ) : isClaimed ? (() => {
+                      const verifiedContact = resolveVerifiedDirectContact({
+                        id: rfq.id,
+                        email: rfq.buyerEmail,
+                        phone: rfq.buyerPhone,
+                        country: rfq.buyerCountry,
+                        source: (rfq as any).source,
+                        syncTag: (rfq as any).syncTag,
+                        sync_tag: (rfq as any).sync_tag
+                      });
+                      return (
+                        <div className="space-y-2 text-xs text-slate-800 bg-amber-50/90 p-3.5 rounded-xl border border-amber-300 shadow-2xs">
+                          <div className="flex items-center justify-between text-[10px] font-black text-amber-950 pb-1 border-b border-amber-200">
+                            <span className="flex items-center gap-1">
+                              <Zap className="w-3 h-3 text-amber-700 fill-amber-700" />
+                              <span>Unlocked with 1 Daily Free Buy Order Credit</span>
+                            </span>
+                            <span className="font-mono text-[9px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold">
+                              {verifiedContact.isFullyVerified ? 'Verified' : 'Help Desk Assisted'}
+                            </span>
+                          </div>
+                          <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Verified Buyer Representative'}</div>
+                          <div className="flex items-center flex-wrap gap-1">
+                            <strong>Email:</strong>{' '}
+                            {verifiedContact.hasVerifiedEmail ? (
+                              <a href={`mailto:${verifiedContact.email}`} className="text-blue-600 hover:underline font-mono font-bold">
+                                {verifiedContact.email}
+                              </a>
+                            ) : (
+                              <span className="text-amber-900 font-semibold">Not verified or not provided — Connect with Help Desk below</span>
+                            )}
+                          </div>
+                          <div>
+                            <strong>Phone:</strong>{' '}
+                            {verifiedContact.hasVerifiedPhone ? (
+                              <span className="font-mono font-bold">{verifiedContact.phone}</span>
+                            ) : (
+                              <span className="text-amber-900 font-semibold">Not verified or not provided — Connect with Help Desk below</span>
+                            )}
+                          </div>
+                          {verifiedContact.needsHelpDesk && (
+                            <HelpDeskContactFallback
+                              variant="compact"
+                              entityType="rfq"
+                              listingTitle={rfq.productName}
+                              listingId={rfq.id}
+                              partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                            />
                           )}
                         </div>
-                        <div>
-                          <strong>Phone:</strong>{' '}
-                          {rfq.buyerPhone ? (
-                            <span className="font-mono font-bold">{rfq.buyerPhone}</span>
-                          ) : (
-                            <span className="text-slate-500 font-medium">Not provided — Contact via Trade Heaven Inquiry</span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-amber-900 font-medium italic pt-1 border-t border-amber-200/70">
-                          (Only original buyer-provided contact details are shown; unverified numbers are never generated).
-                        </div>
-                      </div>
-                    ) : (
+                      );
+                    })() : (
                       <>
                         {freeLeadStatus.canClaim && (
                           <div className="mb-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-slate-800 space-y-2 shadow-2xs">
@@ -593,20 +614,49 @@ export const RfqDetailModal: React.FC<Props> = ({
                           paidMembersOnly={isPaidLead}
                           resourceTitle={isPaidLead ? "Paid Member Protected Desk Contact" : "Buyer Direct Procurement Desk"}
                         >
-                          <div className="space-y-1.5 text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">
-                            <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Contact Representative'}</div>
-                            <div className="flex items-center flex-wrap gap-1">
-                              <strong>Email:</strong> 
-                              {rfq.buyerEmail ? (
-                                <a href={`mailto:${rfq.buyerEmail}`} className="text-blue-600 hover:underline">{rfq.buyerEmail}</a>
-                              ) : (
-                                <a href="mailto:support@tradeheaven.net" className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200 hover:bg-emerald-200 transition-colors font-medium">
-                                  Contact via Trade Heaven
-                                </a>
-                              )}
-                            </div>
-                            <div><strong>Phone:</strong> {rfq.buyerPhone || 'Not Provided'}</div>
-                          </div>
+                          {(() => {
+                            const verifiedContact = resolveVerifiedDirectContact({
+                              id: rfq.id,
+                              email: rfq.buyerEmail,
+                              phone: rfq.buyerPhone,
+                              country: rfq.buyerCountry,
+                              source: (rfq as any).source,
+                              syncTag: (rfq as any).syncTag,
+                              sync_tag: (rfq as any).sync_tag
+                            });
+                            return (
+                              <div className="space-y-2 text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">
+                                <div><strong>Contact Officer:</strong> {rfq.buyerName || 'Contact Representative'}</div>
+                                <div className="flex items-center flex-wrap gap-1">
+                                  <strong>Email:</strong>{' '}
+                                  {verifiedContact.hasVerifiedEmail ? (
+                                    <a href={`mailto:${verifiedContact.email}`} className="text-blue-600 hover:underline font-mono font-semibold">
+                                      {verifiedContact.email}
+                                    </a>
+                                  ) : (
+                                    <span className="text-amber-800 font-semibold">Not verified or not provided</span>
+                                  )}
+                                </div>
+                                <div>
+                                  <strong>Phone:</strong>{' '}
+                                  {verifiedContact.hasVerifiedPhone ? (
+                                    <span className="font-mono font-semibold">{verifiedContact.phone}</span>
+                                  ) : (
+                                    <span className="text-amber-800 font-semibold">Not verified or not provided</span>
+                                  )}
+                                </div>
+                                {verifiedContact.needsHelpDesk && (
+                                  <HelpDeskContactFallback
+                                    variant="compact"
+                                    entityType="rfq"
+                                    listingTitle={rfq.productName}
+                                    listingId={rfq.id}
+                                    partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                                  />
+                                )}
+                              </div>
+                            );
+                          })()}
                         </PremiumContactGate>
                       </>
                     )}
