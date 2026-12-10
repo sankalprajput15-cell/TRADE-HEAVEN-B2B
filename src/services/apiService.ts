@@ -2801,10 +2801,111 @@ export const api = {
   },
 
   // ==========================================
-  // VERIFIED BUYERS DIRECTORY & PROFILES (SERVER-SIDE GATED)
+  // VERIFIED BUYERS DIRECTORY & PROFILES (SERVER-SIDE GATED + PERSISTENT LIVE CACHE)
   // ==========================================
+  getSavedLiveBuyersSync(callerUser?: AuthUser | null): DetailedBuyerProfile[] {
+    const byId = new Map<string, DetailedBuyerProfile>();
+    try {
+      // Clear legacy v1/v2/v3 caches that may contain duplicate fallback images or unverified ordering
+      localStorage.removeItem('tradeheaven_live_buyers_query_cache_v1');
+      localStorage.removeItem('tradeheaven_live_buyers_query_cache_v2');
+      localStorage.removeItem('tradeheaven_live_buyers_query_cache_v3');
+      const raw = localStorage.getItem('tradeheaven_live_buyers_query_cache_v4');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const list: DetailedBuyerProfile[] = Array.isArray(parsed?.allBuyers) ? parsed.allBuyers : [];
+        for (const b of list) {
+          if (b?.id && !byId.has(b.id)) {
+            byId.set(b.id, b);
+            if (!activeBuyersStore.some(x => x && x.id === b.id)) {
+              activeBuyersStore.push(b);
+            }
+          }
+        }
+      }
+    } catch {}
+    return Array.from(byId.values()).map(buyer =>
+      securityService.gateBuyerProfile(
+        {
+          ...buyer,
+          contactPhone: sanitizeRealContactPhone(buyer.contactPhone, buyer.country),
+          contactEmail: sanitizeRealContactEmail(buyer.contactEmail)
+        },
+        callerUser || null
+      )
+    );
+  },
+
+  getCachedLiveBuyersForQuery(
+    query: string,
+    countryFilter?: string,
+    callerUser?: AuthUser | null,
+    page: number = 1
+  ): DetailedBuyerProfile[] | null {
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const cleanQ = String(query || '')
+      .trim()
+      .replace(/\ben\s*-?\s*590\b/gi, 'en590')
+      .replace(/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'jet a1')
+      .replace(/\bjp\s*-?\s*54\b/gi, 'jp54')
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+    const cleanC = String(countryFilter || '').trim().toLowerCase();
+    const normKey = `${cleanQ || '__default__'}::${cleanC}::p${safePage}`;
+    try {
+      const raw = localStorage.getItem('tradeheaven_live_buyers_query_cache_v4');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const entry = parsed?.byQuery?.[normKey] || (safePage === 1 ? parsed?.byQuery?.[`${cleanQ}::${cleanC}`] : null);
+      if (!entry || !Array.isArray(entry.buyers) || entry.buyers.length === 0) return null;
+      return entry.buyers.map((buyer: DetailedBuyerProfile) => {
+        if (buyer?.id && !activeBuyersStore.some(x => x && x.id === buyer.id)) {
+          activeBuyersStore.push(buyer);
+        }
+        return securityService.gateBuyerProfile(
+          {
+            ...buyer,
+            contactPhone: sanitizeRealContactPhone(buyer.contactPhone, buyer.country),
+            contactEmail: sanitizeRealContactEmail(buyer.contactEmail)
+          },
+          callerUser || null
+        );
+      });
+    } catch {
+      return null;
+    }
+  },
+
   async getBuyers(callerUser?: AuthUser | null): Promise<DetailedBuyerProfile[]> {
-    return (activeBuyersStore || []).map(buyer =>
+    // Hydrate any locally persisted live buyers immediately
+    this.getSavedLiveBuyersSync(callerUser);
+
+    // Also hydrate server-cached live buyers so previously searched queries load immediately across sessions
+    try {
+      const res = await fetch('/api/v1/buyers/cached-live', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.buyers) && data.buyers.length > 0) {
+          for (const b of data.buyers) {
+            if (b?.id && !activeBuyersStore.some(x => x && x.id === b.id)) {
+              activeBuyersStore.push(b);
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const byId = new Map<string, DetailedBuyerProfile>();
+    for (const buyer of activeBuyersStore || []) {
+      if (buyer?.id && !byId.has(buyer.id)) {
+        byId.set(buyer.id, buyer);
+      }
+    }
+
+    return Array.from(byId.values()).map(buyer =>
       securityService.gateBuyerProfile(
         {
           ...buyer,
@@ -2819,7 +2920,135 @@ export const api = {
   async getBuyerById(id: string, callerUser?: AuthUser | null): Promise<DetailedBuyerProfile | null> {
     const matched = (activeBuyersStore || []).find(b => b.id === id);
     if (!matched) return null;
-    return securityService.gateBuyerProfile(matched, callerUser || null);
+    return securityService.gateBuyerProfile(
+      {
+        ...matched,
+        contactPhone: sanitizeRealContactPhone(matched.contactPhone, matched.country),
+        contactEmail: sanitizeRealContactEmail(matched.contactEmail)
+      },
+      callerUser || null
+    );
+  },
+
+  async discoverLiveBuyersFromOpenSource(
+    query: string,
+    countryFilter?: string,
+    callerUser?: AuthUser | null,
+    forceRefresh = false,
+    page: number = 1
+  ): Promise<{ buyers: DetailedBuyerProfile[]; fromCache: boolean }> {
+    const safePage = Math.max(1, Math.min(30, Math.floor(Number(page) || 1)));
+    const cleanQuery = String(query || '').trim();
+    const cleanCountry = String(countryFilter || '').trim();
+    const effectiveQuery =
+      cleanQuery.length >= 2
+        ? cleanQuery
+        : cleanCountry && cleanCountry.toUpperCase() !== 'ALL'
+          ? cleanCountry
+          : '';
+
+    const normalizedEffective = effectiveQuery
+      .replace(/\ben\s*-?\s*590\b/gi, 'en590')
+      .replace(/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'jet a1')
+      .replace(/\bjp\s*-?\s*54\b/gi, 'jp54')
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+    const normKey = `${normalizedEffective || '__default__'}::${cleanCountry.toLowerCase()}::p${safePage}`;
+
+    // 1. Instant 0ms localStorage cache hit for repeat searches/pages
+    if (!forceRefresh) {
+      const localCached = this.getCachedLiveBuyersForQuery(effectiveQuery, cleanCountry, callerUser, safePage);
+      if (localCached && localCached.length > 0) {
+        return { buyers: localCached, fromCache: true };
+      }
+    }
+
+    try {
+      const params = new URLSearchParams({
+        q: effectiveQuery || '__default_feed__',
+        page: String(safePage)
+      });
+      if (cleanCountry && cleanCountry.toUpperCase() !== 'ALL') {
+        params.set('country', cleanCountry);
+      }
+      if (forceRefresh) {
+        params.set('refresh', 'true');
+      }
+
+      const res = await fetch(`/api/v1/buyers/live-discover?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      if (!res.ok) return { buyers: [], fromCache: false };
+      const payload = await res.json();
+      const rawBuyers: DetailedBuyerProfile[] = Array.isArray(payload?.buyers) ? payload.buyers : [];
+      if (rawBuyers.length === 0) return { buyers: [], fromCache: Boolean(payload?.fromCache) };
+
+      const gated: DetailedBuyerProfile[] = [];
+      const sanitizedRaw: DetailedBuyerProfile[] = [];
+
+      for (const item of rawBuyers) {
+        if (!item?.id) continue;
+        const cleanProfile: DetailedBuyerProfile = {
+          ...item,
+          contactEmail: sanitizeRealContactEmail(item.contactEmail),
+          contactPhone: sanitizeRealContactPhone(item.contactPhone, item.country)
+        };
+        sanitizedRaw.push(cleanProfile);
+
+        // Register in activeBuyersStore so clicking "View Buyer Profile & Demands" resolves immediately
+        const existingIdx = activeBuyersStore.findIndex(b => b && b.id === cleanProfile.id);
+        if (existingIdx === -1) {
+          activeBuyersStore.push(cleanProfile);
+        } else {
+          activeBuyersStore[existingIdx] = cleanProfile;
+        }
+
+        gated.push(securityService.gateBuyerProfile(cleanProfile, callerUser || null));
+      }
+
+      // Persist in localStorage cache so repeating the same search/page is 0ms instant
+      try {
+        const storageKey = 'tradeheaven_live_buyers_query_cache_v4';
+        let existing: { byQuery: Record<string, { buyers: DetailedBuyerProfile[]; savedAt: number }>; allBuyers: DetailedBuyerProfile[] } = {
+          byQuery: {},
+          allBuyers: []
+        };
+        const rawStored = localStorage.getItem(storageKey);
+        if (rawStored) {
+          const parsed = JSON.parse(rawStored);
+          if (parsed && typeof parsed === 'object') {
+            existing = {
+              byQuery: parsed.byQuery && typeof parsed.byQuery === 'object' ? parsed.byQuery : {},
+              allBuyers: Array.isArray(parsed.allBuyers) ? parsed.allBuyers : []
+            };
+          }
+        }
+        existing.byQuery[normKey] = { buyers: sanitizedRaw, savedAt: Date.now() };
+        // Keep the latest 80 search/page queries cached locally
+        const queryKeys = Object.keys(existing.byQuery);
+        if (queryKeys.length > 80) {
+          queryKeys
+            .sort((a, b) => (existing.byQuery[a]?.savedAt || 0) - (existing.byQuery[b]?.savedAt || 0))
+            .slice(0, queryKeys.length - 80)
+            .forEach(k => delete existing.byQuery[k]);
+        }
+        const mergedMap = new Map<string, DetailedBuyerProfile>();
+        for (const b of existing.allBuyers) {
+          if (b?.id) mergedMap.set(b.id, b);
+        }
+        for (const b of sanitizedRaw) {
+          if (b?.id) mergedMap.set(b.id, b);
+        }
+        existing.allBuyers = Array.from(mergedMap.values()).slice(-300);
+        localStorage.setItem(storageKey, JSON.stringify(existing));
+      } catch {}
+
+      return { buyers: gated, fromCache: Boolean(payload?.fromCache) };
+    } catch (err) {
+      console.warn('[api.discoverLiveBuyersFromOpenSource] Fallback error:', err);
+      return { buyers: [], fromCache: false };
+    }
   },
 
   async updateBuyerProfile(

@@ -14,6 +14,11 @@ export interface PaginationControlsProps {
   className?: string;
   continuousNext?: boolean;
   onLoadNextPage?: (targetPage: number) => void;
+  endlessNextOnly?: boolean;
+  maxFreePages?: number;
+  onMaxFreePagesExceeded?: () => void;
+  isLoadingNextPage?: boolean;
+  hideEndlessReachBadge?: boolean;
 }
 
 export const PaginationControls: React.FC<PaginationControlsProps> = ({
@@ -28,12 +33,21 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
   scrollTargetId,
   className = '',
   continuousNext = false,
-  onLoadNextPage
+  onLoadNextPage,
+  endlessNextOnly = false,
+  maxFreePages,
+  onMaxFreePagesExceeded,
+  isLoadingNextPage = false,
+  hideEndlessReachBadge = false
 }) => {
   const [jumpPageInput, setJumpPageInput] = useState('');
 
+  const isContinuous = continuousNext || endlessNextOnly;
   const safeTotalPages = Math.max(1, totalPages || 1);
-  const safeCurrentPage = Math.max(1, Math.min(continuousNext ? Math.max(safeTotalPages, currentPage) : safeTotalPages, currentPage || 1));
+  const safeCurrentPage = Math.max(
+    1,
+    Math.min(isContinuous ? Math.max(safeTotalPages, currentPage) : safeTotalPages, currentPage || 1)
+  );
 
   // Build adaptive page-size options so "Per page" ALWAYS has useful smaller choices on smaller result sets
   const effectiveItemsPerPageOptions = useMemo(() => {
@@ -77,15 +91,22 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
   };
 
   const handlePageSelect = (pageNum: number) => {
-    const targetPage = continuousNext
+    if (maxFreePages && pageNum > maxFreePages) {
+      if (onMaxFreePagesExceeded) {
+        onMaxFreePagesExceeded();
+      }
+      return;
+    }
+
+    const targetPage = isContinuous
       ? Math.max(1, pageNum)
       : Math.max(1, Math.min(safeTotalPages, pageNum));
 
-    if (continuousNext && onLoadNextPage && targetPage >= safeTotalPages - 1) {
+    if (isContinuous && onLoadNextPage && targetPage >= safeTotalPages - 1) {
       onLoadNextPage(targetPage);
     }
 
-    if (targetPage === safeCurrentPage && targetPage <= safeTotalPages) return;
+    if (targetPage === safeCurrentPage && targetPage <= safeTotalPages && !isContinuous) return;
     onPageChange(targetPage);
     scrollToContainer();
   };
@@ -101,7 +122,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
     e.preventDefault();
     const parsed = parseInt(jumpPageInput, 10);
     if (!isNaN(parsed) && parsed >= 1) {
-      const clamped = continuousNext ? parsed : Math.min(safeTotalPages, parsed);
+      const clamped = isContinuous ? parsed : Math.min(safeTotalPages, parsed);
       handlePageSelect(clamped);
       setJumpPageInput('');
     }
@@ -109,7 +130,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
 
   const startItem = (safeCurrentPage - 1) * itemsPerPage + 1;
   const endItem = Math.min(safeCurrentPage * itemsPerPage, totalItems);
-  const canMoveBetweenPages = continuousNext || safeTotalPages > 1;
+  const canMoveBetweenPages = isContinuous || safeTotalPages > 1;
 
   // Generate compact page range with ellipsis
   const getPageNumbers = () => {
@@ -152,6 +173,43 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
   };
 
   const pageNumbers = getPageNumbers();
+
+  if (endlessNextOnly) {
+    return (
+      <div className={`pt-6 pb-2 border-t border-slate-200 flex flex-col sm:flex-row items-center ${hideEndlessReachBadge ? 'justify-end' : 'justify-between'} gap-4 select-none ${className}`}>
+        {!hideEndlessReachBadge && (
+          <div className="flex items-center gap-2.5 text-xs text-slate-600 flex-wrap justify-center sm:justify-start">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/80 border border-blue-200/80 text-blue-900 font-bold">
+              <span className="text-blue-600 font-black">∞ Endless</span>
+              <span>Verified {itemLabel.charAt(0).toUpperCase() + itemLabel.slice(1)} Reach</span>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-center gap-2">
+          {safeCurrentPage > 1 && (
+            <button
+              type="button"
+              onClick={() => handlePageSelect(safeCurrentPage - 1)}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Prev</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handlePageSelect(safeCurrentPage + 1)}
+            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm"
+          >
+            <span>{isLoadingNextPage ? 'Loading Next...' : 'Next'}</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`pt-6 pb-2 border-t border-slate-200 flex flex-col lg:flex-row items-center justify-between gap-4 select-none ${className}`}>

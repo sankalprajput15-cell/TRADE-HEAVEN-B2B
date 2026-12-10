@@ -96,7 +96,11 @@ const SEARCH_COMPOUND_NORMALIZATIONS: ReadonlyArray<[RegExp, string]> = [
   [/\bfork\s+lift(s)?\b/gi, 'forklift$1'],
   [/\bbull\s+dozer(s)?\b/gi, 'bulldozer$1'],
   [/\bply\s+wood\b/gi, 'plywood'],
-  [/\bcard\s+board\b/gi, 'cardboard']
+  [/\bcard\s+board\b/gi, 'cardboard'],
+  [/\ben\s*-?\s*590\b/gi, 'en590'],
+  [/\bjp\s*-?\s*54\b/gi, 'jp54'],
+  [/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'jet a1'],
+  [/\bicumsa\s*-?\s*45\b/gi, 'icumsa 45']
 ];
 
 function normalizeSearchCompoundTerms(input: string): string {
@@ -521,7 +525,7 @@ export async function syncNewAutoRfqsToApiPhp(
         buyer_address: rfq.buyerAddress || '',
         image_url: rfq.image || rfq.images?.[0] || '',
         images: rfq.images || (rfq.image ? [rfq.image] : []),
-        source: rfq.source || 'user_submitted',
+        source: rfq.source === 'auto_generated' ? 'auto_generated' : 'user',
         sync_tag: rfq.syncTag || '',
         search_keyword: rfq.searchKeyword || keyword,
         market_insight: insightSummary || rfq.marketInsight || '',
@@ -654,7 +658,7 @@ export function generateAndPersistNextPageRfqs(
 }
 
 const sessionDiscoveredSearchTerms = new Set<string>();
-const SAVED_RFQ_KEYWORD_CACHE_KEY = 'tradeheaven_rfq_keyword_cache_v2';
+const SAVED_RFQ_KEYWORD_CACHE_KEY = 'tradeheaven_rfq_keyword_cache_v3';
 const savedKeywordRfqCache = new Map<
   string,
   { rfqs: RfqRequirement[]; insight: MarketDemandInsight | null; savedAt: number }
@@ -663,6 +667,7 @@ const savedKeywordRfqCache = new Map<
 function loadSavedRfqKeywordCache(): void {
   if (typeof window === 'undefined' || savedKeywordRfqCache.size > 0) return;
   try {
+    window.localStorage.removeItem('tradeheaven_rfq_keyword_cache_v2');
     const raw = window.localStorage.getItem(SAVED_RFQ_KEYWORD_CACHE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
@@ -789,14 +794,49 @@ export async function checkAndDiscoverRfqsForKeyword(params: {
     return { rfqs: mergedRfqs, insight: insightObj, triggeredAi: false };
   }
 
-  // 3. STRICT REAL-DATA POLICY: Never fabricate synthetic RFQs or fake buyer contacts on search.
-  // Return only authentic matching RFQs already in the verified database.
+  // 3. LIVE GENUINE ALIBABA DISCOVERY: When this commodity is not uploaded locally yet,
+  // query our backend (/api/v1/rfqs/discover-market-demand) which fetches live Alibaba Sourcing RFQs,
+  // validates genuineness & relevance, re-hosts genuine photos locally, strips Alibaba branding to Trade Heaven,
+  // enforces zero fake contacts, and caches results on disk + localStorage for instant repeat searches.
+  try {
+    const liveRes = await apiClient.discoverMarketDemandRfqs(trimmed, params.searchResults);
+    if (liveRes.success && Array.isArray(liveRes.rfqs) && liveRes.rfqs.length > 0) {
+      const sanitizedLive = liveRes.rfqs
+        .filter((r: any) => r && (r.productName || r.title) && !isSyntheticFakeRfqRecord(r))
+        .map((r: any) =>
+          securityService.gateRfqRequirement(
+            sanitizeRfqForB2B({
+              ...r,
+              title: String(r.productName || r.title || trimmed),
+              productName: String(r.productName || r.title || trimmed),
+              sourcePlatform: 'Trade Heaven Verified Demand',
+              sourceUrl: undefined
+            } as RfqRequirement),
+            currentUser
+          )
+        );
+      if (sanitizedLive.length > 0) {
+        mergedRfqs = mergeRfqLists(mergedRfqs, sanitizedLive);
+        const liveInsight: MarketDemandInsight = liveRes.insight || synthesizeClientMarketInsight(trimmed);
+        saveRfqKeywordToCache(normalizedQuery, sanitizedLive, liveInsight);
+        return {
+          rfqs: mergedRfqs,
+          insight: liveInsight,
+          triggeredAi: true,
+          notice: null
+        };
+      }
+    }
+  } catch {
+    // Graceful fallback if network unavailable
+  }
+
   const fallbackInsight = staticStore.insights[normalizedQuery] || null;
   return {
     rfqs: mergedRfqs,
     insight: fallbackInsight,
     triggeredAi: false,
-    notice: dbMatches.length === 0 ? `Showing verified real buy leads only. Upload additional buyer PDFs in Admin to add more leads for "${trimmed}".` : null
+    notice: dbMatches.length === 0 ? `No verified active global buy leads currently open for "${trimmed}".` : null
   };
 }
 

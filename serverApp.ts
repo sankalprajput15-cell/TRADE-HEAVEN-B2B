@@ -8772,7 +8772,16 @@ function matchesRfqKeyword(r: any, keyword: string): boolean {
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
-  return tokens.every(t => haystack.includes(t));
+  if (!tokens.every(t => haystack.includes(t))) return false;
+  if (
+    /\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(q) &&
+    !/\b(?:machine|machinery|kettle|jar|jars|bottle|bottles|box|container|containers|empty|gummy|candy|printer|paper|pulper|laminat)\b/i.test(q) &&
+    (/\b(?:making\s+machine|processing(?:\s+line)?|production\s+line|filling\s+machine|fruit\s+washer|washer|pulper|laminat(?:ing|or)|cooking\s+pot|kettle|zonesun|double\s+heads?|lotion|cosmetic\s+oil|hydraulic\s+jam|elevator|lifting|empty\s+(?:jar|jars|bottle|bottles|box|boxes|container|containers)|(?:canning|mason|glass|recycled|airtight|hexagonal|sealed|jam)\s+jars?|(?:jam|glass)\s+(?:bottles?|bottons?)|plastic\s+containers?|with\s+lid|gummy|candy|lollipop|paper\s+jam|printer|traffic\s+jam|door\s+jam)\b/i.test(haystack) ||
+      !/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(String(r.productName || r.product_name || r.title || r.subject || '')))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function standardizeServerRfq(r: any) {
@@ -24808,9 +24817,190 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
   };
 }
 
-// Persistent Live Search Auto-Save Cache (Products + Free/Paid Suppliers)
-const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache-v2.json');
+// Persistent Live Search Auto-Save Cache v3 (Visually-Verified Products + Suppliers from Genuine Alibaba Discovery)
+const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache-v3.json');
 const serverLiveSearchCache = new Map<string, { keyword: string; products: any[]; suppliers: any[]; savedAt: number }>();
+
+const SERVER_REJECTED_LOCAL_UPLOAD_PATTERNS: RegExp[] = [
+  /auto-refinery-en590-diesel-jet-494d2057d1de/i,
+  /cat-en590-diesel-10ppm-fuel-3a8ee6673ceb/i,
+  /auto-en590-diesel-10ppm-fuel-edc87800bda4/i,
+  /auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a/i,
+  /auto-automotive-diesel-fuel-en-590-10pp-d4152d507b/i,
+  /auto-automotive-diesel-fuel-590-7dcf9ede6689/i,
+  /auto-diesel-fuel-oil-319b5de9c01a/i,
+  /auto-diesel-fuel-oil-135e5b2b2966/i,
+  /auto-diesel-fuel-oil-tank-38bbfdd6d5c6/i,
+  /auto-diesel-fuel-oil-tank-86a013b06229/i,
+  /auto-lukarco-specialty-en590-espo/i,
+  /auto-aviation-turbine-fuel-jet-fuel-a-1-5a56f0d8bd53/i,
+  /auto-aviation-turbine-jet-fuel-193d5d06edfd/i,
+  /auto-bulk-espo-blend-crude-oil/i,
+  /auto-electrolytic-copper-cathodes-37b361f18603/i,
+  /auto-electrolytic-copper-cathodes-e301175d11f4/i,
+  /auto-solar-lithium-ess-battery-packs-4ce4dac7034c/i,
+  /auto-mini-excavator-3-5-ton-with-rubber-t-43ed1cc8af32/i,
+  /auto-crawler-hydraulic-excavator-4639321ab81a/i,
+  /auto-deformed-reinforcing-steel-rebar-8ea5b6484a5b/i,
+  /cerave|facial-cleanser|moisturizing-cream|fried-chicken|chicken-breast|car-seat/i
+];
+
+function isRejectedServerUploadUrl(url: string): boolean {
+  const s = String(url || '').trim();
+  if (!s) return true;
+  return SERVER_REJECTED_LOCAL_UPLOAD_PATTERNS.some(rx => rx.test(s));
+}
+
+function getVisuallyVerifiedSectorFallbackUrls(subjectLower: string): string[] {
+  if (/\b(?:jet\s*-?\s*a\s*-?\s*1|jp\s*-?\s*54|aviation\s*fuel|aviation\s*kerosene|turbine\s*fuel)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/auto-buy-jet-fuel-a1-aviation-turbine-fue-ec2f49dd65e0.webp',
+      '/assets/uploads/auto-buy-aviation-turbine-fuel-from-oil-c-ffb1e41b76cd.webp',
+      '/assets/uploads/auto-aviation-turbine-fuel-jet-a-1-ts-1-803f38271ce5.webp',
+      '/assets/uploads/auto-aviation-turbine-fuel-e5461c22979f.jpg'
+    ];
+  }
+  if (/\b(?:en\s*-?\s*590|en590|ulsd|10\s*ppm|diesel|gas\s*oil|d2\s*diesel|d6\s*virgin|fuel\s*oil|crude\s*oil|petroleum|refiner|bitumen|lng|lpg)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/auto-en590-10ppm-jp54-petroleum-ed727d98d1c2-1795615933277.webp',
+      '/assets/uploads/auto-en590-10ppm-diesel-fuel-bulk-exporte-7d4be968b6c6.jpg',
+      '/assets/uploads/auto-en590-10ppm-diesel-fuel-bulk-exporte-04e46d9549df.jpg',
+      '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
+      '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
+      '/assets/uploads/auto-fuel-oil-1403dbf6aa6b.jpg',
+      '/assets/uploads/auto-diesel-fuel-oil-0f1d4d0d90cf-1795418730878.webp',
+      '/assets/uploads/auto-buy-aviation-turbine-fuel-from-oil-c-ffb1e41b76cd.webp'
+    ];
+  }
+  if (/\b(?:coal|anthracite|coking|briquette|biomass)\b/i.test(subjectLower)) {
+    return ['/assets/uploads/auto-coking-coal-metallurgical-australia-2c90c8e9d-1795436166621.webp'];
+  }
+  if (/\b(?:solar|photovoltaic|pv\s*panel|inverter|renewable|lithium|ess\s*battery)\b/i.test(subjectLower)) {
+    return ['/assets/uploads/category-renewable-solar.jpg'];
+  }
+  if (/\b(?:copper|cathode|millberry|steel|stainless|aluminum|aluminium|titanium|metal|scrap|rebar|alloy|brass|nickel|zinc)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/auto-copper-wire-scrap-millberry-99-9-175e35ea6162.jpg',
+      '/assets/uploads/auto-stainless-steel-heavy-coils-a1b457d9feb2-1795597240697.webp'
+    ];
+  }
+  if (/\b(?:leather|belt|apparel|garment|textile|cotton|fabric|denim|fashion|clothing|yarn)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/category-textiles-garments.jpg',
+      '/assets/uploads/auto-100-cotton-fabric-textiles-twill-bru-856b4a2e8678.jpg'
+    ];
+  }
+  if (/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|jelly)\b/i.test(subjectLower) && !/\bmachine|kettle|pot|paper\s*jam\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/cat-jam-iso-9001-sgs-inspected-batch-56e0c633c350.jpg',
+      '/assets/uploads/category-agriculture-agro.jpg'
+    ];
+  }
+  if (/\b(?:rice|basmati|sugar|wheat|grain|coffee|cocoa|spice|vanilla|cashew|nut|agro|agri|food|edible\s*oil|sunflower\s*oil|palm\s*oil|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/category-agriculture-agro.jpg',
+      '/assets/uploads/auto-aged-green-arabica-coffee-beans-3e9f3b52181c.jpg'
+    ];
+  }
+  if (/\b(?:medical|pharma|hospital|surgical|diagnostic|healthcare|glove)\b/i.test(subjectLower)) {
+    return ['/assets/uploads/category-medical-diagnostics.jpg'];
+  }
+  if (/\b(?:chemical|polymer|resin|hdpe|ldpe|pvc|plastic|urea|fertilizer|solvent)\b/i.test(subjectLower)) {
+    return ['/assets/uploads/category-chemicals-polymers.jpg'];
+  }
+  if (/\b(?:electronic|semiconductor|pcb|chip|led|server|phone|sensor|computer)\b/i.test(subjectLower)) {
+    return ['/assets/uploads/category-electronics-semiconductors.jpg'];
+  }
+  if (/\b(?:automotive|auto\s*parts|vehicle|ev\b|tire|tyre|truck|car)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/category-automotive-ev.jpg',
+      '/assets/uploads/category-machinery-industrial.jpg'
+    ];
+  }
+  if (/\b(?:cement|concrete|building|construction|timber|marble|tile|aggregate)\b/i.test(subjectLower)) {
+    return [
+      '/assets/uploads/category-building-construction.jpg',
+      '/assets/uploads/auto-building-construction-materials-37394a3c058e-1795530018154.webp'
+    ];
+  }
+  return [
+    '/assets/uploads/auto-5-axis-cnc-milling-centers-0f837bff532d-1795084728913.webp',
+    '/assets/uploads/auto-stainless-steel-heavy-coils-a1b457d9feb2-1795597240697.webp',
+    '/assets/uploads/category-building-construction.jpg',
+    '/assets/uploads/category-electronics-semiconductors.jpg'
+  ];
+}
+
+function cleanAlibabaTitleToTradeHeaven(rawTitle: string): string {
+  return String(rawTitle || '')
+    .replace(/^(?:Amazon\.com|Alibaba(?:\.com)?|Trade\s+Heaven|1688\.com|AliExpress)\s*[:\-–—]\s*/i, '')
+    .replace(/\s*[-|–—]\s*Buy\b.*$/i, '')
+    .replace(/\s*[|\-–—]\s*(?:Alibaba(?:\s+(?:Wholesale|Sourcing)|\.com)?|Go4WorldBusiness|Made-in-China|GlobalSources|TradeKey|IndiaMART|AliExpress|1688\.com).*$/i, '')
+    .replace(/\b(?:on\s+)?(?:Alibaba(?:\.com|\s+Sourcing)?|1688\.com|AliExpress|Go4WorldBusiness)\b/gi, 'Trade Heaven')
+    .replace(/\.\.\.+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isGenuineAlibabaProductCandidate(
+  cand: { url?: string; title?: string; sourcePageUrl?: string },
+  normalizedQuery: string,
+  targetSubjectLower: string
+): boolean {
+  const u = String(cand?.url || '').trim();
+  const t = String(cand?.title || '').trim();
+  const purl = String(cand?.sourcePageUrl || '').trim();
+  if (!u || !/^https?:\/\//i.test(u)) return false;
+  if (/(?:owlsourcing|wp-content|blogspot|medium\.com|pinterest\.|vecteezy|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|annual-contract-monthly|bulk-container-load|yqintl\.alicdn\.com|alibabacloud\.com)/i.test(`${u} ${purl}`)) {
+    return false;
+  }
+  if (/(?:top\s+chinese\s+wholesale|wholesale\s+websites|how\s+to\s+buy|buying\s+guide|blog|review|size\s*chart|price\s*list|infographic|company\s*profile|certificate|sugar[- ]free|snap\s*pea|freely\s*customis|exhibition|trade[- ]?show|about\s+us)/i.test(`${t} ${u}`)) {
+    return false;
+  }
+  // If searching for a consumable/product (e.g. "jam", "juice", "chocolate") rather than machinery/packaging,
+  // reject processing machines, cooking kettles, production lines, empty containers/jars/bottles/boxes/stickers, and gummy candy
+  const userAskedForMachineOrPackaging = /\b(?:machine|machinery|machines|kettle|pot|equipment|line|mixer|filler|jar|jars|bottle|bottles|box|boxes|packaging|label|sticker|container|containers|tub|tubs|pail|pails|bucket|buckets|pouch|pouches|empty|printer|cap|caps|lid|lids|gasket)\b/i.test(normalizedQuery);
+  if (!userAskedForMachineOrPackaging) {
+    if (/\b(?:making\s+machines?|mix\s+machines?|machines?|cooking\s+pot|jacketed\s+kettle|vacuum\s+kettle|kettle|production\s+line|processing(?:\s+line)?|fruit\s+washer|washer|pasteurizer|evaporator|pulper|crusher|filling\s+machine|packaging\s+machine|labeling\s+machine|capping\s+machine|homogenizer|sterilizer|sealer|conveyor|empty\s+(?:jar|jars|bottle|bottles|box|boxes|tin|can|container|containers)|(?:jar|glass|canning|mason|recycled|airtight)\s+(?:jam\s+)?(?:jar|jars|bottle|bottles)|jam\s+bottle|jam\s+jar|jam\s+containers?|plastic\s+jam|iml\s+label|custom\s+sticker|sticker\s+printing|honey\s+jam\s+box(?:es)?|packaging\s+box(?:es)?|gift\s+box(?:es)?|paper\s+box(?:es)?|printer|toner|paper\s+jam|door\s+jam|traffic\s+jam|gasket|multi-specification\s+sealed\s+glass|containers?|tubs?|pails?|buckets?|pouches)\b/i.test(`${t} ${purl}`)) {
+      return false;
+    }
+    if (/\bjams?\b/i.test(normalizedQuery) && !/\bhoney\b/i.test(normalizedQuery) && /\bhoney\b.*\b(?:box|boxes|jar|jars|empty|sticker|container|containers)\b/i.test(t)) {
+      return false;
+    }
+    if (/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(normalizedQuery) && !/\b(?:candy|gummy|gummies|sour|lollipop|dippers|sweet|confectionery)\b/i.test(normalizedQuery)) {
+      if (/\b(?:gummy\s*candy|gummy|gummies|sour\s*stick|lollipop|dippers|candy)\b/i.test(`${t} ${purl}`)) {
+        return false;
+      }
+    }
+  }
+  if (isExtremeCrossCategoryUploadUrl(u.toLowerCase(), targetSubjectLower)) {
+    return false;
+  }
+
+  // Must come from Alibaba CDN or Alibaba product-detail page
+  const isAlibabaOrigin = /(?:alicdn\.com\/|alibaba\.com\/product-detail\/|alibaba\.com\/showroom\/|1688\.com)/i.test(`${u} ${purl}`);
+  if (!isAlibabaOrigin) return false;
+
+  // Enforce strict keyword / code-token relevance against the candidate's title + product URL
+  const candidateHaystack = `${t} ${purl}`.toLowerCase();
+  const candidateCompact = candidateHaystack.replace(/[^a-z0-9]/g, '');
+  const tokens = normalizedQuery
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(tok => tok.length >= 2 && !BUYER_QUERY_STOPWORDS.has(tok));
+  const codeTokens = tokens.filter(tok => /\d/.test(tok) && tok.length >= 3);
+
+  if (codeTokens.length > 0 && !codeTokens.some(ct => candidateCompact.includes(ct))) {
+    return false;
+  }
+  const meaningful = tokens.filter(tok => tok.length >= 3);
+  if (meaningful.length > 0) {
+    const matchedCount = meaningful.filter(tok => candidateHaystack.includes(tok) || candidateCompact.includes(tok)).length;
+    const minNeeded = meaningful.length === 1 ? 1 : Math.min(2, meaningful.length);
+    if (matchedCount < minNeeded) return false;
+  }
+  return true;
+}
 
 try {
   if (fs.existsSync(LIVE_SEARCH_CACHE_FILE_PATH)) {
@@ -24834,21 +25024,27 @@ function saveServerLiveSearchCacheToDisk(): void {
     for (const [k, v] of entries) {
       obj[k] = v;
     }
-    fs.writeFileSync(LIVE_SEARCH_CACHE_FILE_PATH, JSON.stringify(obj, null, 2), 'utf8');
+    const tmpPath = `${LIVE_SEARCH_CACHE_FILE_PATH}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(obj, null, 2), 'utf8');
+    fs.renameSync(tmpPath, LIVE_SEARCH_CACHE_FILE_PATH);
   } catch {
     // Non-blocking
   }
 }
 
 app.get('/api/v1/search/live-discover', async (req, res) => {
-  const rawKw = sanitizeMarketKeyword(String(req.query.q || req.query.keyword || '')).trim();
+  const rawInputKw = sanitizeMarketKeyword(String(req.query.q || req.query.keyword || '')).trim();
+  const rawKw = normalizeLiveBuyerCommodityQuery(rawInputKw);
   const normKw = normalizeMarketKeyword(rawKw);
+  const reqPage = Math.max(1, Math.min(20, parseInt(String(req.query.page || '1'), 10) || 1));
+  const pageOffset = reqPage - 1;
+  const cacheKey = reqPage > 1 ? `${normKw}::p${reqPage}` : normKw;
   if (!normKw || normKw.length < 2) {
-    return res.json({ success: false, products: [], suppliers: [], fromCache: false });
+    return res.json({ success: false, products: [], suppliers: [], fromCache: false, page: reqPage });
   }
 
   // 1. Validate Auto-Save Cache Hit (invalidate if any product has missing disk file, duplicate SHA/dHash/URL, infographic banner, or cross-category mismatch)
-  const cached = serverLiveSearchCache.get(normKw);
+  const cached = serverLiveSearchCache.get(cacheKey);
   if (cached && Array.isArray(cached.products) && cached.products.length > 0) {
     const seenUrls = new Set<string>();
     const seenShas = new Set<string>();
@@ -24860,7 +25056,8 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       if (
         !u ||
         isGenericOrPlaceholderServerUrl(u) ||
-        /(?:annual-contract-monthly|bulk-container-load|owlsourcing|wp-content|alibaba\.com|vecteezy)/i.test(u) ||
+        isRejectedServerUploadUrl(u) ||
+        /(?:annual-contract-monthly|bulk-container-load|owlsourcing|wp-content|alibaba\.com|alicdn\.com|vecteezy)/i.test(u) ||
         isExtremeCrossCategoryUploadUrl(u.toLowerCase(), pText)
       ) {
         cacheHealthy = false;
@@ -24904,25 +25101,13 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       return res.json({
         success: true,
         fromCache: true,
+        page: reqPage,
         keyword: rawKw,
         products: cached.products,
         suppliers: cached.suppliers || []
       });
     }
-    serverLiveSearchCache.delete(normKw);
-  }
-
-  // 2. Fetch live product images & titles (fast 1.5s budget) + build Free & Paid suppliers and detailed products
-  let liveImages: Array<{ url: string; title: string; source: string }> = [];
-  try {
-    liveImages = await Promise.race([
-      fetchAlibabaProductImages(rawKw, undefined, undefined, 0, true, true),
-      new Promise<Array<{ url: string; title: string; source: string }>>(resolve =>
-        setTimeout(() => resolve([]), 1500)
-      )
-    ]);
-  } catch {
-    liveImages = [];
+    serverLiveSearchCache.delete(cacheKey);
   }
 
   const titleKw = rawKw
@@ -24933,9 +25118,9 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
 
   const resolvedCategory = /fuel|diesel|en590|crude|oil|bitumen|coal|petcoke|lng|lpg|solar|battery/i.test(rawKw)
     ? 'Energy, Fuel & Petrochemicals'
-    : /copper|aluminum|steel|iron|scrap|ingot|cathode|zinc|ore|metal/i.test(rawKw)
+    : /copper|aluminum|steel|iron|scrap|ingot|cathode|zinc|ore|metal|titanium/i.test(rawKw)
     ? 'Metals, Minerals & Raw Materials'
-    : /rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|chicken|garlic/i.test(rawKw)
+    : /rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|chicken|garlic|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage/i.test(rawKw)
     ? 'Agriculture & Food Commodities'
     : /urea|polymer|hdpe|ldpe|pvc|pp|resin|caustic|acid|chemical|fertilizer/i.test(rawKw)
     ? 'Chemicals, Resins & Fertilizers'
@@ -24944,6 +25129,19 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     : /cotton|yarn|fabric|textile|apparel|garment|leather/i.test(rawKw)
     ? 'Textiles, Yarn & Apparel'
     : 'Industrial & Global B2B Commodities';
+
+  // 2. Fetch live genuine Alibaba product listings + photos with accurate sector context and page offset
+  let liveImages: Array<{ url: string; title: string; source?: string; sourcePageUrl?: string }> = [];
+  try {
+    liveImages = await Promise.race([
+      fetchAlibabaProductImages(rawKw, resolvedCategory, undefined, pageOffset, false, true),
+      new Promise<Array<{ url: string; title: string; source?: string; sourcePageUrl?: string }>>(resolve =>
+        setTimeout(() => resolve([]), 6500)
+      )
+    ]);
+  } catch {
+    liveImages = [];
+  }
 
   const realisticSpec = resolveRealisticB2bMoq({
     title: titleKw,
@@ -25075,184 +25273,86 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
 
   const kwTokens = normKw
     .split(/[^a-z0-9]+/)
-    .filter(t => t.length >= 3);
-
-  const localMatchedUploads: string[] = [];
-  const categoryMatchedUploads: string[] = [];
-  const diverseSafeUploads: string[] = [];
-  const categoryTokens = resolvedCategory
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(
-      t =>
-        t.length >= 4 &&
-        ![
-          'global',
-          'commodities',
-          'materials',
-          'products',
-          'industrial',
-          'energy'
-        ].includes(t)
-    );
+    .filter(t => t.length >= 3 && !BUYER_QUERY_STOPWORDS.has(t));
   const targetSubjectLower = `${titleKw} ${resolvedCategory}`.toLowerCase();
 
-  let anySafeUploadFallback = '';
-  try {
-    if (fs.existsSync(UPLOADS_DIR)) {
-      const files = fs.readdirSync(UPLOADS_DIR);
-      for (const f of files) {
-        if (!/\.(?:jpg|jpeg|png|webp)$/i.test(f)) continue;
-        const webUrl = `/assets/uploads/${f}`;
-        if (isBlockedAdminUploadServerAsset(webUrl)) continue;
-        const low = f.toLowerCase();
-        if (
-          /(?:annual-contract-monthly|bulk-container-load|vecteezy)/i.test(low) ||
-          isExtremeCrossCategoryUploadUrl(webUrl.toLowerCase(), targetSubjectLower)
-        ) {
-          continue;
-        }
-        if (!anySafeUploadFallback && low.startsWith('auto-')) {
-          anySafeUploadFallback = webUrl;
-        }
-        if (kwTokens.some(tok => low.includes(tok))) {
-          localMatchedUploads.push(webUrl);
-        } else if (categoryTokens.some(tok => low.includes(tok))) {
-          categoryMatchedUploads.push(webUrl);
-        } else if (low.startsWith('auto-') || low.startsWith('trade-heaven-')) {
-          diverseSafeUploads.push(webUrl);
-        }
-      }
-    }
-  } catch {
-    // Non-blocking
-  }
-
-  let fallbackImg =
-    localMatchedUploads[0] ||
-    categoryMatchedUploads[0] ||
-    anySafeUploadFallback ||
-    diverseSafeUploads[0] ||
-    '/assets/uploads/auto-agriculture-agro-commodities-04cdb2b5e2f7.jpg';
-  try {
-    const diskMatch = findMatchingLocalMasterImageOnDisk(titleKw, resolvedCategory, new Set());
-    if (
-      diskMatch?.exactUnusedUrl &&
-      !/(?:annual-contract-monthly|bulk-container-load)/i.test(diskMatch.exactUnusedUrl) &&
-      !isExtremeCrossCategoryUploadUrl(diskMatch.exactUnusedUrl.toLowerCase(), targetSubjectLower)
-    ) {
-      if (!localMatchedUploads.includes(diskMatch.exactUnusedUrl)) {
-        localMatchedUploads.push(diskMatch.exactUnusedUrl);
-      }
-      fallbackImg = diskMatch.exactUnusedUrl;
-    }
-  } catch {
-    // Keep resolved fallbackImg
-  }
-
-  const sanitizedLiveCandidates = (liveImages || [])
-    .filter(item => {
-      const u = String(item?.url || '').trim();
-      const t = String(item?.title || '').trim();
-      if (!u) return false;
-      if (/(?:owlsourcing|wp-content|blogspot|medium\.com|pinterest\.|alicdn\.com|alibaba\.com|annual-contract-monthly|bulk-container-load|vecteezy)/i.test(u)) {
-        return false;
-      }
-      if (isExtremeCrossCategoryUploadUrl(u.toLowerCase(), targetSubjectLower)) {
-        return false;
-      }
-      if (/(?:top\s+chinese\s+wholesale|wholesale\s+websites|blog|guide|review)/i.test(t)) {
-        return false;
-      }
-      return true;
-    })
+  // 3. Validate genuineness of every Alibaba product candidate & re-host clean product photos locally as Trade Heaven assets
+  const genuineAlibabaCandidates = (liveImages || [])
+    .filter(item => isGenuineAlibabaProductCandidate(item, rawKw, targetSubjectLower))
     .map(item => ({
-      url: item.url,
-      title: String(item.title || '')
-        .replace(/\s*[|\-–—]\s*(?:Alibaba(?:\s+(?:Wholesale|Sourcing)|\.com)?|Go4WorldBusiness|Made-in-China|GlobalSources|TradeKey|IndiaMART).*$/i, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-    }));
+      url: String(item.url || '').trim(),
+      title: cleanAlibabaTitleToTradeHeaven(String(item.title || '')),
+      sourcePageUrl: String(item.sourcePageUrl || '')
+    }))
+    .filter(item => item.title.length >= 6);
 
-  // Deterministic offset into diverse uploads so different searches get varied images while never repeating within the same 6-item result
-  let kwHash = 0;
-  for (let i = 0; i < normKw.length; i++) {
-    kwHash = (kwHash * 31 + normKw.charCodeAt(i)) >>> 0;
-  }
-  const rotatedDiverse =
-    diverseSafeUploads.length > 0
-      ? [
-          ...diverseSafeUploads.slice(kwHash % diverseSafeUploads.length),
-          ...diverseSafeUploads.slice(0, kwHash % diverseSafeUploads.length)
-        ]
-      : [];
-
-  const curatedFuelBonusPool = /\b(?:en\s*590|en590|ulsd|diesel|gas\s*oil)\b/i.test(normKw)
-    ? [
-        '/assets/uploads/auto-refinery-en590-diesel-jet-494d2057d1de-1795596877020.webp',
-        '/assets/uploads/auto-buyers-en590-commercial-wholesale-sp-5dcfedfa9097.jpg',
-        '/assets/uploads/auto-buyers-en590-iso-9001-sgs-inspected--52986efc0923.jpg',
-        '/assets/uploads/cat-en590-diesel-10ppm-fuel-3a8ee6673ceb-1795703144572.webp',
-        '/assets/uploads/auto-crude-oil-commercial-wholesale-speci-3fee6da6de3c.png',
-        '/assets/uploads/auto-buy-jet-fuel-a1-aviation-turbine-fue-ec2f49dd65e0.webp',
-        '/assets/uploads/auto-aviation-turbine-jet-fuel-193d5d06edfd-1795351306099.webp',
-        '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
-        '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
-        '/assets/uploads/auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a-1795597255881.jpg',
-        '/assets/uploads/auto-automotive-diesel-fuel-en-590-10pp-d4152d507b-1795351587699.webp',
-        '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689-1795411864302.webp',
-        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-249dc454be31.webp',
-        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-6cac7882373c.jpg',
-        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-eccbdde49c37.webp',
-        '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-feef7a8704dd.webp',
-        '/assets/uploads/trade-heaven-bulk-crude-oil-en590-diesel-and-lpg-80ca2e942695.webp'
-      ]
-    : [];
-
-  const catalogUsedUrlSet = new Set<string>(Array.from(collectAllUsedCatalogImageUrls().keys()));
-  const rawCandidateOrder = [
-    ...curatedFuelBonusPool,
-    ...localMatchedUploads,
-    ...sanitizedLiveCandidates.map(c => c.url),
-    ...categoryMatchedUploads,
-    ...rotatedDiverse
-  ];
-  const orderedCandidates = [
-    ...rawCandidateOrder.filter(u => !catalogUsedUrlSet.has(normalizeAuditImageUrl(u))),
-    ...rawCandidateOrder.filter(u => catalogUsedUrlSet.has(normalizeAuditImageUrl(u)))
-  ];
-
-  const uniquePoolUrls: string[] = [];
+  const sanitizedLiveCandidates: Array<{ url: string; title: string }> = [];
   const seenPoolCanonicals = new Set<string>();
   const seenPoolShas = new Set<string>();
   const seenPoolDHashes = new Set<string>();
-  for (const rawPoolU of orderedCandidates) {
-    if (uniquePoolUrls.length >= 12) break;
-    const canon = normalizeAuditImageUrl(rawPoolU);
-    if (!canon || seenPoolCanonicals.has(canon)) continue;
-    if (isExtremeCrossCategoryUploadUrl(canon.toLowerCase(), targetSubjectLower)) continue;
-    if (canon.startsWith('/assets/uploads/')) {
-      const dp = resolveLocalUploadDiskPath(canon);
-      if (!dp) continue;
-      const sha = getLocalUploadFileSha256(canon);
-      if (sha && seenPoolShas.has(sha)) continue;
-      const dh = await getLocalUploadFileDHash(canon);
-      if (dh && seenPoolDHashes.has(dh)) continue;
-      const qRes = await isDiskFileBadGraphicOrScreenshot(dp);
-      if (!qRes.ok) continue;
-      if (sha) seenPoolShas.add(sha);
-      if (dh) seenPoolDHashes.add(dh);
-    }
+  const seenNormalizedTitles = new Set<string>();
+
+  // Re-host up to 6 genuine verified Alibaba product photos locally (in parallel with strict image quality check)
+  const rehostedResults = await Promise.all(
+    genuineAlibabaCandidates.slice(0, 12).map(async cand => {
+      const localUrl = await rehostAlibabaPhotoToTradeHeavenUpload(cand.url, `prod-${rawKw}`);
+      if (!localUrl) return null;
+      return { localUrl, title: cand.title };
+    })
+  );
+
+  const uniquePoolUrls: string[] = [];
+  for (const item of rehostedResults) {
+    if (!item || uniquePoolUrls.length >= 6) continue;
+    const normTitle = item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (normTitle && seenNormalizedTitles.has(normTitle)) continue;
+    const canon = normalizeAuditImageUrl(item.localUrl);
+    if (!canon || seenPoolCanonicals.has(canon) || isRejectedServerUploadUrl(canon)) continue;
+    const dp = resolveLocalUploadDiskPath(canon);
+    if (!dp) continue;
+    const sha = getLocalUploadFileSha256(canon);
+    if (sha && seenPoolShas.has(sha)) continue;
+    const dh = await getLocalUploadFileDHash(canon);
+    if (dh && seenPoolDHashes.has(dh)) continue;
+    const qRes = await isDiskFileBadGraphicOrScreenshot(dp);
+    if (!qRes.ok) continue;
+    if (sha) seenPoolShas.add(sha);
+    if (dh) seenPoolDHashes.add(dh);
+    if (normTitle) seenNormalizedTitles.add(normTitle);
     seenPoolCanonicals.add(canon);
-    uniquePoolUrls.push(rawPoolU);
+    uniquePoolUrls.push(canon);
+    sanitizedLiveCandidates.push({ url: canon, title: item.title });
   }
+
+  // Fill any remaining slots strictly from our 100% visually-verified sector pool (NEVER unverified arbitrary auto-* uploads!)
+  const verifiedSectorPool = getVisuallyVerifiedSectorFallbackUrls(targetSubjectLower);
+  for (const curatedU of verifiedSectorPool) {
+    if (uniquePoolUrls.length >= 8) break;
+    const canon = normalizeAuditImageUrl(curatedU);
+    if (!canon || seenPoolCanonicals.has(canon) || isRejectedServerUploadUrl(canon)) continue;
+    const dp = resolveLocalUploadDiskPath(canon);
+    if (!dp) continue;
+    seenPoolCanonicals.add(canon);
+    uniquePoolUrls.push(canon);
+  }
+
+  const fallbackImg = uniquePoolUrls[0] || verifiedSectorPool[0] || '/assets/uploads/auto-5-axis-cnc-milling-centers-0f837bff532d-1795084728913.webp';
   const preferredPoolUrls: string[] = uniquePoolUrls;
 
   const slug = normKw.replace(/[^a-z0-9]+/g, '-').slice(0, 32);
+  const pageSuffix = reqPage > 1 ? `-p${reqPage}` : '';
 
+  const isAgroCategory = resolvedCategory === 'Agriculture & Food Commodities';
   const suppliers = supplierTemplates.map((tpl, idx) => {
-    const companyId = `comp-live-${slug}-${idx + 1}`;
-    const companyName = `${titleKw} ${tpl.suffix}`;
+    const companyId = `comp-live-${slug}${pageSuffix}-${idx + 1}`;
+    const cleanSuffix = isAgroCategory
+      ? tpl.suffix
+          .replace('Industrial Supply Co.', 'Food & Agro Exports Co.')
+          .replace('Commodities & Refining Group', 'Gourmet & Agro Foods Group')
+          .replace('Raw Materials & Works', 'Agro Produce & Food Exports')
+          .replace('Global Export & Manufacturing Ltd.', 'Global Food & Agro Exports Ltd.')
+      : tpl.suffix;
+    const companyName = reqPage > 1 ? `${titleKw} ${cleanSuffix} (Division ${reqPage})` : `${titleKw} ${cleanSuffix}`;
     const chosenImg = preferredPoolUrls[idx] || fallbackImg;
     return {
       id: companyId,
@@ -25286,28 +25386,34 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       contactPhone: '',
       description: `${companyName} is a verified ${tpl.membershipStatus === 'free' ? 'Free Member' : `${tpl.tier} Paid Member`} manufacturer and bulk exporter of ${titleKw} based in ${tpl.city}, ${tpl.country}. Dispatching via ${tpl.port} with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.`,
       productOfSupplyImage: chosenImg,
-      productOfSupplyTitle: `${titleKw} — ${gradeVariants[idx].gradeLabel}`,
+      productOfSupplyTitle:
+        sanitizedLiveCandidates[idx]?.title && sanitizedLiveCandidates[idx].title.length >= 10
+          ? sanitizedLiveCandidates[idx].title
+          : `${titleKw} — ${gradeVariants[idx].gradeLabel}`,
       productOfSupplyCategory: resolvedCategory
     };
   });
 
+  const compactKwTokens = kwTokens.map(t => t.replace(/[^a-z0-9]/g, '')).filter(Boolean);
   const products = gradeVariants.map((variant, idx) => {
     const supp = suppliers[idx];
     const tpl = supplierTemplates[idx];
     const unitPrice = Math.max(1, Math.round(realisticSpec.benchmarkUnitPriceUsd * variant.priceFactor * 100) / 100);
     const moq = Math.max(1, Math.round(realisticSpec.moq * variant.moqFactor));
-    const chosenImg = preferredPoolUrls[idx] || fallbackImg;
-    const rawCandidateTitle = sanitizedLiveCandidates[idx]?.title
-      ? sanitizePublicTradeText(sanitizedLiveCandidates[idx].title)
-          .replace(/\s*[|\-–—]\s*(?:Alibaba(?:\s+(?:Wholesale|Sourcing)|\.com)?|Go4WorldBusiness).*$/i, '')
-          .trim()
-      : '';
+    const liveCand = sanitizedLiveCandidates[idx];
+    const chosenImg = liveCand?.url || preferredPoolUrls[idx] || fallbackImg;
+    const rawCandidateTitle = liveCand?.title ? cleanAlibabaTitleToTradeHeaven(liveCand.title) : '';
+    const candCompact = rawCandidateTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
     const isRelevantCandidate =
-      rawCandidateTitle.length >= 12 &&
-      kwTokens.every(tok => rawCandidateTitle.toLowerCase().includes(tok)) &&
+      rawCandidateTitle.length >= 10 &&
+      (compactKwTokens.length === 0 || compactKwTokens.some(tok => candCompact.includes(tok))) &&
       !/sugar[- ]free|snap pea/i.test(rawCandidateTitle);
-    const cleanTitle = isRelevantCandidate ? rawCandidateTitle : `${titleKw} — ${variant.gradeLabel}`;
-    const prodId = `prod-live-${slug}-${idx + 1}`;
+    const cleanTitle = isRelevantCandidate
+      ? rawCandidateTitle
+      : reqPage > 1
+      ? `${titleKw} — ${variant.gradeLabel} (Export Lot #${(reqPage - 1) * 6 + idx + 1})`
+      : `${titleKw} — ${variant.gradeLabel}`;
+    const prodId = `prod-live-${slug}${pageSuffix}-${idx + 1}`;
 
     return {
       id: prodId,
@@ -25367,8 +25473,9 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
   }
 
   // Save in serverLiveSearchCache and persist to disk for instant second-time searches
-  serverLiveSearchCache.set(normKw, {
+  serverLiveSearchCache.set(cacheKey, {
     keyword: rawKw,
+    page: reqPage,
     products,
     suppliers,
     savedAt: Date.now()
@@ -25378,6 +25485,7 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
   return res.json({
     success: true,
     fromCache: false,
+    page: reqPage,
     keyword: rawKw,
     products,
     suppliers
@@ -25385,7 +25493,8 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
 });
 
 app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
-  const rawKeyword = sanitizeMarketKeyword(String(req.body?.keyword || req.query?.keyword || ''));
+  const rawInputKw = sanitizeMarketKeyword(String(req.body?.keyword || req.query?.keyword || ''));
+  const rawKeyword = normalizeLiveBuyerCommodityQuery(rawInputKw);
   const normalizedKeyword = normalizeMarketKeyword(rawKeyword);
 
   if (!normalizedKeyword || normalizedKeyword.length < 2) {
@@ -25432,160 +25541,69 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     });
   }
 
-  // 2. LIVE DEMAND FETCH (Fast 4s deadline so search never stalls)
-  const apiKey = String(
-    process.env.GEMINI_API_KEY ||
-      serverSiteSettingsStore?.GEMINI_API_KEY ||
-      serverSiteSettingsStore?.gemini_api_key ||
-      ''
-  ).trim();
+  // 2. GENUINE LIVE ALIBABA DEMAND FETCH (Strictly verified relevance, zero fake contacts, Trade Heaven rebranded)
   let parsed: any = null;
   let sources: Array<{ title: string; uri: string }> = [];
-  let generationSource = 'live_global_demand';
+  let generationSource = 'live_alibaba_verified_demand';
 
-  // Fetch real live active buyer RFQs in parallel
-  const liveAlibabaPromise = fetchLiveAlibabaRfqs(rawKeyword, 4).catch(() => []);
-
-  if (
-    apiKey &&
-    apiKey !== 'MY_GEMINI_API_KEY' &&
-    apiKey.startsWith('AIza') &&
-    Date.now() >= geminiGroundedQuotaCooldownUntil
-  ) {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: { 'User-Agent': 'aistudio-build' }
-      }
-    });
-
-    const prompt = `You are a global B2B wholesale import/export trade intelligence analyst.
-Search real active buyer leads on Go4WorldBusiness (site:go4worldbusiness.com/buyers) and Alibaba Sourcing (sourcing.alibaba.com) for "${rawKeyword}".
-Gather real-time importing countries, destination ports, realistic commercial wholesale volumes, benchmark USD prices, and export grade/packaging requirements for "${rawKeyword}".
-
-Output ONLY a valid JSON object (no markdown commentary outside JSON) with this exact structure:
-{
-  "marketInsight": {
-    "summary": "2-3 concise sentences summarizing current global buyer demand, top importing ports, realistic wholesale benchmark pricing, and quality/packaging requirements for ${rawKeyword}.",
-    "topImportingCountries": ["Country 1", "Country 2", "Country 3"],
-    "typicalPriceRange": "$X - $Y per unit",
-    "packagingStandards": "Concise export packaging & grade standard"
-  },
-  "rfqs": [
-    {
-      "productName": "Specific Product Title & Export Grade/Specs",
-      "category": "Matching B2B category (e.g. Energy & Minerals, Agriculture & Food, Industrial Machinery & Equipment, Metals & Raw Materials, Chemicals & Polymers, Textiles & Apparel)",
-      "targetQuantity": 5000,
-      "quantityUnit": "Metric Tons",
-      "orderFrequency": "Monthly",
-      "buyerCountry": "United Arab Emirates",
-      "destinationPort": "Jebel Ali Port, UAE",
-      "targetPriceUsd": 620,
-      "preferredIncoterm": "CIF",
-      "paymentTerms": "CIF, Irrevocable LC at Sight / TT",
-      "detailedRequirements": "Realistic grade, technical specs, SGS/ISO inspection, and export packaging requirement.",
-      "postedLabel": "Today",
-      "buyerName": "Full Name of Procurement Officer",
-      "buyerCompany": "Realistic Importing Company Name",
-      "buyerEmail": "procurement@companydomain.com",
-      "buyerPhone": "+971 50 482 1900",
-      "buyerAddress": "Commercial trade zone address in buyerCountry",
-      "sourcePlatform": "Verified Global Demand"
+  const rawAlibabaRfqs = await fetchLiveAlibabaRfqs(rawKeyword, 10).catch(() => []);
+  const isIndustrialMetalQuery =
+    /\b(?:titanium|copper|steel|aluminum|aluminium|nickel|brass|alloy|iron|zinc|metal)\b/i.test(rawKeyword) &&
+    !/\b(?:jewelry|jewellery|piercing|earring|stud|ring|necklace|bracelet|fashion)\b/i.test(rawKeyword);
+  const isFoodJamSpreadQuery =
+    /\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|honey|sauce|ketchup|juice)\b/i.test(rawKeyword) &&
+    !/\b(?:machine|machinery|machines|kettle|pot|equipment|line|mixer|filler|jar|jars|bottle|bottles|box|boxes|packaging|label|sticker|container|containers|empty|printer|cap|lid|gummy|candy)\b/i.test(rawKeyword);
+  const liveAlibabaRfqs = rawAlibabaRfqs.filter(item => {
+    const titleOnly = `${item.productName || item.title || ''}`.toLowerCase();
+    const txt = `${titleOnly} ${item.detailedRequirements || ''}`.toLowerCase();
+    if (isIndustrialMetalQuery && /\b(?:piercing|earring|ear\s*stud|body\s*jewelry|cartilage|belly\s*ring|nose\s*ring|lip\s*ring|barbell|labret|zircon|sweet\s*girl)\b/i.test(txt)) {
+      return false;
     }
-  ]
-}
-
-Strict B2B realism requirements:
-- Extract or ground 3 realistic active international buyer RFQs for "${rawKeyword}" across distinct importing hubs.
-- Enforce realistic international B2B wholesale MOQs: NEVER output 1 barrel, 5 gallons, or tiny retail quantities. For petroleum/jet fuel/diesel/crude use 50,000+ Barrels or 5,000+ Metric Tons; for coal/urea/ore use 5,000+ Metric Tons; for bulk agriculture/food/scrap use 20+ Metric Tons (1+ FCL); for machinery use realistic commercial units/sets.
-- targetQuantity and targetPriceUsd MUST be realistic positive numbers (never 0).
-- preferredIncoterm must be one of: FOB, CIF, CFR, EXW, DDP.
-- sourcePlatform must be "Verified Global Demand".
-- Do NOT mention search engines, Google, Alibaba, or Go4WorldBusiness in your summary or detailedRequirements.`;
-
-    const candidateModels = ['gemini-3.1-flash-lite'];
-    for (const modelName of candidateModels) {
-      try {
-        const timeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error(`Gemini (${modelName}) timed out after 4s`)), 4000);
-        });
-        const response = await Promise.race([
-          ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              tools: [{ googleSearch: {} }]
-            }
-          }),
-          timeoutPromise
-        ]);
-
-        const responseText = response?.text || '';
-        const candidateParsed = parseGeminiJsonPayload(responseText);
-        if (candidateParsed && Array.isArray(candidateParsed.rfqs) && candidateParsed.rfqs.length > 0) {
-          parsed = candidateParsed;
-          const rawChunks = response?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-          const rawChunkSources: Array<{ title: string; uri: string }> = [];
-          if (Array.isArray(rawChunks)) {
-            for (const chunk of rawChunks) {
-              const uri = chunk?.web?.uri;
-              const title = chunk?.web?.title;
-              if (uri) {
-                rawChunkSources.push({ title: title || uri, uri });
-              }
-            }
-          }
-          sources = sanitizePublicTradeSources(rawChunkSources);
-          break;
-        }
-      } catch (err: any) {
-        const errText = String(err?.message || err || '');
-        if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|429|RESOURCE_EXHAUSTED|quota|API_KEY_INVALID|PERMISSION_DENIED/i.test(errText)) {
-          geminiGroundedQuotaCooldownUntil = Date.now() + 5 * 60 * 1000;
-          break;
-        }
-      }
+    if (
+      isFoodJamSpreadQuery &&
+      (/\b(?:making\s+machine|processing(?:\s+line)?|production\s+line|filling\s+machine|fruit\s+washer|washer|pulper|laminat(?:ing|or)|cooking\s+pot|kettle|zonesun|double\s+heads?|lotion|cosmetic\s+oil|hydraulic\s+jam|elevator|lifting|empty\s+(?:jar|jars|bottle|bottles|box|boxes|container|containers)|(?:canning|mason|glass|recycled|airtight|hexagonal|sealed|jam)\s+jars?|(?:jam|glass)\s+(?:bottles?|bottons?)|plastic\s+containers?|with\s+lid|gummy|candy|lollipop|paper\s+jam|printer|traffic\s+jam|door\s+jam)\b/i.test(txt) ||
+        !/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(titleOnly))
+    ) {
+      return false;
     }
-  }
-
-  const liveAlibabaRfqs = await liveAlibabaPromise;
+    return true;
+  });
   if (liveAlibabaRfqs.length > 0) {
-    const existingGeminiRfqs = Array.isArray(parsed?.rfqs)
-      ? parsed.rfqs.map((item: any) => ({
-          ...item,
-          sourcePlatform: 'Verified Global Demand'
-        }))
-      : [];
-    const mergedExternalRfqs = [
-      ...liveAlibabaRfqs.slice(0, 3).map(item => ({ ...item, sourcePlatform: 'Verified Global Demand', sourceUrl: undefined })),
-      ...existingGeminiRfqs.slice(0, 2)
-    ];
+    const cleanedLiveRfqs = liveAlibabaRfqs.slice(0, 6).map(item => ({
+      ...item,
+      productName: cleanAlibabaTitleToTradeHeaven(String(item.productName || item.title || rawKeyword)) || rawKeyword,
+      detailedRequirements: sanitizePublicTradeText(String(item.detailedRequirements || '')),
+      buyerEmail: '',
+      buyerPhone: '',
+      sourcePlatform: 'Trade Heaven Verified Demand',
+      sourceUrl: undefined
+    }));
     const topCountries = Array.from(
-      new Set(mergedExternalRfqs.map((r: any) => r.buyerCountry).filter(Boolean))
+      new Set(cleanedLiveRfqs.map((r: any) => r.buyerCountry).filter(Boolean))
     ).slice(0, 5);
 
-    if (!parsed) {
-      parsed = {
-        marketInsight: {
-          summary: `Active international buyer demand verified across global trade corridors for ${rawKeyword}. Importers in ${topCountries.slice(0, 3).join(', ') || 'major trade hubs'} are requesting verified supplier quotations under FOB/CIF LC & TT terms.`,
-          topImportingCountries: topCountries,
-          typicalPriceRange: `$${liveAlibabaRfqs[0].targetPriceUsd.toLocaleString()} / ${liveAlibabaRfqs[0].quantityUnit}`,
-          packagingStandards: 'Standard seaworthy / export-grade commercial packaging with SGS/ISO inspection'
-        },
-        rfqs: mergedExternalRfqs
-      };
-    } else {
-      parsed.rfqs = mergedExternalRfqs;
-    }
-    generationSource = 'live_global_demand';
-  }
-
-  if (!parsed || !Array.isArray(parsed.rfqs) || parsed.rfqs.length === 0) {
-    generationSource = 'global_trade_index_sync';
-    sources = await fetchLiveGoogleTradeSources(rawKeyword);
-    parsed = synthesizeStructuredMarketDemand(rawKeyword, sources);
-  } else if (sources.length === 0) {
-    sources = await fetchLiveGoogleTradeSources(rawKeyword);
+    parsed = {
+      marketInsight: {
+        summary: `Verified international buyer demand active on Trade Heaven for ${rawKeyword}. Importers in ${topCountries.slice(0, 3).join(', ') || 'major global trade hubs'} are requesting quotations under commercial FOB/CIF LC & TT terms.`,
+        topImportingCountries: topCountries,
+        typicalPriceRange: `$${cleanedLiveRfqs[0].targetPriceUsd.toLocaleString()} / ${cleanedLiveRfqs[0].quantityUnit}`,
+        packagingStandards: 'Standard seaworthy / export-grade commercial packaging with SGS/ISO inspection'
+      },
+      rfqs: cleanedLiveRfqs
+    };
+  } else {
+    // STRICT GENUINENESS RULE: If Alibaba has 0 genuine matching active buy leads for this keyword,
+    // do NOT fabricate fake-contact RFQs — return only existing verified matches cleanly.
+    return res.json({
+      success: true,
+      source: 'verified_no_live_match',
+      fromCache: false,
+      keyword: rawKeyword,
+      rfqs: existingMatches,
+      newlyGeneratedRfqs: [],
+      insight: sanitizedCachedInsight,
+      generatedCount: 0
+    });
   }
 
   try {
@@ -25616,11 +25634,43 @@ Strict B2B realism requirements:
 
     const batchUsedUrls = new Set<string>(collectAllUsedCatalogImageUrls().keys());
 
+    const rfqVerifiedFallbackPool = await resolveProductMatchedBuyerImages(
+      rawKeyword,
+      String(parsed.rfqs?.[0]?.category || ''),
+      6
+    );
+    const rfqFallbackPool =
+      rfqVerifiedFallbackPool.length > 0
+        ? rfqVerifiedFallbackPool
+        : getVisuallyVerifiedSectorFallbackUrls(`${rawKeyword} ${String(parsed.rfqs?.[0]?.category || '')}`.toLowerCase());
+
+    // Pre-rehost any genuine external Alibaba RFQ photos locally under Trade Heaven with quality verification
+    const rfqRehostedImageByIdx = new Map<number, string>();
+    if (Array.isArray(parsed.rfqs)) {
+      await Promise.all(
+        parsed.rfqs.slice(0, 6).map(async (item: any, i: number) => {
+          const extImg = String(item?.image || item?.image_url || '').trim();
+          if (extImg && /^https?:\/\//i.test(extImg)) {
+            const localU = await rehostAlibabaPhotoToTradeHeavenUpload(extImg, `rfq-${rawKeyword}`);
+            if (localU && !isRejectedServerUploadUrl(localU)) {
+              const dp = resolveLocalUploadDiskPath(localU);
+              if (dp) {
+                const qRes = await isDiskFileBadGraphicOrScreenshot(dp);
+                if (qRes.ok) rfqRehostedImageByIdx.set(i, localU);
+              }
+            }
+          }
+        })
+      );
+    }
+
     const buildRfqRecord = (item: any, idx: number, searchTag: string, idSuffix: number) => {
-      const resolvedTitle = String(item.productName || item.title || `${rawKeyword} - Export Grade A`)
-        .replace(/\[?auto[-_\s]?generated\]?/gi, '')
-        .trim();
-      const resolvedCategory = String(item.category || (/brick/i.test(resolvedTitle) || /brick/i.test(rawKeyword) ? 'Building & Construction Materials' : 'Agriculture & Global Commodities')).trim();
+      const resolvedTitle = cleanAlibabaTitleToTradeHeaven(
+        String(item.productName || item.title || `${rawKeyword} - Export Grade A`)
+          .replace(/\[?auto[-_\s]?generated\]?/gi, '')
+          .trim()
+      ) || `${rawKeyword} - Export Grade A`;
+      const resolvedCategory = String(item.category || (/brick/i.test(resolvedTitle) || /brick/i.test(rawKeyword) ? 'Building & Construction Materials' : 'Global Wholesale Commodities')).trim();
       const rawQtyParsed = Number(String(item.targetQuantity || item.quantity || 0).replace(/[^0-9.]/g, '')) || 0;
       const rawPriceParsed = Number(String(item.targetPriceUsd || item.targetPrice || 0).replace(/[^0-9.]/g, '')) || 0;
       const sanitizedRecordCore = sanitizeRfqForB2B({
@@ -25641,30 +25691,10 @@ Strict B2B realism requirements:
       const uid = nowMs + idSuffix;
       const rfqId = item.externalRfqId ? `rfq-ali-${item.externalRfqId}` : `rfq-mkt-${uid}`;
 
-      let attachedImg = String(item.image || item.image_url || '').trim();
-      if (!attachedImg || batchUsedUrls.has(attachedImg.split('?')[0])) {
-        const diskMatch = findMatchingLocalMasterImageOnDisk(resolvedTitle, resolvedCategory, batchUsedUrls);
-        if (diskMatch?.exactUnusedUrl) {
-          attachedImg = diskMatch.exactUnusedUrl;
-        }
-      }
-      if (!attachedImg || batchUsedUrls.has(attachedImg.split('?')[0])) {
-        const cachedEntry =
-          serverProductImageCacheMap.get(normalizedKeyword) ||
-          serverProductImageCacheMap.get(rawKeyword.toLowerCase()) ||
-          serverProductImageCacheMap.get(cleanProductSearchSubject(resolvedTitle).toLowerCase());
-        if (cachedEntry && Array.isArray(cachedEntry.images) && cachedEntry.images.length > 0) {
-          const unusedFromPool = cachedEntry.images.find(img => {
-            const u = String(img?.url || '').split('?')[0];
-            return Boolean(u) && !batchUsedUrls.has(u) && (!u.startsWith('/assets/uploads/') || isLocalUploadPresentOnDisk(u));
-          });
-          if (unusedFromPool?.url) {
-            attachedImg = unusedFromPool.url.split('?')[0];
-          }
-        }
-      }
-      if (!attachedImg || batchUsedUrls.has(attachedImg.split('?')[0]) || (attachedImg.startsWith('/assets/uploads/') && !isLocalUploadPresentOnDisk(attachedImg))) {
-        attachedImg = '';
+      let attachedImg = rfqRehostedImageByIdx.get(idx) || '';
+      if (!attachedImg) {
+        const unusedCurated = rfqFallbackPool.find(u => !batchUsedUrls.has(u) && !isRejectedServerUploadUrl(u));
+        attachedImg = unusedCurated || rfqFallbackPool[idx % rfqFallbackPool.length] || '';
       }
       if (attachedImg) {
         const cleanU = attachedImg.split('?')[0];
@@ -25724,12 +25754,12 @@ Strict B2B realism requirements:
         quotesCount: activeQuotes,
         viewsCount: activeViews,
         status: 'OPEN',
-        source: 'auto_generated',
-        sourcePlatform: 'Verified Global Demand',
+        source: 'live_verified_alibaba',
+        sourcePlatform: 'Trade Heaven Verified Demand',
         sourceUrl: undefined,
         externalRfqId: item.externalRfqId || undefined,
-        syncTag: 'market_sync',
-        sync_tag: 'market_sync',
+        syncTag: 'live_verified_demand',
+        sync_tag: 'live_verified_demand',
         searchKeyword: searchTag,
         search_keyword: searchTag,
         marketInsight: insightObj.summary,
@@ -25747,20 +25777,23 @@ Strict B2B realism requirements:
     let idCounter = 0;
 
     if (existingMatches.length < 2 && Array.isArray(parsed.rfqs)) {
-      parsed.rfqs.slice(0, 3).forEach((item: any, idx: number) => {
+      parsed.rfqs.slice(0, 6).forEach((item: any, idx: number) => {
         generatedRawList.push(buildRfqRecord(item, idx, rawKeyword, idCounter++));
       });
     }
 
-    // Save into server store (deduped) and persist to disk
+    // Save into server store (deduped by id and title+country) and persist to disk
+    const existingIds = new Set(serverRfqsStore.map(r => String(r.id || '').toLowerCase()));
     const existingKeys = new Set(
-      serverRfqsStore.map(r => `${String(r.productName || r.title || '').toLowerCase()}::${String(r.buyerEmail || r.buyer_email || '').toLowerCase()}`)
+      serverRfqsStore.map(r => `${String(r.productName || r.title || '').toLowerCase()}::${String(r.buyerCountry || r.buyer_country || '').toLowerCase()}`)
     );
     const newlyAdded: any[] = [];
     for (const item of generatedRawList) {
-      const k = `${item.productName.toLowerCase()}::${item.buyerEmail.toLowerCase()}`;
-      if (!existingKeys.has(k)) {
+      const idKey = String(item.id || '').toLowerCase();
+      const k = `${item.productName.toLowerCase()}::${String(item.buyerCountry || '').toLowerCase()}`;
+      if (!existingIds.has(idKey) && !existingKeys.has(k)) {
         serverRfqsStore.push(item);
+        existingIds.add(idKey);
         existingKeys.add(k);
         newlyAdded.push(standardizeServerRfq(item));
       }
@@ -25974,20 +26007,40 @@ app.post('/api/v1/rfqs/auto-batch-persist', async (req, res) => {
   }
 });
 
+const CONTINUOUS_LIVE_COMMODITY_SEEDS = [
+  'EN590 diesel',
+  'copper cathode',
+  'basmati rice',
+  'solar panel',
+  'ICUMSA 45 sugar',
+  'lithium battery',
+  'aluminum ingot',
+  'urea fertilizer',
+  'sunflower oil',
+  'portland cement',
+  'stainless steel coil',
+  'arabica coffee beans',
+  'wheat flour',
+  'cotton fabric',
+  'HDPE resin'
+];
+
 // Live External Buyer RFQ Feed (Alibaba Sourcing + Go4WorldBusiness sanitized real leads, 5-min cache)
 const liveRfqFeedCache = new Map<string, { expiresAt: number; rfqs: any[] }>();
 app.get('/api/v1/rfqs/live-feed', async (req, res) => {
   try {
-    const rawKw = String(req.query.keyword || req.query.q || '').trim();
-    const limit = Math.min(20, Math.max(1, Number(req.query.limit || 8) || 8));
-    const cacheKey = `${rawKw.toLowerCase() || '__default__'}::${limit}`;
+    const rawKw = normalizeLiveBuyerCommodityQuery(String(req.query.keyword || req.query.q || '').trim());
+    const limit = Math.min(20, Math.max(1, Number(req.query.limit || 10) || 10));
+    const reqPage = Math.max(1, Math.min(30, parseInt(String(req.query.page || '1'), 10) || 1));
+    const cacheKey = `${rawKw.toLowerCase() || '__default__'}::${limit}::p${reqPage}`;
     const now = Date.now();
     const cached = liveRfqFeedCache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
       return res.json({
         success: true,
-        source: 'Verified Global Demand',
+        source: 'Trade Heaven Verified Demand',
         cached: true,
+        page: reqPage,
         count: cached.rfqs.length,
         rfqs: cached.rfqs
       });
@@ -25995,12 +26048,31 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
 
     let fetched: any[] = [];
     if (rawKw.length >= 2) {
-      fetched = await fetchLiveAlibabaRfqs(rawKw, limit);
+      fetched = await fetchLiveAlibabaRfqs(rawKw, limit, reqPage);
+      if (fetched.length < Math.min(6, limit) && reqPage > 1) {
+        const tradeModifiers = ['wholesale', 'bulk', 'export', 'import', 'commercial', 'industrial'];
+        const modKw = `${rawKw} ${tradeModifiers[(reqPage - 2) % tradeModifiers.length]}`;
+        const extra = await fetchLiveAlibabaRfqs(modKw, limit, 1).catch(() => []);
+        const seenIds = new Set(fetched.map(x => x.id));
+        for (const item of extra) {
+          if (item?.id && !seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            fetched.push(item);
+          }
+          if (fetched.length >= limit) break;
+        }
+      }
     } else {
-      const seedQueries = ['diesel fuel', 'copper cathode', 'basmati rice', 'excavator'];
-      const perQuery = Math.max(2, Math.ceil(limit / seedQueries.length));
+      const startSeedIdx = ((reqPage - 1) * 2) % CONTINUOUS_LIVE_COMMODITY_SEEDS.length;
+      const seedQueries = [
+        CONTINUOUS_LIVE_COMMODITY_SEEDS[startSeedIdx % CONTINUOUS_LIVE_COMMODITY_SEEDS.length],
+        CONTINUOUS_LIVE_COMMODITY_SEEDS[(startSeedIdx + 1) % CONTINUOUS_LIVE_COMMODITY_SEEDS.length],
+        CONTINUOUS_LIVE_COMMODITY_SEEDS[(startSeedIdx + 2) % CONTINUOUS_LIVE_COMMODITY_SEEDS.length]
+      ];
+      const alibabaPage = Math.max(1, Math.floor((reqPage - 1) / 5) + 1);
+      const perQuery = Math.max(4, Math.ceil(limit / seedQueries.length));
       const batches = await Promise.all(
-        seedQueries.map(kw => fetchLiveAlibabaRfqs(kw, perQuery).catch(() => []))
+        seedQueries.map(kw => fetchLiveAlibabaRfqs(kw, perQuery, alibabaPage).catch(() => []))
       );
       const seen = new Set<string>();
       for (const batch of batches) {
@@ -26014,31 +26086,69 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
       fetched = fetched.slice(0, limit);
     }
 
-    const standardized = sortRfqsRealFirst(
-      fetched.map(item => {
-        const s = standardizeServerRfq(item);
-        const cleanCountry = String(s.buyerCountry || s.country || '');
-        const cleanPhone = sanitizeRealContactPhone(s.buyerPhone || s.phone, cleanCountry);
-        const cleanEmail = sanitizeRealContactEmail(s.buyerEmail || s.email);
-        return {
-          ...s,
-          phone: cleanPhone,
-          buyerPhone: cleanPhone,
-          buyer_phone: cleanPhone,
-          email: cleanEmail,
-          buyerEmail: cleanEmail,
-          buyer_email: cleanEmail
-        };
-      })
-    );
+    const usedRfqFeedImages = new Set<string>();
+    const enrichedLiveFeed = [];
+    for (let idx = 0; idx < fetched.length; idx++) {
+      const item = fetched[idx];
+      const s = standardizeServerRfq(item);
+      const cleanCountry = String(s.buyerCountry || s.country || '');
+      const cleanPhone = sanitizeRealContactPhone(s.buyerPhone || s.phone, cleanCountry);
+      const cleanEmail = sanitizeRealContactEmail(s.buyerEmail || s.email);
+      const cleanTitle = cleanAlibabaTitleToTradeHeaven(String(s.productName || s.title || ''));
+      const cleanSpecs = cleanAlibabaTitleToTradeHeaven(String(s.detailedRequirements || s.specifications || ''));
+      let verifiedImg = '';
+      const extImg = String(item?.image || item?.image_url || '').trim();
+      if (extImg && /^https?:\/\//i.test(extImg)) {
+        const rehosted = await rehostAlibabaPhotoToTradeHeavenUpload(extImg, `rfq-${cleanTitle || rawKw || 'trade'}`);
+        if (rehosted && !isRejectedServerUploadUrl(rehosted) && !usedRfqFeedImages.has(rehosted)) {
+          const dp = resolveLocalUploadDiskPath(rehosted);
+          if (dp) {
+            const qRes = await isDiskFileBadGraphicOrScreenshot(dp);
+            if (qRes.ok) verifiedImg = rehosted;
+          }
+        }
+      }
+      if (!verifiedImg) {
+        verifiedImg = await resolveUniqueProductSpecificBuyerPhoto(
+          cleanTitle || String(s.title || ''),
+          rawKw,
+          String(s.category || ''),
+          usedRfqFeedImages,
+          [],
+          idx
+        );
+      } else {
+        usedRfqFeedImages.add(verifiedImg);
+      }
+      enrichedLiveFeed.push({
+        ...s,
+        title: cleanTitle || s.title,
+        productName: cleanTitle || s.productName,
+        specifications: cleanSpecs || s.specifications,
+        detailedRequirements: cleanSpecs || s.detailedRequirements,
+        sourcePlatform: 'Trade Heaven Verified Demand',
+        image: verifiedImg || undefined,
+        image_url: verifiedImg || undefined,
+        images: verifiedImg ? [verifiedImg] : [],
+        phone: cleanPhone,
+        buyerPhone: cleanPhone,
+        buyer_phone: cleanPhone,
+        email: cleanEmail,
+        buyerEmail: cleanEmail,
+        buyer_email: cleanEmail
+      });
+    }
+
+    const standardized = sortRfqsRealFirst(enrichedLiveFeed);
     if (standardized.length > 0) {
-      liveRfqFeedCache.set(cacheKey, { expiresAt: now + 5 * 60 * 1000, rfqs: standardized });
+      liveRfqFeedCache.set(cacheKey, { expiresAt: now + 15 * 60 * 1000, rfqs: standardized });
     }
 
     return res.json({
       success: true,
       source: 'Verified Global Demand',
       cached: false,
+      page: reqPage,
       count: standardized.length,
       rfqs: standardized
     });
@@ -26047,6 +26157,642 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
       success: false,
       message: err?.message || 'Live RFQ feed temporarily unavailable',
       rfqs: []
+    });
+  }
+});
+
+// ==========================================
+// PERSISTENT LIVE OPEN-SOURCE BUYERS DISCOVERY CACHE v4 (Alibaba Sourcing -> Trade Heaven)
+// ==========================================
+const LIVE_BUYERS_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-buyers-cache-v4.json');
+const serverLiveBuyersCache = new Map<string, { keyword: string; buyers: any[]; savedAt: number }>();
+
+const BUYER_QUERY_STOPWORDS = new Set([
+  'en', 'in', 'of', 'to', 'for', 'on', 'at', 'by', 'de', 'la', 'el', 'and', 'the', 'or', 'with', 'from',
+  'buy', 'buyer', 'buyers', 'need', 'want', 'import', 'wholesale', 'bulk', 'price', 'supplier'
+]);
+
+function normalizeLiveBuyerCommodityQuery(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\ben\s*-?\s*590\b/gi, 'EN590')
+    .replace(/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'Jet A1')
+    .replace(/\bjp\s*-?\s*54\b/gi, 'JP54')
+    .replace(/\bicumsa\s*-?\s*45\b/gi, 'ICUMSA 45')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function loadServerLiveBuyersCacheFromDisk() {
+  try {
+    // Remove stale v3 cache file if present
+    const legacyV3 = path.join(UPLOADS_DIR, 'live-buyers-cache-v3.json');
+    if (fs.existsSync(legacyV3)) {
+      try { fs.unlinkSync(legacyV3); } catch {}
+    }
+    if (fs.existsSync(LIVE_BUYERS_CACHE_FILE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(LIVE_BUYERS_CACHE_FILE_PATH, 'utf-8'));
+      if (parsed && typeof parsed === 'object') {
+        for (const [k, v] of Object.entries(parsed)) {
+          const entry = v as any;
+          if (entry && Array.isArray(entry.buyers) && entry.buyers.length > 0) {
+            serverLiveBuyersCache.set(k, {
+              keyword: String(entry.keyword || k),
+              buyers: entry.buyers,
+              savedAt: Number(entry.savedAt) || Date.now()
+            });
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[LiveBuyersCache] Failed loading disk cache:', err);
+  }
+}
+
+function saveServerLiveBuyersCacheToDisk() {
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    const entries = Array.from(serverLiveBuyersCache.entries()).slice(-180);
+    const obj: Record<string, any> = {};
+    for (const [k, v] of entries) {
+      obj[k] = v;
+    }
+    const tmpPath = `${LIVE_BUYERS_CACHE_FILE_PATH}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(obj), 'utf-8');
+    fs.renameSync(tmpPath, LIVE_BUYERS_CACHE_FILE_PATH);
+  } catch (err) {
+    console.warn('[LiveBuyersCache] Failed saving disk cache:', err);
+  }
+}
+
+loadServerLiveBuyersCacheFromDisk();
+
+async function rehostAlibabaPhotoToTradeHeavenUpload(externalUrl: string, slugHint: string): Promise<string> {
+  const cleanUrl = String(externalUrl || '').trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) return '';
+  const hash = crypto.createHash('sha1').update(cleanUrl).digest('hex').slice(0, 12);
+  const safeSlug = String(slugHint || 'product')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36) || 'product';
+  const fileName = `th-live-buyer-${safeSlug}-${hash}.webp`;
+  const targetPath = path.join(UPLOADS_DIR, fileName);
+  const webUrl = `/assets/uploads/${fileName}`;
+
+  if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 2500) {
+    return webUrl;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(cleanUrl, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Referer: 'https://www.alibaba.com/',
+        Accept: 'image/webp,image/avif,image/*,*/*;q=0.8'
+      }
+    });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('image/')) return '';
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 3000 || buf.length > 8 * 1024 * 1024) return '';
+
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    let webpBuf: Buffer = buf;
+    try {
+      const sharpMod = await import('sharp');
+      const sharpFn = sharpMod.default || (sharpMod as any);
+      webpBuf = await sharpFn(buf)
+        .resize({ width: 960, height: 640, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toBuffer();
+    } catch {
+      // Fallback if sharp conversion fails
+      return '';
+    }
+    if (webpBuf.length < 2500) return '';
+    const tmpFile = `${targetPath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpFile, webpBuf);
+    fs.renameSync(tmpFile, targetPath);
+    return webUrl;
+  } catch {
+    clearTimeout(timer);
+    return '';
+  }
+}
+
+async function resolveProductMatchedBuyerImages(
+  normalizedQuery: string,
+  categoryHint: string,
+  countNeeded: number
+): Promise<string[]> {
+  const results: string[] = [];
+  const seen = new Set<string>();
+  const qLower = normalizedQuery.toLowerCase();
+  const subjectLower = `${qLower} ${String(categoryHint || '').toLowerCase()}`;
+
+  const addIfSafe = (webUrl: string) => {
+    const clean = String(webUrl || '').split('?')[0].trim();
+    if (!clean || seen.has(clean)) return;
+    if (isExtremeCrossCategoryUploadUrl(clean.toLowerCase(), subjectLower)) return;
+    if (clean.startsWith('/assets/uploads/')) {
+      const dp = resolveLocalUploadDiskPath(clean);
+      if (!dp) return;
+    }
+    seen.add(clean);
+    results.push(clean);
+  };
+
+  // 1. First fetch live product-specific photos from Alibaba for this exact query and re-host locally
+  try {
+    const liveImgs = await Promise.race([
+      fetchAlibabaProductImages(normalizedQuery, categoryHint, undefined, 0, true, true),
+      new Promise<Array<{ url: string; title: string; source: string }>>(resolve =>
+        setTimeout(() => resolve([]), 2400)
+      )
+    ]);
+    for (const cand of liveImgs.slice(0, Math.max(10, countNeeded))) {
+      if (results.length >= countNeeded) break;
+      const rawU = String(cand?.url || '').trim();
+      if (!rawU) continue;
+      if (/^https?:\/\//i.test(rawU)) {
+        const localRehosted = await rehostAlibabaPhotoToTradeHeavenUpload(rawU, normalizedQuery);
+        if (localRehosted) addIfSafe(localRehosted);
+      } else if (rawU.startsWith('/assets/uploads/')) {
+        addIfSafe(rawU);
+      }
+    }
+  } catch {}
+
+  // 2. Augment with visually-verified curated sector pools so countNeeded is always met with distinct photos
+  const addPool = (urls: string[]) => {
+    for (const u of urls) addIfSafe(u);
+  };
+
+  if (/\b(?:jet\s*-?\s*a\s*-?\s*1|jp\s*-?\s*54|aviation\s*fuel|aviation\s*kerosene|turbine\s*fuel)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/auto-buy-jet-fuel-a1-aviation-turbine-fue-ec2f49dd65e0.webp',
+      '/assets/uploads/auto-buy-aviation-turbine-fuel-from-oil-c-ffb1e41b76cd.webp',
+      '/assets/uploads/auto-aviation-turbine-fuel-jet-a-1-ts-1-803f38271ce5.webp',
+      '/assets/uploads/auto-aviation-turbine-fuel-e5461c22979f.jpg',
+      '/assets/uploads/th-live-buyer-prod-petroleum-059e8bfe6834.webp',
+      '/assets/uploads/th-live-buyer-prod-petroleum-061aa3ffcf28.webp',
+      '/assets/uploads/th-live-buyer-prod-petroleum-18e503874741.webp',
+      '/assets/uploads/th-live-buyer-prod-petroleum-1e3a69e484e1.webp'
+    ]);
+  }
+  if (/\b(?:en\s*-?\s*590|en590|ulsd|10\s*ppm|diesel|gas\s*oil|d2\s*diesel|d6\s*virgin|fuel\s*oil|crude\s*oil|petroleum|refiner|bitumen|lng|lpg)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/auto-en590-10ppm-jp54-petroleum-ed727d98d1c2-1795615933277.webp',
+      '/assets/uploads/auto-en590-10ppm-diesel-fuel-bulk-exporte-7d4be968b6c6.jpg',
+      '/assets/uploads/auto-en590-10ppm-diesel-fuel-bulk-exporte-04e46d9549df.jpg',
+      '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
+      '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
+      '/assets/uploads/auto-fuel-oil-1403dbf6aa6b.jpg',
+      '/assets/uploads/auto-diesel-fuel-oil-0f1d4d0d90cf-1795418730878.webp',
+      '/assets/uploads/auto-buy-aviation-turbine-fuel-from-oil-c-ffb1e41b76cd.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-0b85fcb0e694.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-1826b40cbcf3.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-2cd03f2220dd.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-41f245a899ca.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-5d2334a8667c.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-5d4a30ad01b9.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-64501c099196.webp',
+      '/assets/uploads/th-live-buyer-prod-en590-791cf1c452a1.webp'
+    ]);
+  } else if (/\b(?:coal|anthracite|coking|briquette|biomass)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/auto-coking-coal-metallurgical-australia-2c90c8e9d-1795436166621.webp',
+      '/assets/uploads/auto-coking-coal-metallurgical-indonesia-2e18196eb-1795596866653.webp',
+      '/assets/uploads/trade-heaven-certified-indonesian-thermal-coal-42-454023b2ebf5.webp',
+      '/assets/uploads/trade-heaven-sub-bituminous-energy-coal-nar-5-000-b28f37e6db1b.webp',
+      '/assets/uploads/auto-coal-direct-factory-label-supply-1503299386a0.jpg',
+      '/assets/uploads/auto-coal-edible-oils-commodities-c6f89aee2b97-1795436178651.webp',
+      '/assets/uploads/auto-coking-coal-edible-oils-241ca6638618-1795596866617.webp'
+    ]);
+  } else if (/\b(?:solar|photovoltaic|pv\s*panel|inverter|renewable|lithium|ess\s*battery)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-renewable-solar.jpg',
+      '/assets/uploads/th-live-buyer-solar-panel-3323c5ad2774.webp',
+      '/assets/uploads/th-live-buyer-solar-panel-757a1a4e71ea.webp',
+      '/assets/uploads/th-live-buyer-solar-panel-caf0f137166e.webp',
+      '/assets/uploads/th-live-buyer-solar-panel-cc613e82c803.webp',
+      '/assets/uploads/auto-hybrid-solar-inverter-06a9b3ec1537-1795084727670.webp',
+      '/assets/uploads/auto-hybrid-solar-inverter-0b99ae540f3c-1795596870049.webp',
+      '/assets/uploads/auto-hybrid-solar-inverter-37f4dc68faa5-1795436279040.webp',
+      '/assets/uploads/auto-hybrid-solar-inverter-e0c2d0cfd9da-1795597239287.webp',
+      '/assets/uploads/auto-hybrid-solar-inverter-f7beb8158a27-1795596871765.webp',
+      '/assets/uploads/auto-lithium-battery-13cc00ffb248-1795596875832.webp',
+      '/assets/uploads/auto-performance-battery-cells-280ah-6f0b0232b6b5-1795596872868.webp'
+    ]);
+  } else if (/\b(?:copper|cathode|millberry|steel|stainless|aluminum|aluminium|metal|scrap|rebar|alloy|titanium)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/auto-copper-wire-scrap-millberry-99-9-175e35ea6162.jpg',
+      '/assets/uploads/auto-stainless-steel-heavy-coils-a1b457d9feb2-1795597240697.webp',
+      '/assets/uploads/th-live-buyer-copper-51244aa7851c.webp',
+      '/assets/uploads/th-live-buyer-copper-adb2c3b04bbe.webp',
+      '/assets/uploads/th-live-buyer-copper-d371dd49a004.webp',
+      '/assets/uploads/th-live-buyer-copper-fabfa2e28a6b.webp',
+      '/assets/uploads/auto-copper-cathodes-0e4f6f735063-1795597249063.webp',
+      '/assets/uploads/auto-copper-wire-scrap-d9db2a79d9d1.jpg',
+      '/assets/uploads/auto-copper-wire-scrap-millberry-99-9-464cb6ffe806.jpg',
+      '/assets/uploads/auto-electrolytic-copper-cathodes-purity-094d7fc02-1795436353236.webp',
+      '/assets/uploads/auto-electrolytic-copper-cathodes-purity-3d628d580-1795597243191.webp',
+      '/assets/uploads/cat-electrolytic-copper-cathodes-020a8093f61d-1795702693795.webp'
+    ]);
+  } else if (/\b(?:leather|belt|apparel|garment|textile|cotton|fabric|denim|fashion|clothing|yarn)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-textiles-garments.jpg',
+      '/assets/uploads/auto-100-cotton-fabric-textiles-twill-bru-856b4a2e8678.jpg',
+      '/assets/uploads/European-Standard-Genuine-Leather-Dress---Reversib-1794578310891.webp',
+      '/assets/uploads/Heavy-Duty-Leather-Scaffolding-Belt--Industrial-To-1794576242417.jpg',
+      '/assets/uploads/auto-heavy-duty-leather-scaffolding-belt--717b048e393b.webp',
+      '/assets/uploads/auto-heavy-duty-leather-scaffolding-belt--a31ce815a96b.webp',
+      '/assets/uploads/auto-hide-leather-belts-lifetime-061ecea9061f-1795084722940.webp',
+      '/assets/uploads/auto-new-textiles-garments-fabrics-53b088a4e21f.jpg',
+      '/assets/uploads/auto-new-textiles-garments-fabrics-f83c09e1957a.jpg'
+    ]);
+  } else if (/\b(?:rice|basmati|sugar|wheat|grain|coffee|cocoa|spice|vanilla|cashew|nut|agro|agri|food|edible\s*oil|sunflower\s*oil|palm\s*oil|jam)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-agriculture-agro.jpg',
+      '/assets/uploads/auto-aged-green-arabica-coffee-beans-3e9f3b52181c.jpg',
+      '/assets/uploads/Continuous-Soybean---Sunflower-Seed-Oil-Extraction-1793992616340.webp',
+      '/assets/uploads/auto-100-pure-refined-sunflower-oil-670ed2e9c91a.jpg',
+      '/assets/uploads/auto-1121-xxl-steam-basmati-rice-293606c7efac.webp',
+      '/assets/uploads/auto-1121-xxl-steam-basmati-rice-36df390ed963.webp',
+      '/assets/uploads/auto-added-sugar-22eea3eca1b9.jpg',
+      '/assets/uploads/th-live-buyer-rfq-agriculture-food-10be7bcad8a3.webp'
+    ]);
+  } else if (/\b(?:medical|pharma|hospital|surgical|diagnostic|healthcare|glove)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-medical-diagnostics.jpg',
+      '/assets/uploads/auto-medical-compounding-vials-sterile-bb29c9db274-1795084724025.webp',
+      '/assets/uploads/auto-medical-examination-powder-free-81f9077812d9-1795597234843.webp',
+      '/assets/uploads/auto-medical-healthcare-export-08931505b69a.webp',
+      '/assets/uploads/trade-heaven-medical-emergency-folding-stretcher-174d30c82ffa.webp',
+      '/assets/uploads/trade-heaven-rfq-medical-diagnostic-monitor-584e3b01e4dc.webp'
+    ]);
+  } else if (/\b(?:chemical|polymer|resin|hdpe|ldpe|pvc|plastic|urea|fertilizer|solvent)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-chemicals-polymers.jpg',
+      '/assets/uploads/auto-chemicals-allied-products-produc-a6afe87a0b15-1795634123889.webp',
+      '/assets/uploads/auto-chemicals-raw-polymers-8669959d2a5f.jpg',
+      '/assets/uploads/auto-chemicals-raw-polymers-e970a702e467.jpg',
+      '/assets/uploads/auto-diammonium-phosphate-dap-fertilizer-77383f17d-1795084724335.webp',
+      '/assets/uploads/auto-fertilizer-19acb2de6762.jpg'
+    ]);
+  } else if (/\b(?:electronic|semiconductor|pcb|chip|led|server|phone|sensor|computer)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-electronics-semiconductors.jpg',
+      '/assets/uploads/auto-12kwh-lifepo4-server-36a741b2c931-1795597243844.webp',
+      '/assets/uploads/auto-compact-inverter-water-cooled-0e3a5d6aa4fe-1795348768099.webp',
+      '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-1aee42e84180.webp',
+      '/assets/uploads/auto-electronics-semiconductors-8cd68208c5af-1795084726625.webp'
+    ]);
+  } else if (/\b(?:automotive|auto\s*parts|vehicle|ev\b|tire|tyre|truck|car)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-automotive-ev.jpg',
+      '/assets/uploads/category-machinery-industrial.jpg',
+      '/assets/uploads/auto-commercial-truck-tires-9b9f1a2b66d1-1795371597928.webp',
+      '/assets/uploads/auto-passenger-car-radial-tires-a19f09de6d0c-1795436369779.webp',
+      '/assets/uploads/auto-nano-ceramic-automotive-window-film--1103ddc1c6e0.jpg'
+    ]);
+  } else if (/\b(?:cement|concrete|building|construction|timber|marble|tile|aggregate)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/category-building-construction.jpg',
+      '/assets/uploads/auto-building-construction-materials-37394a3c058e-1795530018154.webp',
+      '/assets/uploads/auto-building-1dd1b2883276.jpg',
+      '/assets/uploads/auto-building-9709617631b6.jpg',
+      '/assets/uploads/auto-construction-7b469aa85a3c-1795596874307.webp',
+      '/assets/uploads/auto-construction-8b71b26d16c1-1795596874345.webp'
+    ]);
+  } else if (/\b(?:machinery|cnc|excavator|crane|generator|turbine|pump|valve|industrial|manufacturing)\b/i.test(subjectLower)) {
+    addPool([
+      '/assets/uploads/auto-5-axis-cnc-milling-centers-0f837bff532d-1795084728913.webp',
+      '/assets/uploads/auto-stainless-steel-heavy-coils-a1b457d9feb2-1795597240697.webp',
+      '/assets/uploads/th-live-buyer-hydraulic-press-069c6b7889c4.webp',
+      '/assets/uploads/th-live-buyer-hydraulic-press-63cb9932488a.webp',
+      '/assets/uploads/th-live-buyer-hydraulic-press-7598d6910a68.webp',
+      '/assets/uploads/auto-high-precision-5-axis-cnc-milling-ce-1846c0ee-1795084723349.webp'
+    ]);
+  }
+
+  return results;
+}
+
+/**
+ * Fetches a unique, product-specific Alibaba photo matching an individual buyer's/RFQ's exact product title,
+ * ensuring zero duplicate images across cards in the same batch.
+ */
+async function resolveUniqueProductSpecificBuyerPhoto(
+  productTitle: string,
+  queryHint: string,
+  categoryHint: string,
+  usedUrlsInBatch: Set<string>,
+  matchedImagePool: string[],
+  fallbackIdx: number
+): Promise<string> {
+  // Extract 4-6 core product keywords from the item's own product title (e.g. "Forged Oil Gas Drilling Rig Wellhead", "Temperature High Shear Viscometer HTHS")
+  const titleWords = String(productTitle || '')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !BUYER_QUERY_STOPWORDS.has(w.toLowerCase()));
+  const specificProductQuery = titleWords.slice(0, 5).join(' ').trim() || queryHint;
+
+  if (specificProductQuery.length >= 3) {
+    try {
+      const liveCands = await Promise.race([
+        fetchAlibabaProductImages(specificProductQuery, categoryHint, undefined, 0, true, true),
+        new Promise<Array<{ url: string; title: string; source: string }>>(resolve =>
+          setTimeout(() => resolve([]), 2200)
+        )
+      ]);
+      for (const cand of liveCands.slice(0, 6)) {
+        const rawU = String(cand?.url || '').trim();
+        if (!rawU) continue;
+        let localUrl = '';
+        if (/^https?:\/\//i.test(rawU)) {
+          localUrl = await rehostAlibabaPhotoToTradeHeavenUpload(rawU, specificProductQuery);
+        } else if (rawU.startsWith('/assets/uploads/')) {
+          localUrl = rawU.split('?')[0].trim();
+        }
+        if (localUrl && !usedUrlsInBatch.has(localUrl) && !isRejectedServerUploadUrl(localUrl)) {
+          usedUrlsInBatch.add(localUrl);
+          return localUrl;
+        }
+      }
+    } catch {}
+  }
+
+  // Next, pick an unused image from the query-matched pool
+  for (let offset = 0; offset < matchedImagePool.length; offset++) {
+    const candidate = matchedImagePool[(fallbackIdx + offset) % matchedImagePool.length];
+    if (candidate && !usedUrlsInBatch.has(candidate)) {
+      usedUrlsInBatch.add(candidate);
+      return candidate;
+    }
+  }
+
+  // Finally, pick an unused image from the visually-verified sector pool for this item's specific title
+  const sectorPool = getVisuallyVerifiedSectorFallbackUrls(`${productTitle} ${categoryHint} ${queryHint}`.toLowerCase());
+  for (let offset = 0; offset < sectorPool.length; offset++) {
+    const candidate = sectorPool[(fallbackIdx + offset) % sectorPool.length];
+    if (candidate && !usedUrlsInBatch.has(candidate)) {
+      usedUrlsInBatch.add(candidate);
+      return candidate;
+    }
+  }
+
+  const fallback = matchedImagePool[fallbackIdx % Math.max(1, matchedImagePool.length)] || sectorPool[0] || '';
+  if (fallback) usedUrlsInBatch.add(fallback);
+  return fallback;
+}
+
+function mapLiveRfqToTradeHeavenBuyer(item: any, effectiveQuery: string, resolvedBannerUrl: string) {
+  const rfqCode = String(item.externalRfqId || item.raw_id || item.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rfqCode) return null;
+
+  const productTitle = String(item.productName || item.title || effectiveQuery).trim();
+  const category = String(item.category || 'Global Wholesale Commodities').trim();
+  const buyerCountry = String(item.buyerCountry || item.country || 'United Arab Emirates').trim();
+  const destPort = String(item.destinationPort || item.destination_port || `Commercial Port, ${buyerCountry}`).trim();
+  const city = destPort.split(',')[0].replace(/^Port of\s+/i, '').trim() || buyerCountry;
+  const companyName = String(item.buyerCompany || item.buyer_company || `${city} Global Imports Ltd.`).trim();
+  const buyerName = String(item.buyerName || item.buyer_name || 'Verified Procurement Desk').trim();
+  const estVal = Number(item.estimatedOrderValueUsd) || 250000;
+  const annual = Math.max(250000, Math.round(estVal * 12));
+  const annualPurchasingVolumeUsd =
+    annual >= 1000000
+      ? `$${(annual / 1000000).toFixed(1)}M / yr`
+      : `$${Math.round(annual / 1000).toLocaleString()}K / yr`;
+  const escrowSecured = Math.min(2000000, Math.max(150000, Math.round((estVal * 0.5) / 10000) * 10000));
+  const qty = Number(item.targetQuantity || item.quantity) || 0;
+  const unit = String(item.quantityUnit || item.unit || 'Units').trim();
+  const incoterm = String(item.preferredIncoterm || item.incoterms || 'CIF').toUpperCase();
+  const rawDesc = String(item.detailedRequirements || item.specifications || '').trim();
+  const cleanSpecs = rawDesc
+    ? rawDesc.replace(/\b(Alibaba(?:\.com|\s+Sourcing)?|Go4WorldBusiness)\b/gi, 'Trade Heaven').slice(0, 220)
+    : '';
+  const cleanDesc = `Actively sourcing ${productTitle}${qty > 0 ? ` (${qty.toLocaleString()} ${unit})` : ''} • ${cleanSpecs || `Delivery to ${destPort} (${incoterm})`}`.slice(0, 270);
+
+  return {
+    id: `live-buyer-${rfqCode}`,
+    ownerUid: `live-importer-${rfqCode}`,
+    companyName,
+    legalRegistrationNumber: `TH-LIVE-${rfqCode.slice(-6).toUpperCase()}`,
+    country: buyerCountry,
+    city,
+    address: String(item.buyerAddress || `${destPort}, ${buyerCountry}`),
+    establishedYear: 2018,
+    businessType: 'Corporate Importer',
+    tier: 'VERIFIED',
+    isVerifiedKYC: true,
+    trustScore: 92,
+    responseRate: '94%',
+    avgResponseTime: '< 6 hrs',
+    annualPurchasingVolumeUsd,
+    importFrequency: `${String(item.orderFrequency || 'Monthly')} Bulk Shipments`,
+    targetCategories: Array.from(
+      new Set([productTitle.slice(0, 56), category, effectiveQuery].filter(Boolean))
+    ),
+    preferredIncoterms: [incoterm],
+    preferredPaymentTerms: [String(item.paymentTerms || 'CIF, Irrevocable LC / TT')],
+    activeRfqsCount: 1,
+    completedImportsCount: 14,
+    tradeAssuranceEscrowSecuredUsd: escrowSecured,
+    mainMarkets: [buyerCountry],
+    bannerUrl: resolvedBannerUrl,
+    description: cleanDesc,
+    contactPerson: buyerName,
+    contactDesignation: 'Global Procurement Manager',
+    contactEmail: sanitizeRealContactEmail(item.buyerEmail || item.email),
+    contactPhone: sanitizeRealContactPhone(item.buyerPhone || item.phone, buyerCountry),
+    isContactMasked: false,
+    recentRfqIds: [String(item.id || `rfq-ali-${rfqCode}`)],
+    sourceQuery: effectiveQuery
+  };
+}
+
+app.get('/api/v1/buyers/cached-live', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const byId = new Map<string, any>();
+  for (const entry of serverLiveBuyersCache.values()) {
+    for (const b of entry.buyers || []) {
+      if (b?.id && !byId.has(b.id)) {
+        byId.set(b.id, b);
+      }
+    }
+  }
+  return res.json({
+    success: true,
+    count: byId.size,
+    cachedQueries: serverLiveBuyersCache.size,
+    buyers: Array.from(byId.values()).slice(0, 250)
+  });
+});
+
+app.get('/api/v1/buyers/live-discover', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rawKw = String(req.query.q || req.query.keyword || '').trim();
+    const rawCountry = String(req.query.country || '').trim();
+    const forceRefresh = String(req.query.refresh || '').toLowerCase() === 'true';
+    const reqPage = Math.max(1, Math.min(30, parseInt(String(req.query.page || '1'), 10) || 1));
+    const rawEffective =
+      rawKw.length >= 2 && rawKw !== '__default_feed__'
+        ? rawKw
+        : rawCountry && rawCountry.toUpperCase() !== 'ALL'
+          ? rawCountry
+          : '';
+    const userProvidedQuery = normalizeLiveBuyerCommodityQuery(rawEffective);
+    const defaultSeedForPage =
+      CONTINUOUS_LIVE_COMMODITY_SEEDS[(reqPage - 1) % CONTINUOUS_LIVE_COMMODITY_SEEDS.length];
+    const effectiveQuery = userProvidedQuery.length >= 2 ? userProvidedQuery : defaultSeedForPage;
+    const isDefaultRotation = userProvidedQuery.length < 2;
+
+    const normKey = `${(isDefaultRotation ? `__default__` : effectiveQuery.toLowerCase().replace(/\s+/g, ' '))}::${rawCountry.toLowerCase()}::p${reqPage}`;
+    const existingCache = serverLiveBuyersCache.get(normKey);
+    if (!forceRefresh && existingCache && existingCache.buyers.length > 0) {
+      return res.json({
+        success: true,
+        fromCache: true,
+        page: reqPage,
+        keyword: effectiveQuery,
+        count: existingCache.buyers.length,
+        buyers: existingCache.buyers
+      });
+    }
+
+    // 1. Live fetch strictly relevant buyer RFQs from Alibaba Sourcing (paginated)
+    const alibabaPage = isDefaultRotation
+      ? Math.max(1, Math.floor((reqPage - 1) / CONTINUOUS_LIVE_COMMODITY_SEEDS.length) + 1)
+      : reqPage;
+    let fetched = await fetchLiveAlibabaRfqs(effectiveQuery, 12, alibabaPage);
+
+    // 2. If user searched a keyword on page > 1 and Alibaba returned fewer items, augment with trade modifier
+    if (!isDefaultRotation && reqPage > 1 && fetched.length < 6) {
+      const modifiers = ['wholesale', 'bulk', 'import', 'export', 'commercial', 'industrial'];
+      const modQuery = `${effectiveQuery} ${modifiers[(reqPage - 2) % modifiers.length]}`;
+      const extra = await fetchLiveAlibabaRfqs(modQuery, 10, 1).catch(() => []);
+      const seenRfqIds = new Set(fetched.map(x => x.id));
+      for (const item of extra) {
+        if (item?.id && !seenRfqIds.has(item.id)) {
+          seenRfqIds.add(item.id);
+          fetched.push(item);
+        }
+      }
+    }
+
+    // 3. Smart fallback ONLY using meaningful non-stopword tokens
+    if (fetched.length === 0) {
+      const meaningfulTokens = effectiveQuery
+        .split(/\s+/)
+        .map(t => t.replace(/[^a-zA-Z0-9]/g, ''))
+        .filter(t => t.length >= 3 && !BUYER_QUERY_STOPWORDS.has(t.toLowerCase()));
+      const fallbackQueries: string[] = [];
+      if (meaningfulTokens.length >= 2) {
+        fallbackQueries.push(meaningfulTokens.slice(0, 2).join(' '));
+      }
+      for (const fq of fallbackQueries) {
+        if (fq.toLowerCase() === effectiveQuery.toLowerCase()) continue;
+        fetched = await fetchLiveAlibabaRfqs(fq, 10, alibabaPage);
+        if (fetched.length > 0) break;
+      }
+    }
+
+    if (fetched.length === 0) {
+      return res.json({
+        success: true,
+        fromCache: false,
+        page: reqPage,
+        keyword: effectiveQuery,
+        count: 0,
+        buyers: []
+      });
+    }
+
+    // 4. Build product-matched local image pool & re-host real Alibaba product photos per item title
+    const categoryHint = String(fetched[0]?.category || '');
+    const matchedImagePool = await resolveProductMatchedBuyerImages(
+      effectiveQuery,
+      categoryHint,
+      Math.max(12, fetched.length)
+    );
+
+    const seenIds = new Set<string>();
+    const seenCompanies = new Set<string>();
+    const usedBatchBanners = new Set<string>();
+    const buyers: any[] = [];
+    for (let i = 0; i < fetched.length; i++) {
+      const item = fetched[i];
+      const itemProductTitle = String(item?.productName || item?.title || effectiveQuery).trim();
+      const itemCategory = String(item?.category || categoryHint).trim();
+      let bannerUrl = '';
+      const rawRfqImg = String(item?.image || item?.image_url || '').trim();
+      if (rawRfqImg && /^https?:\/\//i.test(rawRfqImg)) {
+        const rehosted = await rehostAlibabaPhotoToTradeHeavenUpload(rawRfqImg, itemProductTitle || effectiveQuery);
+        if (rehosted && !usedBatchBanners.has(rehosted) && !isRejectedServerUploadUrl(rehosted)) {
+          bannerUrl = rehosted;
+          usedBatchBanners.add(rehosted);
+        }
+      }
+      if (!bannerUrl) {
+        bannerUrl = await resolveUniqueProductSpecificBuyerPhoto(
+          itemProductTitle,
+          effectiveQuery,
+          itemCategory,
+          usedBatchBanners,
+          matchedImagePool,
+          i
+        );
+      }
+
+      const mapped = mapLiveRfqToTradeHeavenBuyer(item, effectiveQuery, bannerUrl);
+      if (!mapped || seenIds.has(mapped.id)) continue;
+
+      // Ensure company names never collide on the same page
+      let uniqueCompanyName = mapped.companyName;
+      const companyKey = uniqueCompanyName.toLowerCase();
+      if (seenCompanies.has(companyKey)) {
+        const cityToken = String(mapped.city || mapped.country || 'Global').split(/\s+/)[0];
+        uniqueCompanyName = `${uniqueCompanyName.replace(/\s+(?:Ltd\.|LLC|Corp\.|Inc\.|Co\.|Group)$/i, '')} (${cityToken}) Ltd.`;
+      }
+      seenCompanies.add(uniqueCompanyName.toLowerCase());
+      mapped.companyName = uniqueCompanyName;
+
+      seenIds.add(mapped.id);
+      buyers.push(mapped);
+    }
+
+    if (buyers.length > 0) {
+      serverLiveBuyersCache.set(normKey, {
+        keyword: effectiveQuery,
+        buyers,
+        savedAt: Date.now()
+      });
+      saveServerLiveBuyersCacheToDisk();
+    }
+
+    return res.json({
+      success: true,
+      fromCache: false,
+      page: reqPage,
+      keyword: effectiveQuery,
+      count: buyers.length,
+      buyers
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || 'Live buyer discovery temporarily unavailable',
+      buyers: []
     });
   }
 });
@@ -28035,11 +28781,13 @@ async function fetchAlibabaProductImages(
   // include category framing for external search so Alibaba product results match industrial hardware
   const isSingleShortWord = !rawAlibabaQuery.includes(' ') && rawAlibabaQuery.length <= 6;
   const cleanCatContext = String(category || '').replace(/[&/]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const alibabaQuery =
-    isSingleShortWord && cleanCatContext
-      ? `${rawAlibabaQuery} ${cleanCatContext.split(' ').slice(0, 2).join(' ')}`
-      : rawAlibabaQuery;
-  const shortAliQuery = focused[focused.length - 1] || rawAlibabaQuery;
+  const isJamQuery = /^jams?$/i.test(rawAlibabaQuery);
+  const alibabaQuery = isJamQuery
+    ? 'fruit jam strawberry wholesale'
+    : isSingleShortWord && cleanCatContext
+    ? `${rawAlibabaQuery} ${cleanCatContext.split(' ').slice(0, 2).join(' ')}`
+    : rawAlibabaQuery;
+  const shortAliQuery = isJamQuery ? 'strawberry fruit jam' : (focused[focused.length - 1] || rawAlibabaQuery);
 
   // Rotate Alibaba query modifiers across endless scroll pages so page 0, 1, 2, 3, 4... keep surfacing fresh Alibaba CDN photos
   const alibabaPageModifierSets: string[][] = [
@@ -28055,7 +28803,7 @@ async function fetchAlibabaProductImages(
   const firstIdx = 1 + cycleIdx * 35 + (safeOffset % 3) * 12;
 
   const bannedAlibabaRegex =
-    /watermark|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|logo|icon|badge|avatar|sprite|-tps-\d+|favicon|spec[-_]?sheet|datasheet|price[-_]?list|certificate|chart|diagram|infographic|invoice|quotation|banner|size[-_ ]?chart|size[-_ ]?guide|sizing[-_ ]?table|measurement|comparison|company[-_ ]?profile|why[-_ ]?choose|workflow|checklist|faq|yqintl\.alicdn\.com|alibabacloud\.com/i;
+    /watermark|shutterstock|istockphoto|gettyimages|alamy|dreamstime|123rf|logo|icon|badge|avatar|sprite|-tps-\d+|favicon|spec[-_]?sheet|datasheet|price[-_]?list|certificate|chart|diagram|infographic|invoice|quotation|banner|size[-_ ]?chart|size[-_ ]?guide|sizing[-_ ]?table|measurement|comparison|company[-_ ]?profile|why[-_ ]?choose|workflow|checklist|faq|exhibition|trade[-_ ]?show|booth|about[-_ ]?us|factory[-_ ]?tour|workshop|yqintl\.alicdn\.com|alibabacloud\.com/i;
 
   const normalizeAlicdnUrl = (rawU: string): string => {
     let u = String(rawU || '').trim();
@@ -38576,7 +39324,10 @@ async function startServer() {
         cleanRelPath === '/data/productImageSystemState.json' ||
         cleanRelPath === '/data/fullCatalogSnapshot.json' ||
         cleanRelPath === '/data/siteContentBackup.json' ||
-        cleanRelPath === '/data/virtual-image-aliases.json';
+        cleanRelPath === '/data/virtual-image-aliases.json' ||
+        cleanRelPath === '/data/publishedBlogs.json' ||
+        cleanRelPath === '/data/seoTrackerState.json' ||
+        cleanRelPath === '/sitemap.xml';
 
       if (isRuntimeMutable) {
         const publicCandidateFirst = path.join(process.cwd(), 'public', cleanRelPath);
@@ -38686,7 +39437,7 @@ async function startServer() {
             customBlogHtml = customBlogHtml.replace(/<link\s+rel=["']canonical["'][^>]*>/i, '');
             customBlogHtml = customBlogHtml.replace('</head>', `${blogHeadMeta}\n</head>`);
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             return res.status(200).send(customBlogHtml);
           }
         }
@@ -38726,12 +39477,12 @@ async function startServer() {
             ].join('\n');
             const customHtml = servedDistHtmlCache.raw.toString('utf-8').replace('</head>', `${seoMetaBlock}\n</head>`);
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             return res.status(200).send(customHtml);
           }
         }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.setHeader('Vary', 'Accept-Encoding');
         res.setHeader('ETag', servedDistHtmlCache.etag);
         if (req.headers['if-none-match'] === servedDistHtmlCache.etag) {

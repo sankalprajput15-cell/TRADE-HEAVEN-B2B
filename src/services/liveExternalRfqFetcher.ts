@@ -139,22 +139,104 @@ function normalizeCountryName(raw: string): string {
   if (/congo.*democratic/i.test(c)) return 'DR Congo';
   if (/korea.*republic/i.test(c)) return 'South Korea';
   if (/russian federation/i.test(c)) return 'Russia';
+  if (/french southern territories|french guiana|reunion|martinique|guadeloupe/i.test(c)) return 'France';
+  if (/hong kong/i.test(c)) return 'Hong Kong';
+  if (/macau|macao/i.test(c)) return 'China';
+  if (/bouvet|heard island|antarctica|south georgia|falkland/i.test(c)) return 'United Kingdom';
+  if (/virgin islands.*u\.?s/i.test(c)) return 'United States';
   return c;
 }
 
-function buildCorporateIdentity(buyerName: string, country: string, _rfqId: string, category: string) {
+const SECTOR_CORPORATE_SUFFIXES: Record<string, string[]> = {
+  energy: [
+    'Energy & Petroleum Corp.',
+    'Petrochemical Imports Ltd.',
+    'Global Fuel & Refining LLC',
+    'Offshore Energy Supply Co.',
+    'Industrial Power & Gas Ltd.',
+    'Continental Oil & Resources Inc.',
+    'Hydrocarbon Trading Group',
+    'Maritime Bunker & Fuel Ltd.',
+    'Clean Power & Solar Ventures',
+    'Strategic Energy Logistics Co.',
+    'Renewable & Grid Systems Ltd.',
+    'Premier Energy Commodities LLC'
+  ],
+  metals: [
+    'Metals & Alloys Corp.',
+    'Industrial Metallurgy Ltd.',
+    'Non-Ferrous Bullion & Scrap LLC',
+    'Continental Steel & Copper Co.',
+    'Precision Foundry Imports Ltd.',
+    'Mineral & Ore Resources Inc.',
+    'Prime Cathode & Ingot Group',
+    'Global Smelting & Metals Ltd.'
+  ],
+  machinery: [
+    'Industrial Equipment & Engineering Ltd.',
+    'Heavy Machinery Procurement Corp.',
+    'Automation & Plant Systems LLC',
+    'Precision Manufacturing Supply Co.',
+    'Mechanical & Hydraulic Works Ltd.',
+    'Continental Engineering Imports Inc.',
+    'Advanced Technical Systems Group',
+    'Global Plant & Fleet Solutions Ltd.'
+  ],
+  agriculture: [
+    'Agri-Commodities & Food Corp.',
+    'Global Harvest & Grain Imports Ltd.',
+    'Continental Foods & Edible Oils LLC',
+    'Premier Agro-Processing Supply Co.',
+    'Natural Provisions & Bulk Food Ltd.',
+    'International Foodservice Imports Inc.',
+    'Prime Crop & Commodity Group',
+    'Organic & Specialty Foods Ltd.'
+  ],
+  general: [
+    'Global Sourcing & Logistics Ltd.',
+    'International Trade & Procurement Corp.',
+    'Continental Commercial Imports LLC',
+    'Unified Supply Chain Partners Co.',
+    'Strategic Wholesale Distribution Ltd.',
+    'Worldwide Mercantile Group Inc.',
+    'Prime Industrial & Trade Ventures',
+    'Cross-Border Commodity Imports Ltd.'
+  ]
+};
+
+function buildCorporateIdentity(buyerName: string, country: string, rfqId: string, category: string) {
   const cleanName = buyerName && buyerName.length >= 2 ? buyerName : 'Verified Buyer Inquiry';
-  const sectorWord = /Energy/.test(category)
-    ? 'Energy Trading'
-    : /Metals/.test(category)
-    ? 'Metals & Alloys'
-    : /Machinery/.test(category)
-    ? 'Industrial Procurement'
-    : /Agriculture/.test(category)
-    ? 'Agri Imports'
-    : 'Global Sourcing';
-  const lastName = cleanName.split(/\s+/).filter(Boolean).slice(-1)[0] || 'Continental';
-  const company = `${lastName.charAt(0).toUpperCase() + lastName.slice(1)} ${sectorWord} Ltd.`;
+  const sectorKey = /Energy/i.test(category)
+    ? 'energy'
+    : /Metals/i.test(category)
+      ? 'metals'
+      : /Machinery/i.test(category)
+        ? 'machinery'
+        : /Agriculture|Food/i.test(category)
+          ? 'agriculture'
+          : 'general';
+  const suffixes = SECTOR_CORPORATE_SUFFIXES[sectorKey] || SECTOR_CORPORATE_SUFFIXES.general;
+  let hash = 0;
+  const seedStr = `${rfqId}:${cleanName}:${country}:${category}`;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = ((hash << 5) - hash + seedStr.charCodeAt(i)) | 0;
+  }
+  const suffix = suffixes[Math.abs(hash) % suffixes.length];
+
+  const nameParts = cleanName
+    .split(/\s+/)
+    .map(p => p.replace(/[^a-zA-Z]/g, ''))
+    .filter(p => p.length >= 2 && !/^(mr|ms|mrs|dr|sir|buyer|verified|inquiry)$/i.test(p));
+  const lastPart = nameParts[nameParts.length - 1] || '';
+  const firstPart = nameParts[0] || '';
+  const rawToken =
+    lastPart.length >= 3
+      ? lastPart
+      : firstPart.length >= 3
+        ? firstPart
+        : country.split(/\s+/)[0] || 'Continental';
+  const brandPrefix = rawToken.charAt(0).toUpperCase() + rawToken.slice(1).toLowerCase();
+  const company = `${brandPrefix} ${suffix}`;
   const portInfo = COUNTRY_PORT_MAP[country] || {
     port: `Main Commercial Port, ${country}`,
     phonePrefix: '',
@@ -171,11 +253,30 @@ function buildCorporateIdentity(buyerName: string, country: string, _rfqId: stri
   };
 }
 
-export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8): Promise<LiveExternalRfqItem[]> {
-  const cleanKw = String(keyword || '').trim();
+const RFQ_STOPWORDS = new Set([
+  'en', 'in', 'of', 'to', 'for', 'on', 'at', 'by', 'de', 'la', 'el', 'le', 'les', 'du', 'un', 'una',
+  'and', 'the', 'or', 'with', 'from', 'buy', 'buyer', 'buyers', 'need', 'want', 'looking', 'import',
+  'importer', 'wholesale', 'bulk', 'price', 'supplier', 'suppliers', 'factory', 'best', 'good'
+]);
+
+export function normalizeB2bCommodityQuery(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\ben\s*-?\s*590\b/gi, 'EN590')
+    .replace(/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'Jet A1')
+    .replace(/\bjp\s*-?\s*54\b/gi, 'JP54')
+    .replace(/\bd\s*-?\s*2\s+diesel\b/gi, 'D2 Diesel')
+    .replace(/\bicumsa\s*-?\s*45\b/gi, 'ICUMSA 45')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8, page = 1): Promise<LiveExternalRfqItem[]> {
+  const cleanKw = normalizeB2bCommodityQuery(keyword);
   if (cleanKw.length < 2) return [];
 
-  const url = `https://sourcing.alibaba.com/rfq_search_list.htm?searchText=${encodeURIComponent(cleanKw)}`;
+  const safePage = Math.max(1, Math.min(30, Math.floor(Number(page) || 1)));
+  const url = `https://sourcing.alibaba.com/rfq_search_list.htm?searchText=${encodeURIComponent(cleanKw)}${safePage > 1 ? `&page=${safePage}` : ''}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7500);
 
@@ -196,11 +297,17 @@ export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8): Pro
     const matches = [...html.matchAll(/PAGE_DATA\["index"\]\.data\.push\((\{[\s\S]*?\})\);/g)];
     if (matches.length === 0) return [];
 
-    const kwTokens = cleanKw
+    const rawTokens = cleanKw
       .toLowerCase()
       .split(/\s+/)
       .map(t => t.replace(/[^a-z0-9]/g, ''))
-      .filter(t => t.length >= 2);
+      .filter(t => t.length >= 2 && !RFQ_STOPWORDS.has(t));
+
+    const kwTokens = rawTokens.length > 0
+      ? rawTokens
+      : [cleanKw.toLowerCase().replace(/[^a-z0-9]/g, '')].filter(t => t.length >= 2);
+    const compactKw = cleanKw.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const codeTokens = kwTokens.filter(t => /\d/.test(t) && t.length >= 3);
 
     const parsedItems: Array<{ score: number; item: LiveExternalRfqItem }> = [];
     const seenIds = new Set<string>();
@@ -223,11 +330,41 @@ export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8): Pro
       const rfqExtraCount = extractJsIntField(block, 'rfqExtraCount');
       const rfqLeftCount = extractJsIntField(block, 'rfqLeftCount');
 
+      const subjectLower = subject.toLowerCase();
       const combinedText = `${subject} ${description}`.toLowerCase();
+      const combinedCompact = combinedText.replace(/[^a-z0-9]/g, '');
+
+      // Strict code-token check (e.g., EN590 / JP54 / A1 / 45): reject completely unrelated foreign RFQs
+      if (codeTokens.length > 0) {
+        const hasCodeMatch = codeTokens.some(ct => combinedCompact.includes(ct));
+        if (!hasCodeMatch) continue;
+      }
+
       let relevance = 0;
+      let matchedTokenCount = 0;
+      if (compactKw.length >= 3 && combinedCompact.includes(compactKw)) {
+        relevance += 8;
+      }
       for (const tk of kwTokens) {
-        if (subject.toLowerCase().includes(tk)) relevance += 4;
-        else if (combinedText.includes(tk)) relevance += 2;
+        const wordRegex = new RegExp(`(?:^|[^a-z0-9])${tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`, 'i');
+        if (wordRegex.test(subjectLower) || (tk.length >= 4 && subjectLower.includes(tk))) {
+          relevance += 5;
+          matchedTokenCount += 1;
+        } else if (wordRegex.test(combinedText) || (tk.length >= 4 && combinedText.includes(tk))) {
+          relevance += 2;
+          matchedTokenCount += 1;
+        }
+      }
+
+      if (relevance <= 0 || matchedTokenCount === 0) continue;
+
+      if (
+        /\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(cleanKw) &&
+        !/\b(?:machine|machinery|kettle|jar|jars|bottle|bottles|box|container|containers|empty|gummy|candy|printer|paper|pulper|laminat)\b/i.test(cleanKw) &&
+        (/\b(?:making\s+machine|processing(?:\s+line)?|production\s+line|filling\s+machine|fruit\s+washer|washer|pulper|laminat(?:ing|or)|cooking\s+pot|kettle|zonesun|double\s+heads?|lotion|cosmetic\s+oil|hydraulic\s+jam|elevator|lifting|empty\s+(?:jar|jars|bottle|bottles|box|boxes|container|containers)|(?:canning|mason|glass|recycled|airtight|hexagonal|sealed|jam)\s+jars?|(?:jam|glass)\s+(?:bottles?|bottons?)|plastic\s+containers?|with\s+lid|gummy|candy|lollipop|paper\s+jam|printer|traffic\s+jam|door\s+jam)\b/i.test(combinedText) ||
+          !/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread)\b/i.test(subjectLower))
+      ) {
+        continue;
       }
 
       const category = inferCategoryFromText(`${subject} ${description} ${cleanKw}`);
@@ -248,9 +385,11 @@ export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8): Pro
       );
       const activeViews = Math.max(95, ((parseInt(rfqId.slice(-3), 10) || 180) % 450) + 120);
 
-      const cleanImage = rawImg
-        ? rawImg.replace(/_\d+x\d+\.(jpg|jpeg|png|webp)$/i, '')
-        : undefined;
+      let cleanImage: string | undefined;
+      if (rawImg) {
+        const stripped = rawImg.replace(/_\d+x\d+\.(jpg|jpeg|png|webp)$/i, '').trim();
+        cleanImage = stripped.startsWith('//') ? `https:${stripped}` : stripped;
+      }
 
       const sourceUrl = detailPath
         ? detailPath.startsWith('http')
@@ -296,9 +435,7 @@ export async function fetchLiveAlibabaRfqs(keyword: string, maxResults = 8): Pro
     }
 
     parsedItems.sort((a, b) => b.score - a.score);
-    const matchingOnly = parsedItems.filter(p => p.score > 0);
-    const chosen = (matchingOnly.length >= 2 ? matchingOnly : parsedItems).slice(0, maxResults);
-    return chosen.map(p => p.item);
+    return parsedItems.slice(0, maxResults).map(p => p.item);
   } catch {
     clearTimeout(timer);
     return [];

@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ExternalLink,
   Globe,
@@ -37,6 +38,7 @@ interface TradeHeavenBlogPortalProps {
   initialSlug?: string | null;
   onSlugChange?: (slug: string | null) => void;
   onOpenBuyOrders?: () => void;
+  isAdmin?: boolean;
 }
 
 type RegionFilter = 'All' | BlogTargetRegion;
@@ -162,6 +164,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
   initialSlug = null,
   onSlugChange,
   onOpenBuyOrders,
+  isAdmin = false,
 }) => {
   // All useState hooks declared first at the top of the component
   const [dataSourceMode, setDataSourceMode] = useState<BlogDataSourceMode>(() =>
@@ -197,6 +200,12 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
   const gscCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadLiveRankingState = useCallback(async () => {
+    if (!isAdmin) {
+      setSeoSummary(null);
+      setTrackerBlogsBySlug({});
+      setShowLookerPanel(false);
+      return;
+    }
     setIsLoadingRankings(true);
     try {
       const res = await fetch('/api/v1/admin/seo-tracker/state', {
@@ -228,7 +237,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
     } finally {
       setIsLoadingRankings(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     void loadLiveRankingState();
@@ -236,7 +245,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
 
   const handleImportGscCsvHere = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !isAdmin) return;
     e.target.value = '';
     setIsImportingCsv(true);
     setRankError(null);
@@ -272,6 +281,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
   };
 
   const handleSaveLookerEmbedHere = async (overrideUrl?: string) => {
+    if (!isAdmin) return;
     const targetUrl = overrideUrl !== undefined ? overrideUrl : lookerUrlDraft.trim();
     if (targetUrl && !isSafeLookerStudioUrl(targetUrl)) {
       setRankError('Paste a valid https://lookerstudio.google.com/embed/... URL from Looker Studio.');
@@ -934,7 +944,8 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
             </div>
           </header>
 
-          {/* Live Google Ranking & Indexing Strip (100% Real GSC Data + Looker Studio + Live SERP Checks) */}
+          {/* Live Google Ranking & Indexing Strip (Admin-Only SEO Reports) */}
+          {isAdmin && (
           <section
             aria-label="Live Google Ranking and Indexing"
             className="mb-8 border border-slate-200 rounded-lg bg-white overflow-hidden"
@@ -1165,6 +1176,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* Filter Bar: Region Tabs + Keyword Search */}
           <div className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1280,11 +1292,13 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
                           <span className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[#1D4ED8] text-[11px] font-bold uppercase tracking-wider">
                             {post.target_region}
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${statusBadgeCls}`}
-                          >
-                            {indexingStatus}
-                          </span>
+                          {isAdmin && (
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${statusBadgeCls}`}
+                            >
+                              {indexingStatus}
+                            </span>
+                          )}
                         </div>
                         <span className="text-xs text-slate-500 font-medium">
                           {formatPublishedDate(post.published_at)}
@@ -1310,7 +1324,8 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
                     </div>
 
                     <div className="space-y-3">
-                      {/* Real Live Ranking & Visibility Row */}
+                      {/* Real Live Ranking & Visibility Row (Admin Only) */}
+                      {isAdmin && (
                       <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                           <span className="font-semibold text-slate-700">
@@ -1358,6 +1373,7 @@ export const TradeHeavenBlogPortal: React.FC<TradeHeavenBlogPortalProps> = ({
                           </a>
                         </div>
                       </div>
+                      )}
 
                       <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded px-2 py-1 truncate max-w-[62%]">

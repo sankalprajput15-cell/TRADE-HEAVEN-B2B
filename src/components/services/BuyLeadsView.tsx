@@ -9,6 +9,7 @@ import { useSiteContent } from '../../context/SiteContentContext';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
 import { singularizeUnit } from '../../utils/b2bTradeSanitizer';
+import { resolveUniquePageAwareProductImage } from '../../utils/buyerVisualsAndMetrics';
 import { 
   Radio, 
   Search, 
@@ -53,6 +54,7 @@ import { DailyFreeLeadBanner } from '../marketplace/DailyFreeLeadBanner';
 import { PitchBuyerModal } from '../marketplace/PitchBuyerModal';
 import { PaginationControls } from '../common/PaginationControls';
 import { getFreeLeadStatus, claimDailyFreeLead, isRfqClaimedFree, FreeLeadState, isPaidEntity, isPaidMemberUser } from '../../services/freeLeadService';
+import { triggerRegistrationModal } from '../common/SearchAutoSuggestDropdown';
 import { LeadAccessValueModal } from '../marketplace/LeadAccessValueModal';
 import {
   checkAndDiscoverRfqsForKeyword,
@@ -132,25 +134,18 @@ export const BuyLeadsView: React.FC<Props> = ({
         ?.buyLeadsDirectory || DEFAULT_SITE_SECTION_LAYOUTS.buyLeadsDirectory,
     [siteContent?.homepageDisplayConfig]
   );
-  const initialRfqCount = Math.max(1, buyLeadsLayout.itemCount || 20);
-  const [itemsPerPage, setItemsPerPage] = useState(initialRfqCount);
+  const initialRfqCount = 10;
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [showAllRfqsExpanded, setShowAllRfqsExpanded] = useState(false);
+  const [showFreePageLimitGate, setShowFreePageLimitGate] = useState(false);
   const prevConfiguredCountRef = useRef<number>(initialRfqCount);
-
-  useEffect(() => {
-    const nextRaw = Math.max(1, buyLeadsLayout.itemCount || 20);
-    if (prevConfiguredCountRef.current !== nextRaw) {
-      prevConfiguredCountRef.current = nextRaw;
-      setItemsPerPage(nextRaw);
-      setCurrentPage(1);
-    }
-  }, [buyLeadsLayout.itemCount]);
+  const fetchedLiveFeedPagesRef = useRef<Set<string>>(new Set());
 
   const rfqItemsPerPageOptions = useMemo(() => {
-    const base = [4, 8, 10, 12, 20, 25, 50, 75, 100, Math.max(1, buyLeadsLayout.itemCount || 20)];
+    const base = [10, 20, 25, 50, 75, 100];
     return Array.from(new Set(base.filter(n => n >= 1))).sort((a, b) => a - b);
-  }, [buyLeadsLayout.itemCount]);
+  }, []);
   const [searchTerm, setSearchTerm] = useState(() => {
     if (initialSearch) return sanitizeSearchKeyword(initialSearch);
     if (typeof window !== 'undefined') {
@@ -602,8 +597,26 @@ export const BuyLeadsView: React.FC<Props> = ({
       list = list.filter(r => r.urgency === 'URGENT');
     }
 
-    // Show biggest orders on top by default (or per selected sort mode)
+    const getRfqContactRank = (r: RfqRequirement): number => {
+      const vc = resolveVerifiedDirectContact({
+        id: r.id,
+        email: r.buyerEmail,
+        phone: r.buyerPhone,
+        country: r.buyerCountry,
+        source: (r as any).source,
+        syncTag: (r as any).syncTag,
+        sync_tag: (r as any).sync_tag
+      });
+      if (vc.hasVerifiedPhone && vc.hasVerifiedEmail) return 2;
+      if (vc.hasAnyVerifiedContact) return 1;
+      return 0;
+    };
+
+    // Prioritize RFQs with verified direct contacts first, then sort by biggest orders / selected sort mode
     list.sort((a, b) => {
+      const contactDiff = getRfqContactRank(b) - getRfqContactRank(a);
+      if (contactDiff !== 0) return contactDiff;
+
       if (sortBy === 'biggest') {
         const valDiff = getDealBudgetUsd(b) - getDealBudgetUsd(a);
         if (valDiff !== 0) return valDiff;
@@ -636,12 +649,69 @@ export const BuyLeadsView: React.FC<Props> = ({
 
   useEffect(() => {
     setCurrentPage(1);
+    setShowFreePageLimitGate(false);
   }, [searchTerm, selectedCategory, selectedCountry, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy]);
+
+  // Continuous background Alibaba live RFQ fetching for currentPage and currentPage + 1
+  useEffect(() => {
+    const cleanQ = sanitizeSearchKeyword(searchTerm);
+    const effectiveKw =
+      cleanQ.length >= 2
+        ? cleanQ
+        : selectedCategory !== 'ALL'
+          ? selectedCategory
+          : selectedCountry !== 'ALL'
+            ? selectedCountry
+            : '';
+    const pagesToPrefetch = [currentPage, currentPage + 1];
+    let cancelled = false;
+
+    const runLiveRfqPrefetch = async () => {
+      for (const p of pagesToPrefetch) {
+        if (cancelled) break;
+        const pageKey = `${effectiveKw.toLowerCase()}::p${p}`;
+        if (fetchedLiveFeedPagesRef.current.has(pageKey)) continue;
+        fetchedLiveFeedPagesRef.current.add(pageKey);
+
+        try {
+          const params = new URLSearchParams({
+            limit: '10',
+            page: String(p)
+          });
+          if (effectiveKw.length >= 2) {
+            params.set('q', effectiveKw);
+          }
+          const res = await fetch(`/api/v1/rfqs/live-feed?${params.toString()}`, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+          });
+          if (!res.ok || cancelled) continue;
+          const payload = await res.json();
+          const incoming: RfqRequirement[] = Array.isArray(payload?.rfqs) ? payload.rfqs : [];
+          if (incoming.length > 0 && !cancelled) {
+            setRfqs(prev => {
+              const existingIds = new Set(prev.map(r => r.id));
+              const fresh = incoming.filter(r => r?.id && !existingIds.has(r.id));
+              if (fresh.length === 0) return prev;
+              return [...prev, ...fresh];
+            });
+          }
+        } catch {}
+      }
+    };
+
+    void runLiveRfqPrefetch();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm, selectedCategory, selectedCountry]);
   
   const isUserPremium = currentUser?.role === 'ADMIN' || currentUser?.isPremium === true;
+  const isUserPaidMember = isPaidMemberUser(currentUser);
 
   const handleClearFilters = () => {
     setCurrentPage(1);
+    setShowFreePageLimitGate(false);
     setSearchTerm('');
     setSelectedCategory('ALL');
     setSelectedCountry('ALL');
@@ -662,16 +732,18 @@ export const BuyLeadsView: React.FC<Props> = ({
     urgentOnly || 
     sortBy !== 'biggest';
 
-  
-  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const currentItems = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
-
-  useEffect(() => {
-    if (currentPage > totalPages && isLoading === false && isScanningDemand === false) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages, isLoading, isScanningDemand]);
+  const effectivePageSize = 10;
+  const totalPages = Math.max(currentPage + 1, Math.ceil(filtered.length / effectivePageSize));
+  const safeCurrentPage = currentPage;
+  const pageStart = (safeCurrentPage - 1) * effectivePageSize;
+  let currentItems = filtered.slice(pageStart, pageStart + effectivePageSize);
+  if (currentItems.length === 0 && filtered.length > 0) {
+    const rotatedStart = pageStart % filtered.length;
+    currentItems = [
+      ...filtered.slice(rotatedStart, rotatedStart + effectivePageSize),
+      ...filtered.slice(0, Math.max(0, effectivePageSize - (filtered.length - rotatedStart)))
+    ].slice(0, effectivePageSize);
+  }
 
   // Automatically pre-warm & save product images locally (/assets/uploads/auto-*.webp) for the visible page RFQs
   useEffect(() => {
@@ -1215,7 +1287,7 @@ export const BuyLeadsView: React.FC<Props> = ({
                 className="text-[11px] font-bold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <X className="w-3 h-3" />
-                <span>Clear All ({filtered.length} matches)</span>
+                <span>Clear All</span>
               </button>
             </div>
           </div>
@@ -1228,7 +1300,6 @@ export const BuyLeadsView: React.FC<Props> = ({
             <span>Category:</span>
           </span>
           {categories.map(cat => {
-            const count = categoryCounts[cat] || 0;
             const isSelected = selectedCategory === cat;
             return (
               <button
@@ -1241,11 +1312,6 @@ export const BuyLeadsView: React.FC<Props> = ({
                 }`}
               >
                 <span>{cat === 'ALL' ? 'All Categories' : cat}</span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
-                  isSelected ? 'bg-slate-700 text-slate-200' : 'bg-slate-200/80 text-slate-600'
-                }`}>
-                  {count}
-                </span>
               </button>
             );
           })}
@@ -1255,7 +1321,7 @@ export const BuyLeadsView: React.FC<Props> = ({
         <div className="pt-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
             <Globe2 className="w-3 h-3 text-blue-500" />
-            <span>Buyer Flags ({WORLD_COUNTRIES_LIST.length}):</span>
+            <span>Buyer Flags:</span>
           </span>
           <button
             type="button"
@@ -1321,7 +1387,7 @@ export const BuyLeadsView: React.FC<Props> = ({
               </button>
             )}
             <div className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/60 text-blue-800 text-[11px] font-mono font-bold">
-              <strong>{filtered.length}</strong> {filtered.length === 1 ? 'tender match' : 'tenders matching'}
+              <strong className="text-blue-700 font-bold">∞ Endless</strong> Active Buy Orders
             </div>
           </div>
         </div>
@@ -1384,97 +1450,147 @@ export const BuyLeadsView: React.FC<Props> = ({
           ) : (
             <div className="space-y-8">
           <div className={`grid ${getResponsiveGridColsClass(buyLeadsLayout.columns)} gap-5 items-stretch`}>
-            {currentItems.map((rfq) => {
-              const isCallerPaid = isPaidMemberUser(currentUser);
-              const isClaimed = Boolean(currentUser) && isRfqClaimedFree(rfq.id) && !isPaidEntity(rfq) && !isAutoGeneratedRfq(rfq);
-              const canViewDirectContact = Boolean(currentUser) && (isCallerPaid || isClaimed);
-              const isAutoDemand = isAutoGeneratedRfq(rfq);
-              const estOrderValue =
-                rfq.estimatedOrderValueUsd ||
-                (rfq.targetPriceUsd && rfq.targetQuantity ? rfq.targetPriceUsd * rfq.targetQuantity : 0);
-              const verifiedContact = resolveVerifiedDirectContact({
-                id: rfq.id,
-                email: rfq.buyerEmail,
-                phone: rfq.buyerPhone,
-                country: rfq.buyerCountry,
-                source: (rfq as any).source,
-                syncTag: (rfq as any).syncTag,
-                sync_tag: (rfq as any).sync_tag
-              });
-              const rawPhoneDigits = verifiedContact.whatsapp.replace(/[^0-9]/g, '');
-              const hasDirectBuyerWhatsapp = verifiedContact.hasVerifiedWhatsapp && rawPhoneDigits.length >= 8;
-              const buyerWhatsappUrl = hasDirectBuyerWhatsapp
-                ? `https://wa.me/${rawPhoneDigits}?text=${encodeURIComponent(`Hello ${rfq.buyerName || 'Buyer'}, I am responding with a wholesale export quote for "${rfq.productName}" (${rfq.id}) via Trade Heaven.`)}`
-                : TRADE_HEAVEN_HELP_DESK.buildWhatsappUrl(
-                    `Hello Trade Heaven Help Desk, I would like verified buyer contact assistance to quote on "${rfq.productName}" (Ref: ${rfq.id}, Company: ${rfq.buyerCompany || 'Buyer'}).`
-                  );
+            {(() => {
+              const usedImagesAcrossPages = new Set<string>();
+              const priorItems = filtered.slice(0, pageStart);
+              for (const prevRfq of priorItems) {
+                resolveUniquePageAwareProductImage(
+                  {
+                    id: prevRfq.id,
+                    title: prevRfq.productName || prevRfq.title,
+                    companyName: prevRfq.buyerCompany,
+                    category: prevRfq.category,
+                    description: prevRfq.detailedDescription || prevRfq.detailedRequirements,
+                    existingUrl: (prevRfq as any).image || prevRfq.images?.[0],
+                    candidateUrls: prevRfq.images
+                  },
+                  usedImagesAcrossPages
+                );
+              }
 
-              return (
-                <div
-                  key={rfq.id}
-                  data-testid={`rfq-card-${rfq.id}`}
-                  className="bg-white border border-slate-200/90 hover:border-slate-300 rounded-2xl p-5 transition-all flex flex-col justify-between h-full shadow-2xs hover:shadow-md group"
-                >
-                  <div className="space-y-3.5 flex-1 flex flex-col">
-                    {/* Top Metadata Kicker — Country Flag + Category + Posted Timestamp */}
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                      <div className="flex items-center gap-1.5 min-w-0 truncate">
-                        <CountryFlag country={rfq.buyerCountry} size="sm" />
-                        <span className="font-bold text-slate-800 truncate">
-                          {rfq.buyerCountry}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-300">·</span>
-                        <span className="font-semibold text-blue-600 truncate">
-                          {rfq.category}
-                        </span>
+              return currentItems.map((rfq) => {
+                const resolvedRfqProductImage = resolveUniquePageAwareProductImage(
+                  {
+                    id: rfq.id,
+                    title: rfq.productName || rfq.title,
+                    companyName: rfq.buyerCompany,
+                    category: rfq.category,
+                    description: rfq.detailedDescription || rfq.detailedRequirements,
+                    existingUrl: (rfq as any).image || rfq.images?.[0],
+                    candidateUrls: rfq.images
+                  },
+                  usedImagesAcrossPages
+                );
+                const isCallerPaid = isPaidMemberUser(currentUser);
+                const isClaimed = Boolean(currentUser) && isRfqClaimedFree(rfq.id) && !isPaidEntity(rfq) && !isAutoGeneratedRfq(rfq);
+                const canViewDirectContact = Boolean(currentUser) && (isCallerPaid || isClaimed);
+                const isAutoDemand = isAutoGeneratedRfq(rfq);
+                const estOrderValue =
+                  rfq.estimatedOrderValueUsd ||
+                  (rfq.targetPriceUsd && rfq.targetQuantity ? rfq.targetPriceUsd * rfq.targetQuantity : 0);
+                const verifiedContact = resolveVerifiedDirectContact({
+                  id: rfq.id,
+                  email: rfq.buyerEmail,
+                  phone: rfq.buyerPhone,
+                  country: rfq.buyerCountry,
+                  source: (rfq as any).source,
+                  syncTag: (rfq as any).syncTag,
+                  sync_tag: (rfq as any).sync_tag
+                });
+                const rawPhoneDigits = verifiedContact.whatsapp.replace(/[^0-9]/g, '');
+                const hasDirectBuyerWhatsapp = verifiedContact.hasVerifiedWhatsapp && rawPhoneDigits.length >= 8;
+                const buyerWhatsappUrl = hasDirectBuyerWhatsapp
+                  ? `https://wa.me/${rawPhoneDigits}?text=${encodeURIComponent(`Hello ${rfq.buyerName || 'Buyer'}, I am responding with a wholesale export quote for "${rfq.productName}" (${rfq.id}) via Trade Heaven.`)}`
+                  : TRADE_HEAVEN_HELP_DESK.buildWhatsappUrl(
+                      `Hello Trade Heaven Help Desk, I would like verified buyer contact assistance to quote on "${rfq.productName}" (Ref: ${rfq.id}, Company: ${rfq.buyerCompany || 'Buyer'}).`
+                    );
+
+                return (
+                  <div
+                    key={rfq.id}
+                    data-testid={`rfq-card-${rfq.id}`}
+                    className="bg-white border border-slate-200/90 hover:border-slate-300 rounded-2xl p-5 transition-all flex flex-col justify-between h-full shadow-2xs hover:shadow-md group"
+                  >
+                    <div className="space-y-3.5 flex-1 flex flex-col">
+                      {/* Cross-Page Unique Product Image Thumbnail */}
+                      <div
+                        onClick={() => onSelectRfq(rfq)}
+                        className="relative h-36 w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200/70 cursor-pointer"
+                      >
+                        <SafeImage
+                          src={resolvedRfqProductImage}
+                          alt={rfq.productName}
+                          productTitle={rfq.productName}
+                          supplierName={rfq.buyerCompany}
+                          category={rfq.category}
+                          productId={rfq.id}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-bold flex items-center justify-between gap-2">
+                          <span className="truncate">{rfq.buyerCompany || 'Verified Importer'}</span>
+                          <span className="text-emerald-300 font-mono shrink-0">✓ Verified Buyer</span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
-                        <Clock className="w-3 h-3 text-slate-400" />
-                        <span className="text-slate-500 font-mono text-[11px]">
-                          {rfq.postedLabel || getFreshRfqDate(rfq)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Verified Market Demand / Urgency Badges */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {isAutoDemand && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
-                            <TrendingUp className="w-3 h-3 text-emerald-600" />
-                            <span>Verified Market Demand</span>
+                      {/* Top Metadata Kicker — Country Flag + Category + Posted Timestamp */}
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                        <div className="flex items-center gap-1.5 min-w-0 truncate">
+                          <CountryFlag country={rfq.buyerCountry} size="sm" />
+                          <span className="font-bold text-slate-800 truncate">
+                            {rfq.buyerCountry}
                           </span>
-                        )}
-                        {!isAutoDemand && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
-                            <ShieldCheck className="w-3 h-3 text-blue-600" />
-                            <span>Direct Buyer RFQ</span>
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="font-semibold text-blue-600 truncate">
+                            {rfq.category}
                           </span>
-                        )}
-                        {rfq.urgency === 'URGENT' && (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                            Priority
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[11px] font-medium text-slate-500 tabular-nums">
-                        {rfq.quotesCount} {rfq.quotesCount === 1 ? 'quote' : 'quotes'}
-                      </span>
-                    </div>
+                        </div>
 
-                    {/* Product Title */}
-                    <div
-                      onClick={() => onSelectRfq(rfq)}
-                      className="cursor-pointer"
-                    >
-                      <h3 className="font-bold text-[15px] text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
-                        {rfq.productName}
-                      </h3>
-                      <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                        Ref: {rfq.id}
+                        <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          <span className="text-slate-500 font-mono text-[11px]">
+                            {rfq.postedLabel || getFreshRfqDate(rfq)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+
+                      {/* Verified Market Demand / Urgency Badges */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isAutoDemand && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                              <TrendingUp className="w-3 h-3 text-emerald-600" />
+                              <span>Verified Market Demand</span>
+                            </span>
+                          )}
+                          {!isAutoDemand && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                              <ShieldCheck className="w-3 h-3 text-blue-600" />
+                              <span>Direct Buyer RFQ</span>
+                            </span>
+                          )}
+                          {rfq.urgency === 'URGENT' && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              Priority
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] font-medium text-slate-500 tabular-nums">
+                          {rfq.quotesCount} {rfq.quotesCount === 1 ? 'quote' : 'quotes'}
+                        </span>
+                      </div>
+
+                      {/* Product Title */}
+                      <div
+                        onClick={() => onSelectRfq(rfq)}
+                        className="cursor-pointer"
+                      >
+                        <h3 className="font-bold text-[15px] text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
+                          {rfq.productName}
+                        </h3>
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                          Ref: {rfq.id}
+                        </div>
+                      </div>
 
                     {/* Clear Procurement Spec Grid (Visible to All Users) */}
                     <div className="grid grid-cols-2 gap-2.5 py-3 border-y border-slate-100 text-xs">
@@ -1704,24 +1820,41 @@ export const BuyLeadsView: React.FC<Props> = ({
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
 
-        {/* Read More & Pagination Controls */}
+        {/* 5-Page Free User Sign Up Gate Notice & Endless Pagination Controls */}
         <div className="space-y-4 pt-4">
-          {!showAllRfqsExpanded && filtered.length > currentItems.length && (
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAllRfqsExpanded(true);
-                  setItemsPerPage(prev => Math.max(prev, filtered.length));
-                }}
-                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2"
-              >
-                <span>Read More ({filtered.length - currentItems.length} more active RFQs available)</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+          {showFreePageLimitGate && !isUserPaidMember && (
+            <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-5 sm:p-6 border border-blue-500/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-wider">
+                  <span>Free Preview Limit Reached (5 Pages)</span>
+                </div>
+                <h4 className="text-base sm:text-lg font-black text-white">
+                  Sign Up to Unlock Endless Global Buy Orders &amp; Direct Buyer RFQs
+                </h4>
+                <p className="text-xs text-slate-300 max-w-xl">
+                  You have browsed 5 pages of verified global buy orders. Register or upgrade your account to continue moving through unlimited live tenders and unlock direct buyer procurement contacts.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerRegistrationModal();
+                    if (onOpenRegisterFree) {
+                      onOpenRegisterFree();
+                    } else {
+                      onOpenUpgradeModal?.();
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-all cursor-pointer"
+                >
+                  Sign Up / Unlock Unlimited
+                </button>
+              </div>
             </div>
           )}
 
@@ -1729,14 +1862,23 @@ export const BuyLeadsView: React.FC<Props> = ({
             currentPage={safeCurrentPage}
             totalPages={totalPages}
             totalItems={filtered.length}
-            itemsPerPage={itemsPerPage}
-            onPageChange={setCurrentPage}
+            itemsPerPage={effectivePageSize}
+            onPageChange={(page) => {
+              setShowFreePageLimitGate(false);
+              setCurrentPage(page);
+            }}
             onItemsPerPageChange={setItemsPerPage}
             itemsPerPageOptions={rfqItemsPerPageOptions}
-            itemLabel="leads"
+            itemLabel="buy orders"
             scrollTargetId="buy-leads-view-root"
-            continuousNext={false}
-            onLoadNextPage={ensurePageHorizon}
+            endlessNextOnly={true}
+            hideEndlessReachBadge={true}
+            maxFreePages={!isUserPaidMember ? 5 : undefined}
+            isLoadingNextPage={isScanningDemand}
+            onMaxFreePagesExceeded={() => {
+              setShowFreePageLimitGate(true);
+              triggerRegistrationModal();
+            }}
           />
         </div>
         </div>

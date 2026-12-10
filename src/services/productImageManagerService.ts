@@ -2836,6 +2836,7 @@ class ProductImageManagerService {
       ? options.targetFormat
       : 'webp';
     const quality = Math.min(0.86, Math.max(0.7, options?.quality ?? 0.82));
+    const useWebpLossless = Boolean(options?.autoWebpLossless);
     const rotationDegrees = options?.rotationDegrees ?? 0;
 
     this.beginWrite();

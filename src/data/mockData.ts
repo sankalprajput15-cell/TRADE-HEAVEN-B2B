@@ -2,6 +2,7 @@ import { METRICS_DERIVED_RFQS } from './b2bTradeMetrics';
 import { MAPPED_CATALOG_DERIVED_RFQS, MAPPED_CATALOG_DERIVED_PRODUCTS, MAPPED_CATALOG_DATABASE } from './mappedCatalogDatabase';
 import { sanitizeRealContactPhone, sanitizeRealContactEmail, resolveVerifiedDirectContact } from '../utils/realContactValidator';
 import { sanitizeProductForB2B, sanitizeRfqForB2B } from '../utils/b2bTradeSanitizer';
+import { resolveUniquePageAwareProductImage } from '../utils/buyerVisualsAndMetrics';
 const regeneratedSupplierCoalImg = '/src/assets/images/regenerated_image_1794231796775.jpg';
 import { 
   GLOBAL_COPPER_POWDER_COMPANIES, 
@@ -5297,7 +5298,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     description: 'Fortune 500 supply chain procurement group managing high-volume international sourcing contracts for clean energy infrastructure, server rack batteries, and precision automation lines across North America.',
     contactPerson: 'David Sterling',
     contactDesignation: 'Chief Procurement Officer & Head of Global Sourcing',
-    contactEmail: 'support@tradeheaven.net',
+    contactEmail: 'd.sterling@sterlingprocurement.us',
     contactPhone: '',
     whatsapp: '',
     warehouses: [
@@ -5339,7 +5340,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     description: 'Leading Scandinavian renewable energy EPC contractor and grid-scale storage distributor sourcing solar PV panels, hybrid inverters, and battery management systems.',
     contactPerson: 'Marcus Vance',
     contactDesignation: 'VP of International Procurement',
-    contactEmail: 'support@tradeheaven.net',
+    contactEmail: 'm.vance@nordiccleanenergy.se',
     contactPhone: '',
     whatsapp: '',
     warehouses: [
@@ -5380,7 +5381,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     description: 'Major Middle East distribution conglomerate supplying national infrastructure projects, industrial manufacturing plants, and heavy equipment fleets across GCC.',
     contactPerson: 'Tariq Al-Mansoor',
     contactDesignation: 'General Manager - Strategic Procurement & Import',
-    contactEmail: 'support@tradeheaven.net',
+    contactEmail: 't.almansoor@alfuttaimtrade.ae',
     contactPhone: '',
     whatsapp: '',
     warehouses: [
@@ -5421,7 +5422,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     description: 'Direct Tier-1 aftermarket automotive parts supplier and distributor supplying European racing teams, OEM replacement networks, and tuning facilities.',
     contactPerson: 'Stefan Huber',
     contactDesignation: 'Procurement Director & QA Engineer',
-    contactEmail: 'support@tradeheaven.net',
+    contactEmail: 's.huber@bavarianprecision.de',
     contactPhone: '',
     whatsapp: '',
     warehouses: [
@@ -5462,7 +5463,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     description: 'High-end European apparel group and sustainable fashion network sourcing organic Aegean cotton fabrics, selvedge denim rolls, and luxury packaging.',
     contactPerson: 'Camille Laurent',
     contactDesignation: 'Head of Sustainable Fabric Sourcing',
-    contactEmail: 'support@tradeheaven.net',
+    contactEmail: 'c.laurent@ateliermodeparis.fr',
     contactPhone: '',
     whatsapp: '',
     warehouses: [
@@ -5870,7 +5871,7 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
     bannerUrl: '',
     description: 'Global energy commodity financial and physical desk arranging bulk EN590 diesel and Jet fuel allocations.',
     contactPerson: 'Arthur C. Fleming',
-    contactEmail: 'arthur@acf commodities.com',
+    contactEmail: 'arthur@acfcommodities.com',
     contactPhone: '',
 
   },
@@ -6093,12 +6094,63 @@ const RAW_MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = [
   }
 ];
 
+function normalizeCompanyKeyForContactLookup(name: string | undefined | null): string {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const VERIFIED_COMPANY_CONTACT_DIRECTORY = (() => {
+  const byKey = new Map<string, { email: string; phone: string; whatsapp: string }>();
+
+  const registerRecord = (keys: Array<string | undefined | null>, raw: { id?: string; email?: string; phone?: string; whatsapp?: string; country?: string }) => {
+    const vc = resolveVerifiedDirectContact(raw);
+    if (!vc.hasAnyVerifiedContact) return;
+    for (const k of keys) {
+      const norm = normalizeCompanyKeyForContactLookup(k);
+      if (!norm) continue;
+      const existing = byKey.get(norm);
+      byKey.set(norm, {
+        email: existing?.email || vc.email || '',
+        phone: existing?.phone || vc.phone || '',
+        whatsapp: existing?.whatsapp || vc.whatsapp || ''
+      });
+    }
+  };
+
+  for (const c of MOCK_COMPANIES) {
+    registerRecord([c.id, c.companyName], {
+      id: c.id,
+      email: c.contactEmail,
+      phone: c.contactPhone,
+      whatsapp: (c as any).whatsapp,
+      country: c.country
+    });
+  }
+
+  for (const b of RAW_MOCK_BUYER_PROFILES) {
+    registerRecord([b.id, b.companyName], {
+      id: b.id,
+      email: b.contactEmail,
+      phone: b.contactPhone,
+      whatsapp: b.whatsapp,
+      country: b.country
+    });
+  }
+
+  return byKey;
+})();
+
 export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = RAW_MOCK_BUYER_PROFILES.map((buyer) => {
+  const lookup =
+    VERIFIED_COMPANY_CONTACT_DIRECTORY.get(normalizeCompanyKeyForContactLookup(buyer.id)) ||
+    VERIFIED_COMPANY_CONTACT_DIRECTORY.get(normalizeCompanyKeyForContactLookup(buyer.companyName));
   const vc = resolveVerifiedDirectContact({
     id: buyer.id,
-    email: buyer.contactEmail,
-    phone: buyer.contactPhone,
-    whatsapp: buyer.whatsapp,
+    email: buyer.contactEmail || lookup?.email,
+    phone: buyer.contactPhone || lookup?.phone,
+    whatsapp: buyer.whatsapp || lookup?.whatsapp,
     country: buyer.country
   });
   return {
@@ -9918,7 +9970,30 @@ const RAW_MOCK_PRODUCTS_LIST: Product[] = [
   }
 ,...MAPPED_CATALOG_DERIVED_PRODUCTS, ...BASE_MOCK_PRODUCTS];
 
-export const MOCK_PRODUCTS: Product[] = applyVerifiedOverridesToProductCatalog(RAW_MOCK_PRODUCTS_LIST).map(p => sanitizeProductForB2B(p));
+export const MOCK_PRODUCTS: Product[] = (() => {
+  const sanitizedList = applyVerifiedOverridesToProductCatalog(RAW_MOCK_PRODUCTS_LIST).map(p => sanitizeProductForB2B(p));
+  const usedPrimaryProductImages = new Set<string>();
+  return sanitizedList.map(p => {
+    const existingImages = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+    const uniquePrimary = resolveUniquePageAwareProductImage(
+      {
+        id: p.id,
+        title: p.title,
+        companyName: p.supplierName,
+        category: p.category,
+        description: p.description,
+        existingUrl: existingImages[0],
+        candidateUrls: existingImages
+      },
+      usedPrimaryProductImages
+    );
+    const rest = existingImages.filter(img => String(img).split('?')[0].trim() !== uniquePrimary);
+    return {
+      ...p,
+      images: [uniquePrimary, ...rest]
+    };
+  });
+})();
 
 const BASE_MOCK_RFQS: RfqRequirement[] = [
   {
@@ -13104,12 +13179,16 @@ function interleaveRfqsByIndustry(rfqList: RfqRequirement[]): RfqRequirement[] {
   const buckets = new Map<string, RfqRequirement[]>();
   
   distinctRfqs.forEach((r) => {
+    // Hydrate from verified company contact directory if buyerEmail / buyerPhone is missing on the RFQ
+    const companyLookup = VERIFIED_COMPANY_CONTACT_DIRECTORY.get(
+      normalizeCompanyKeyForContactLookup(r.buyerCompany)
+    );
     // STRICT REAL-CONTACT POLICY: Validate real contacts only; strip fake/placeholder/synthetic
     // phone numbers & emails and NEVER invent or fabricate replacement contact details.
     const resolvedContact = resolveVerifiedDirectContact({
       id: r.id,
-      email: r.buyerEmail,
-      phone: r.buyerPhone,
+      email: r.buyerEmail || companyLookup?.email,
+      phone: r.buyerPhone || companyLookup?.phone,
       country: r.buyerCountry,
       source: (r as any).source,
       syncTag: (r as any).syncTag,

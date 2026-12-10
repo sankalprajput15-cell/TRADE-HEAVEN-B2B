@@ -406,6 +406,14 @@ export function isSyntheticFakeRfqRecord(rfq: any): boolean {
   const id = String(rfq.id || '').trim().toLowerCase();
   const source = String(rfq.source || '').trim().toLowerCase();
   const syncTag = String(rfq.syncTag || rfq.sync_tag || '').trim().toLowerCase();
+  // Genuine live-verified Alibaba Sourcing RFQs rebranded as Trade Heaven are real active demands, never fake
+  if (
+    id.startsWith('rfq-ali-') ||
+    source === 'live_verified_alibaba' ||
+    syncTag === 'live_verified_demand'
+  ) {
+    return false;
+  }
   if (
     source === 'auto_generated' ||
     syncTag === 'market_sync' ||

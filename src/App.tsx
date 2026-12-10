@@ -3077,7 +3077,7 @@ const MainApp: React.FC = () => {
             });
           if (targetView) {
             setActiveView(targetView);
-          } else if (activeView === 'BUY_LEADS' || activeView === 'RFQ_HUB') {
+          } else if (activeView === 'BUY_LEADS' || activeView === 'RFQ_HUB' || activeView === 'BUYERS_DIRECTORY') {
             setActiveView(activeView);
           } else if (!hasMatchingProducts) {
             setActiveView('BUY_LEADS');
@@ -3203,56 +3203,6 @@ const MainApp: React.FC = () => {
           <React.Suspense fallback={<TradeHeavenDataLoader size="fullscreen" />}>
             {(() => {
               switch (activeView) {
-              case 'HOMEPAGE':
-                return (
-                  <TradeWheelHomePage
-                    products={products}
-                    rfqs={rfqs}
-                    selectedCurrency={selectedCurrency}
-                    onSelectProduct={handleSelectProduct}
-                    onOpenStorefront={handleOpenStorefront}
-                    onContactSupplier={handleContactSupplier}
-                    onOpenCreateRfq={handleOpenCreateRfq}
-                    onNavigate={handleNavigate}
-                    onOpenLiveTool={handleOpenLiveTool}
-                    onSelectRfq={(rfq) => {
-                      setSelectedRfqId(rfq.id);
-                      setSelectedRfqForModal(rfq);
-                    }}
-                    onNavigateToCategory={(cat, sub) => {
-                      setCatalogCategory(cat || 'ALL');
-                      setCatalogSearch(sub || '');
-                      setActiveView('PRODUCT_DIRECTORY');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onNavigateToSuppliers={(sector) => {
-                      if (sector !== undefined) {
-                        setCatalogSearch(sector);
-                      }
-                      setActiveView('SUPPLIERS_DIRECTORY');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onNavigateToBuyers={(query) => {
-                      if (query !== undefined) {
-                        setCatalogSearch(query);
-                      }
-                      setActiveView('BUYERS_DIRECTORY');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onNavigateToRfqs={(query) => {
-                      if (query !== undefined) {
-                        setCatalogSearch(query);
-                      }
-                      setActiveView('BUY_LEADS');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    isLoadingProducts={isLoadingInitialData && products.length === 0}
-                    currentUser={currentUser}
-                    onOpenRegisterFree={handleOpenRegisterFree}
-                    onSelectCountry={handleOpenCountryHub}
-                  />
-                );
-
               case 'ABOUT_US':
                 return <AboutUs onNavigate={handleNavigate} />;
               case 'TRUST_SAFETY':
@@ -3456,6 +3406,7 @@ const MainApp: React.FC = () => {
                     initialSlug={selectedBlogSlug}
                     onSlugChange={(slug) => setSelectedBlogSlug(slug)}
                     onOpenBuyOrders={() => handleNavigate('BUY_LEADS')}
+                    isAdmin={Boolean(isAdmin)}
                   />
                 );
 

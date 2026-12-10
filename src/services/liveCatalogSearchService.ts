@@ -3,6 +3,11 @@ import { resolveRealisticB2bMoq } from '../utils/b2bTradeSanitizer';
 import { MOCK_PRODUCTS } from '../data/mockData';
 import { productImageManagerService } from './productImageManagerService';
 import { isGenericOrPlaceholderImageUrl, isMismatchedProductImageUrl } from '../utils/imageUrlUtils';
+import {
+  VISUALLY_VERIFIED_BUYER_IMAGE_POOLS,
+  detectBuyerVisualSector,
+  isCleanVerifiedBuyerBannerUrl
+} from '../utils/buyerVisualsAndMetrics';
 import bulkTradeHeroImg from '../assets/images/b2b_bulk_trade_hero_1795156798871.webp';
 import factoryMachineryHeroImg from '../assets/images/b2b_factory_machinery_hero_1795156798466.webp';
 import globalLogisticsHeroImg from '../assets/images/b2b_global_logistics_hero_1795156803921.webp';
@@ -15,23 +20,63 @@ const BUNDLED_CATALOG_FALLBACKS = [
   defaultCatalogImg
 ];
 
-const CURATED_DISK_COMMODITY_IMAGES: Array<{ pattern: RegExp; urls: string[] }> = [
+const CURATED_DISK_COMMODITY_IMAGES: Array<{ pattern: RegExp; urls: readonly string[] }> = [
   {
-    pattern: /\b(?:en\s*590|en590|ulsd|diesel|gas\s*oil|automotive\s*diesel|gasoil)\b/i,
-    urls: [
-      '/assets/uploads/Ultra-Low-Sulfur-Automotive-Diesel-Fuel-EN590-10PP-1794155038530.webp',
-      '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg',
-      '/assets/uploads/auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a-1795597255881.jpg',
-      '/assets/uploads/auto-automotive-diesel-fuel-en-590-10pp-d4152d507b-1795351587699.webp',
-      '/assets/uploads/auto-automotive-diesel-fuel-590-7dcf9ede6689-1795411864302.webp',
-      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-249dc454be31.webp',
-      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-6cac7882373c.jpg',
-      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-eccbdde49c37.webp',
-      '/assets/uploads/trade-heaven-automotive-diesel-fuel-en590-10ppm-u-feef7a8704dd.webp',
-      '/assets/uploads/trade-heaven-bulk-crude-oil-en590-diesel-and-lpg-80ca2e942695.webp',
-      '/assets/uploads/auto-refinery-en590-diesel-jet-494d2057d1de-1795596877020.webp'
-    ]
+    pattern: /\b(?:en\s*-?\s*590|en590|ulsd|diesel|gas\s*oil|automotive\s*diesel|gasoil)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.en590_diesel
+  },
+  {
+    pattern: /\b(?:jet\s*-?\s*a\s*-?\s*1|jp\s*-?\s*54|aviation\s*fuel|aviation\s*kerosene|turbine\s*fuel)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.aviation_fuel
+  },
+  {
+    pattern: /\b(?:crude\s*oil|petroleum|refinery|bitumen|lng|lpg|lubricant|mazut|espo)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.petroleum_crude
+  },
+  {
+    pattern: /\b(?:coal|anthracite|coking|briquette)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.coal
+  },
+  {
+    pattern: /\b(?:solar|photovoltaic|pv\s*module|inverter|renewable|lithium|ess\s*battery)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.solar_renewable
+  },
+  {
+    pattern: /\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|jelly)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.jam_spreads
+  },
+  {
+    pattern: /\b(?:rice|basmati|sugar|wheat|grain|coffee|cocoa|spice|vanilla|cashew|nut|agro|agri|food|honey|sauce|juice|fruit|chocolate|snack|butter|cheese|milk)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.agro_food
+  },
+  {
+    pattern: /\b(?:copper|cathode|millberry|steel|stainless|aluminum|aluminium|titanium|alloy|metal|ingot|billet|coil|rebar)\b/i,
+    urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.copper_metal
   }
+];
+
+const REJECTED_CATALOG_UPLOAD_PATTERNS: RegExp[] = [
+  /auto-refinery-en590-diesel-jet-494d2057d1de/i,
+  /cat-en590-diesel-10ppm-fuel-3a8ee6673ceb/i,
+  /auto-en590-diesel-10ppm-fuel-edc87800bda4/i,
+  /auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a/i,
+  /auto-automotive-diesel-fuel-en-590-10pp-d4152d507b/i,
+  /auto-automotive-diesel-fuel-590-7dcf9ede6689/i,
+  /auto-diesel-fuel-oil-319b5de9c01a/i,
+  /auto-diesel-fuel-oil-135e5b2b2966/i,
+  /auto-diesel-fuel-oil-tank-38bbfdd6d5c6/i,
+  /auto-diesel-fuel-oil-tank-86a013b06229/i,
+  /auto-lukarco-specialty-en590-espo/i,
+  /auto-aviation-turbine-fuel-jet-fuel-a-1-5a56f0d8bd53/i,
+  /auto-aviation-turbine-jet-fuel-193d5d06edfd/i,
+  /auto-bulk-espo-blend-crude-oil/i,
+  /auto-electrolytic-copper-cathodes-37b361f18603/i,
+  /auto-electrolytic-copper-cathodes-e301175d11f4/i,
+  /auto-solar-lithium-ess-battery-packs-4ce4dac7034c/i,
+  /auto-mini-excavator-3-5-ton-with-rubber-t-43ed1cc8af32/i,
+  /auto-crawler-hydraulic-excavator-4639321ab81a/i,
+  /auto-deformed-reinforcing-steel-rebar-8ea5b6484a5b/i,
+  /cerave|facial-cleanser|moisturizing-cream|fried-chicken|chicken-breast|car-seat/i
 ];
 
 const GENERIC_HINT_STOPWORDS = new Set([
@@ -53,8 +98,13 @@ function isReliableCatalogImgUrl(url?: string | null, contextHint?: string): boo
   const s = String(url || '').trim();
   if (!s) return false;
   if (isGenericOrPlaceholderImageUrl(s)) return false;
+  if (REJECTED_CATALOG_UPLOAD_PATTERNS.some(rx => rx.test(s))) return false;
   if (/unsplash\.com|^\/assets\/images\/|owlsourcing|wp-content|alibaba\.com|annual-contract-monthly|bulk-container-load|vecteezy/i.test(s)) {
     return false;
+  }
+  // Always trust our server-verified re-hosted live Alibaba product/RFQ photos & visually-verified curated photos
+  if (s.startsWith('/assets/uploads/th-live-') || isCleanVerifiedBuyerBannerUrl(s)) {
+    return true;
   }
   if (contextHint && isMismatchedProductImageUrl(s, contextHint)) {
     return false;
@@ -101,6 +151,16 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
     }
   }
 
+  // 0b. Visually-verified sector fallback from buyerVisualsAndMetrics (prevents random unrelated MOCK_PRODUCTS fallback)
+  const detectedSector = detectBuyerVisualSector({ description: lower, companyName: lower });
+  const sectorVerifiedPool = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[detectedSector] || VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.general_trade;
+  const unusedSector = sectorVerifiedPool.filter(isUnused);
+  if (unusedSector.length > 0) {
+    const chosen = unusedSector[Math.abs(index) % unusedSector.length];
+    markUsed(chosen);
+    return chosen;
+  }
+
   // 1. Collect ALL unique token-matched product images from the catalog, scored by strong subject match
   const scoredMatches: Array<{ img: string; score: number }> = [];
   const seenCandidates = new Set<string>();
@@ -139,23 +199,9 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
     return chosen;
   }
 
-  // 2. Collect unique category-diverse verified catalog uploads so each row gets its own distinct non-mismatched image
-  const verifiedUploads: string[] = [];
-  const seenUploads = new Set<string>();
-  for (const p of pool) {
-    const img = p?.images?.[0];
-    const base = canonicalCatalogImgBase(img);
-    if (base && isReliableCatalogImgUrl(img, hint) && !seenUploads.has(base)) {
-      seenUploads.add(base);
-      verifiedUploads.push(img!);
-    }
-  }
-
-  const hintSeed = hashSlug(lower || 'catalog');
-  const seedNum = parseInt(hintSeed.slice(0, 4), 36) || 0;
-  const unusedUploads = verifiedUploads.filter(isUnused);
-  if (unusedUploads.length > 0) {
-    const chosen = unusedUploads[(seedNum + Math.abs(index)) % unusedUploads.length];
+  // 2. Fallback to sector pool (allow reuse before unrelated uploads)
+  if (sectorVerifiedPool.length > 0) {
+    const chosen = sectorVerifiedPool[Math.abs(index) % sectorVerifiedPool.length];
     markUsed(chosen);
     return chosen;
   }
@@ -168,9 +214,9 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
   return chosenFallback;
 }
 
-const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v5';
-const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v4';
-const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v2';
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v7';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v6';
+const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v4';
 
 export interface SavedSearchBundle {
   keyword: string;
@@ -185,12 +231,23 @@ const memorySearchCache = new Map<string, SavedSearchBundle>();
 const memoryProductsMap = new Map<string, Product>();
 const memorySuppliersMap = new Map<string, CompanyProfile>();
 const inFlightLiveFetch = new Map<string, Promise<SavedSearchBundle>>();
+const pendingScheduledKeys = new Set<string>();
 let isHydratedFromStorage = false;
+
+export function isLiveCatalogSearchPending(rawQuery?: string | null): boolean {
+  const normKey = normalizeSearchCacheKey(rawQuery);
+  if (!normKey || normKey.length < 2) return false;
+  return inFlightLiveFetch.has(normKey) || pendingScheduledKeys.has(normKey);
+}
 
 export function normalizeSearchCacheKey(raw?: string | null): string {
   return String(raw || '')
     .toLowerCase()
     .replace(/^(?:search|keyword|query|filter|rfq|find|sector|category)\s*:\s*/i, '')
+    .replace(/\ben\s*-?\s*590\b/gi, 'en590')
+    .replace(/\bjet\s*-?\s*a\s*-?\s*1\b/gi, 'jet a1')
+    .replace(/\bjp\s*-?\s*54\b/gi, 'jp54')
+    .replace(/\bicumsa\s*-?\s*45\b/gi, 'icumsa 45')
     .replace(/[^a-z0-9\s-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -201,7 +258,13 @@ function hydrateFromLocalStorage(): void {
   isHydratedFromStorage = true;
   try {
     localStorage.removeItem('tradeheaven_saved_search_cache_v4');
+    localStorage.removeItem('tradeheaven_saved_search_cache_v5');
+    localStorage.removeItem('tradeheaven_saved_search_cache_v6');
     localStorage.removeItem('tradeheaven_live_saved_products_v3');
+    localStorage.removeItem('tradeheaven_live_saved_products_v4');
+    localStorage.removeItem('tradeheaven_live_saved_products_v5');
+    localStorage.removeItem('tradeheaven_live_saved_suppliers_v2');
+    localStorage.removeItem('tradeheaven_live_saved_suppliers_v3');
   } catch {}
   try {
     const rawBundles = localStorage.getItem(SEARCH_BUNDLE_STORAGE_KEY);
@@ -300,8 +363,8 @@ function inferB2bCategoryAndSubcategory(keyword: string): { category: string; su
   if (/(copper|aluminum|aluminium|steel|iron|zinc|nickel|cathode|ingot|scrap|ore|metal|gold|silver|lithium|cobalt)/i.test(lower)) {
     return { category: 'Metals & Minerals', subCategory: 'Non-Ferrous & Industrial Metals', hsCode: '7403.11' };
   }
-  if (/(rice|wheat|corn|maize|sugar|icumsa|soybean|sunflower|oil|coffee|cocoa|cashew|almond|spice|pepper|cardamom|tea|beef|chicken|poultry|seafood|fish|mango|fruit|garlic|onion|ginger|grain|flour)/i.test(lower)) {
-    return { category: 'Agriculture & Food', subCategory: 'Bulk Agro Commodities & Food', hsCode: '1006.30' };
+  if (/(rice|wheat|corn|maize|sugar|icumsa|soybean|sunflower|edible\s*oil|palm\s*oil|olive\s*oil|coffee|cocoa|cashew|almond|spice|pepper|cardamom|tea|beef|chicken|poultry|seafood|fish|mango|fruit|garlic|onion|ginger|grain|flour|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|confectionery|bakery|snack)/i.test(lower)) {
+    return { category: 'Agriculture & Food', subCategory: 'Bulk Agro Commodities & Food', hsCode: '2007.99' };
   }
   if (/(solar|panel|inverter|battery|generator|genset|transformer|cable|wire|led|pcb|semiconductor|electronic|motor|turbine)/i.test(lower)) {
     return { category: 'Electrical & Renewable Energy', subCategory: 'Power Systems & Solar Equipment', hsCode: '8541.43' };
@@ -635,11 +698,13 @@ function scheduleLiveDiscovery(rawQuery: string): void {
   const normKey = normalizeSearchCacheKey(rawQuery);
   if (!normKey || normKey.length < 3) return;
   latestRequestedLiveKey = normKey;
+  pendingScheduledKeys.add(normKey);
   if (liveDiscoverTimerId !== null) {
     clearTimeout(liveDiscoverTimerId);
   }
   liveDiscoverTimerId = setTimeout(() => {
     liveDiscoverTimerId = null;
+    pendingScheduledKeys.delete(normKey);
     if (latestRequestedLiveKey === normKey) {
       void discoverAndSaveLiveCatalog(rawQuery);
     }
@@ -673,12 +738,21 @@ export function saveSearchBundleToCache(bundle: SavedSearchBundle, persistImmedi
     } else {
       schedulePersistToLocalStorage();
     }
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('tradeheaven_live_catalog_updated', {
+            detail: { keyword: bundle.keyword, normalizedKeyword: bundle.normalizedKeyword }
+          })
+        );
+      } catch {}
+    }
   }
 }
 
 /**
- * Synchronously returns cached or freshly synthesized products & suppliers for any search query
- * in 0ms without synchronous localStorage writes or un-debounced network floods during typing.
+ * Synchronously returns ONLY already-verified cached live products & suppliers for a search query.
+ * NEVER returns unverified fake placeholder cards before live Alibaba verification completes.
  */
 export function getOrCreateInstantSearchBundle(rawQuery: string): SavedSearchBundle | null {
   hydrateFromLocalStorage();
@@ -686,44 +760,46 @@ export function getOrCreateInstantSearchBundle(rawQuery: string): SavedSearchBun
   if (!normKey || normKey.length < 2) return null;
 
   const existing = memorySearchCache.get(normKey);
-  if (existing) {
-    if (!existing.liveFetched) {
-      scheduleLiveDiscovery(rawQuery);
-    }
+  if (existing && existing.liveFetched) {
     return existing;
   }
 
-  const instantBundle = buildInstantSearchBundleForKeyword(rawQuery);
-  memorySearchCache.set(normKey, instantBundle);
   scheduleLiveDiscovery(rawQuery);
-  return instantBundle;
+  return null;
 }
 
 /**
- * Fetches live product & supplier details from the backend (/api/v1/search/live-discover),
+ * Fetches live verified product & supplier details from the backend (/api/v1/search/live-discover),
  * automatically saves them to memory + localStorage for instant second-time searches,
- * and notifies active components without swapping stable images mid-typing.
+ * and notifies active components cleanly.
  */
-export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<SavedSearchBundle | null> {
+export async function discoverAndSaveLiveCatalog(rawQuery: string, page: number = 1): Promise<SavedSearchBundle | null> {
   hydrateFromLocalStorage();
   const normKey = normalizeSearchCacheKey(rawQuery);
   if (!normKey || normKey.length < 2) return null;
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const flightKey = safePage > 1 ? `${normKey}::p${safePage}` : normKey;
 
   const cached = memorySearchCache.get(normKey);
-  if (cached && cached.liveFetched) {
+  if (cached && cached.liveFetched && cached.products.length >= safePage * 6) {
     return cached;
   }
 
-  const existingPromise = inFlightLiveFetch.get(normKey);
+  const existingPromise = inFlightLiveFetch.get(flightKey);
   if (existingPromise) {
     return existingPromise;
   }
 
+  if (safePage === 1) {
+    pendingScheduledKeys.delete(normKey);
+  }
+
   const fetchPromise = (async (): Promise<SavedSearchBundle> => {
     try {
-      const res = await fetch(`/api/v1/search/live-discover?q=${encodeURIComponent(rawQuery.trim())}`, {
+      const pageQuery = safePage > 1 ? `&page=${safePage}` : '';
+      const res = await fetch(`/api/v1/search/live-discover?q=${encodeURIComponent(rawQuery.trim())}${pageQuery}`, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(4500)
+        signal: AbortSignal.timeout(14000)
       });
       if (res.ok) {
         const data = await res.json().catch(() => null);
@@ -751,13 +827,21 @@ export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<Save
             };
           });
 
+          const prevBundle = memorySearchCache.get(normKey);
+          const mergedProductsMap = new Map<string, Product>();
+          for (const p of [...(prevBundle?.products || []), ...stabilizedProducts]) {
+            if (p?.id) mergedProductsMap.set(p.id, p);
+          }
+          const mergedSuppliersMap = new Map<string, CompanyProfile>();
+          for (const s of [...(prevBundle?.suppliers || []), ...(Array.isArray(data.suppliers) ? data.suppliers : [])]) {
+            if (s?.id) mergedSuppliersMap.set(s.id, s);
+          }
+
           const liveBundle: SavedSearchBundle = {
             keyword: rawQuery.trim(),
             normalizedKeyword: normKey,
-            products: stabilizedProducts,
-            suppliers: Array.isArray(data.suppliers) && data.suppliers.length > 0
-              ? data.suppliers
-              : (cached?.suppliers || buildInstantSearchBundleForKeyword(rawQuery).suppliers),
+            products: Array.from(mergedProductsMap.values()),
+            suppliers: Array.from(mergedSuppliersMap.values()),
             liveFetched: true,
             savedAt: Date.now()
           };
@@ -766,19 +850,42 @@ export async function discoverAndSaveLiveCatalog(rawQuery: string): Promise<Save
         }
       }
     } catch {
-      // Fallback to instant bundle
+      // Do not fabricate fake fallback products if live discovery fails
     }
 
-    const fallback = cached || buildInstantSearchBundleForKeyword(rawQuery);
-    fallback.liveFetched = true;
-    saveSearchBundleToCache(fallback);
-    return fallback;
+    const prevBundle = memorySearchCache.get(normKey);
+    if (prevBundle && prevBundle.liveFetched) {
+      return prevBundle;
+    }
+
+    const emptyVerifiedBundle: SavedSearchBundle = {
+      keyword: rawQuery.trim(),
+      normalizedKeyword: normKey,
+      products: [],
+      suppliers: [],
+      liveFetched: true,
+      savedAt: Date.now()
+    };
+    saveSearchBundleToCache(emptyVerifiedBundle);
+    return emptyVerifiedBundle;
   })();
 
-  inFlightLiveFetch.set(normKey, fetchPromise);
+  inFlightLiveFetch.set(flightKey, fetchPromise);
   try {
     return await fetchPromise;
   } finally {
-    inFlightLiveFetch.delete(normKey);
+    inFlightLiveFetch.delete(flightKey);
+    if (safePage === 1) {
+      pendingScheduledKeys.delete(normKey);
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('tradeheaven_live_catalog_updated', {
+            detail: { keyword: rawQuery.trim(), normalizedKeyword: normKey, page: safePage }
+          })
+        );
+      } catch {}
+    }
   }
 }

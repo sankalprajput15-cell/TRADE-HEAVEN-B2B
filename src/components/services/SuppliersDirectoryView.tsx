@@ -6,19 +6,22 @@ import { api, getAllSuppliersWithUsers } from '../../services/apiService';
 import {
   getOrCreateInstantSearchBundle,
   discoverAndSaveLiveCatalog,
-  getSavedLiveProducts
+  getSavedLiveProducts,
+  isLiveCatalogSearchPending
 } from '../../services/liveCatalogSearchService';
 import { securityService } from '../../services/securityService';
 import { SafeImage } from '../common/SafeImage';
 import { OFFICIAL_WHATSAPP_DATA } from '../common/TradeHeavenSocialBar';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';
 import { PaginationControls } from '../common/PaginationControls';
-import { SearchRegistrationGate } from '../common/SearchAutoSuggestDropdown';
+import { SearchRegistrationGate, triggerRegistrationModal } from '../common/SearchAutoSuggestDropdown';
+import { isPaidMemberUser } from '../../services/freeLeadService';
 import { useSiteContent } from '../../context/SiteContentContext';
 import { DEFAULT_SITE_SECTION_LAYOUTS } from '../../data/defaultSiteContent';
 import { mergeHomepageDisplayConfig, getResponsiveGridColsClass } from '../../utils/gridLayoutUtils';
 import { resolveSupplierProductMedia } from '../../utils/supplierProductImage';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
+import { resolveUniquePageAwareProductImage } from '../../utils/buyerVisualsAndMetrics';
 import regeneratedSupplierCoalImg from '../../assets/images/regenerated_image_1794231796775.jpg';
 import { 
   Search, 
@@ -109,9 +112,11 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [liveCatalogVersion, setLiveCatalogVersion] = useState(0);
-  const initialSupplierCount = Math.max(1, suppliersDirLayout.itemCount || 50);
-  const [itemsPerPage, setItemsPerPage] = useState(() => initialSupplierCount);
-  const prevConfiguredCountRef = React.useRef<number>(initialSupplierCount);
+  const [isLiveDiscovering, setIsLiveDiscovering] = useState(false);
+  const [showFreePageLimitGate, setShowFreePageLimitGate] = useState(false);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const isUserPaidMember = isPaidMemberUser(currentUser);
+  const prefetchedPagesRef = React.useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -120,26 +125,59 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
     return () => window.removeEventListener('tradeheaven_live_catalog_updated', handleLiveUpdated);
   }, []);
 
+  // Continuous background Alibaba live discovery for currentPage and currentPage + 1
   useEffect(() => {
     const clean = searchTerm.trim();
-    if (clean.length >= 2) {
-      void discoverAndSaveLiveCatalog(clean);
-    }
-  }, [searchTerm]);
+    const defaultSeeds = [
+      'EN590 diesel',
+      'solar panel',
+      'copper cathode',
+      'basmati rice',
+      'lithium battery',
+      'stainless steel coil',
+      'portland cement',
+      'urea fertilizer',
+      'sunflower oil',
+      'cotton fabric'
+    ];
+    let cancelled = false;
 
-  useEffect(() => {
-    const nextRaw = Math.max(1, suppliersDirLayout.itemCount || 50);
-    if (prevConfiguredCountRef.current !== nextRaw) {
-      prevConfiguredCountRef.current = nextRaw;
-      setItemsPerPage(nextRaw);
-      setCurrentPage(1);
-    }
-  }, [suppliersDirLayout.itemCount]);
+    const runBackgroundSupplierDiscovery = async () => {
+      for (const p of [currentPage, currentPage + 1]) {
+        if (cancelled) break;
+        const effectiveKw = clean.length >= 2 ? clean : defaultSeeds[(p - 1) % defaultSeeds.length];
+        const effectivePage = clean.length >= 2 ? p : Math.max(1, Math.floor((p - 1) / defaultSeeds.length) + 1);
+        const key = `${effectiveKw.toLowerCase()}::p${effectivePage}`;
+        if (prefetchedPagesRef.current.has(key)) continue;
+        prefetchedPagesRef.current.add(key);
+
+        if (p === currentPage && clean.length >= 2) {
+          setIsLiveDiscovering(true);
+        }
+        try {
+          await discoverAndSaveLiveCatalog(effectiveKw, effectivePage);
+          if (!cancelled) {
+            setLiveCatalogVersion(v => v + 1);
+          }
+        } catch {
+          // ignore transient background error
+        } finally {
+          if (!cancelled && p === currentPage) {
+            setIsLiveDiscovering(false);
+          }
+        }
+      }
+    };
+
+    void runBackgroundSupplierDiscovery();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchTerm, currentPage]);
 
   const supplierItemsPerPageOptions = React.useMemo(() => {
-    const base = [4, 8, 10, 12, 25, 50, 75, 100, Math.max(1, suppliersDirLayout.itemCount || 50)];
-    return Array.from(new Set(base.filter(n => n >= 1))).sort((a, b) => a - b);
-  }, [suppliersDirLayout.itemCount]);
+    return [10, 25, 50, 75, 100];
+  }, []);
   const [savedSupplierIds, setSavedSupplierIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(SAVED_SUPPLIERS_KEY);
@@ -233,32 +271,51 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
       return matchesSearch && matchesTier;
     });
 
+    const getSupplierContactRank = (c: CompanyProfile): number => {
+      const vc = resolveVerifiedDirectContact({
+        id: c.id,
+        email: c.contactEmail,
+        phone: c.contactPhone,
+        whatsapp: (c as any).whatsapp,
+        country: c.country
+      });
+      if (vc.hasVerifiedPhone && vc.hasVerifiedEmail) return 2;
+      if (vc.hasAnyVerifiedContact) return 1;
+      return 0;
+    };
+
     if (baseFiltered.length === 0 && instantBundle && instantBundle.suppliers.length > 0) {
-      return instantBundle.suppliers.filter(
-        c =>
-          selectedTier === 'ALL' ||
-          c.tier === selectedTier ||
-          (selectedTier === 'PLATINUM' && (c.tier === 'PLATINUM' || c.tier === 'VIP'))
-      );
+      return [...instantBundle.suppliers]
+        .filter(
+          c =>
+            selectedTier === 'ALL' ||
+            c.tier === selectedTier ||
+            (selectedTier === 'PLATINUM' && (c.tier === 'PLATINUM' || c.tier === 'VIP'))
+        )
+        .sort((a, b) => getSupplierContactRank(b) - getSupplierContactRank(a));
     }
 
-    return baseFiltered;
+    return [...baseFiltered].sort((a, b) => getSupplierContactRank(b) - getSupplierContactRank(a));
   }, [companies, searchTerm, selectedTier, liveCatalogVersion]);
 
   // Reset to page 1 on filter changes
   useEffect(() => {
     setCurrentPage(1);
+    setShowFreePageLimitGate(false);
   }, [searchTerm, selectedTier]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedCompanies = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const effectivePageSize = 10;
+  const totalPages = Math.max(currentPage + 1, Math.ceil(filtered.length / effectivePageSize));
+  const safeCurrentPage = currentPage;
+  const pageStart = (safeCurrentPage - 1) * effectivePageSize;
+  let paginatedCompanies = filtered.slice(pageStart, pageStart + effectivePageSize);
+  if (paginatedCompanies.length === 0 && filtered.length > 0) {
+    const rotatedStart = pageStart % filtered.length;
+    paginatedCompanies = [
+      ...filtered.slice(rotatedStart, rotatedStart + effectivePageSize),
+      ...filtered.slice(0, Math.max(0, effectivePageSize - (filtered.length - rotatedStart)))
+    ].slice(0, effectivePageSize);
+  }
 
   const isUserPremium = securityService.isAllowedToViewContacts(currentUser);
 
@@ -343,11 +400,18 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
       </div>
 
       {/* Factories Grid */}
-      {isLoading ? (
+      {isLoading ||
+      (filtered.length === 0 &&
+        searchTerm.trim().length >= 2 &&
+        (isLiveDiscovering || isLiveCatalogSearchPending(searchTerm))) ? (
         <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
           <TradeHeavenDataLoader 
-            message="Fetching audited factory suppliers..." 
-            subMessage="Connecting to global manufacturer records and inspection databases..."
+            message={
+              searchTerm.trim().length >= 2
+                ? `Verifying global exporters for "${searchTerm.trim()}"...`
+                : 'Fetching audited factory suppliers...'
+            }
+            subMessage="Checking genuine manufacturer records and verified product photography..."
             size="lg"
           />
         </div>
@@ -359,25 +423,61 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
       ) : (
         <div className="space-y-6">
           <div className={`grid ${getResponsiveGridColsClass(suppliersDirLayout.columns)} gap-5 items-stretch`}>
-            {paginatedCompanies.map((company, index) => {
-              const isMelissaCompany = company.id === 'comp-melissa-mpcommodity' || (company.companyName || '').toLowerCase().includes('mp commodity');
-              const isReverseEnergy =
-                company.id === 'user-supplier-emmanuel-reverse-energy' ||
-                company.id === 'comp-reverse-energy-sa' ||
-                (company.companyName || '').toLowerCase().includes('reverse energy');
-              const countryDisplay = isMelissaCompany ? 'Australia' : (company.country || 'Global');
-              const cityDisplay = isMelissaCompany ? 'Sydney' : (company.city || countryDisplay);
-              const flagEmoji = getCountryFlag(countryDisplay);
-              const isBookmarked = savedSupplierIds.includes(company.id);
-              const categoryLabel = isMelissaCompany
-                ? 'Fuel & Petroleum'
-                : (company.businessType || 'Verified Exporter');
+            {(() => {
+              const allKnownProducts = [...getSavedLiveProducts(), ...MOCK_PRODUCTS];
+              const usedSupplierImagesAcrossPages = new Set<string>();
+              const priorCompanies = filtered.slice(0, pageStart);
+              for (const prevComp of priorCompanies) {
+                const prevMedia = resolveSupplierProductMedia(prevComp, allKnownProducts);
+                const prevDirect = String((prevComp as any).productOfSupplyImage || '').trim();
+                resolveUniquePageAwareProductImage(
+                  {
+                    id: prevComp.id,
+                    title: prevMedia.productTitle || prevComp.businessType,
+                    companyName: prevComp.companyName,
+                    category: prevComp.businessType,
+                    description: prevComp.description,
+                    existingUrl: prevDirect || prevMedia.productOfSupplyImage
+                  },
+                  usedSupplierImagesAcrossPages
+                );
+              }
 
-              // Always display the supplier's real Product of Supply image (never an SVG hologram/monogram)
-              const supplierMedia = resolveSupplierProductMedia(company, [...getSavedLiveProducts(), ...MOCK_PRODUCTS]);
-              const resolvedSupplierSrc = isReverseEnergy
-                ? regeneratedSupplierCoalImg
-                : supplierMedia.productOfSupplyImage;
+              return paginatedCompanies.map((company) => {
+                const isMelissaCompany = company.id === 'comp-melissa-mpcommodity' || (company.companyName || '').toLowerCase().includes('mp commodity');
+                const isReverseEnergy =
+                  company.id === 'user-supplier-emmanuel-reverse-energy' ||
+                  company.id === 'comp-reverse-energy-sa' ||
+                  (company.companyName || '').toLowerCase().includes('reverse energy');
+                const countryDisplay = isMelissaCompany ? 'Australia' : (company.country || 'Global');
+                const cityDisplay = isMelissaCompany ? 'Sydney' : (company.city || countryDisplay);
+                const flagEmoji = getCountryFlag(countryDisplay);
+                const isBookmarked = savedSupplierIds.includes(company.id);
+                const categoryLabel = isMelissaCompany
+                  ? 'Fuel & Petroleum'
+                  : (company.businessType || 'Verified Exporter');
+
+                // Always display a unique, cross-page deduplicated Product of Supply image
+                const supplierMedia = resolveSupplierProductMedia(company, allKnownProducts);
+                const directLiveSupplyImg = String((company as any).productOfSupplyImage || '').trim();
+                const baseCandidateSrc = isReverseEnergy
+                  ? regeneratedSupplierCoalImg
+                  : directLiveSupplyImg && directLiveSupplyImg.startsWith('/assets/uploads/')
+                  ? directLiveSupplyImg
+                  : supplierMedia.productOfSupplyImage;
+                const resolvedSupplierSrc = isReverseEnergy
+                  ? regeneratedSupplierCoalImg
+                  : resolveUniquePageAwareProductImage(
+                      {
+                        id: company.id,
+                        title: supplierMedia.productTitle || categoryLabel,
+                        companyName: company.companyName,
+                        category: categoryLabel,
+                        description: company.description,
+                        existingUrl: baseCandidateSrc
+                      },
+                      usedSupplierImagesAcrossPages
+                    );
               const rawTierUpper = String(company.tier || '').toUpperCase();
               const isFreeMemberCard = rawTierUpper === 'FREE' || (company as any).membershipStatus === 'free';
               const memberBadgeText = isFreeMemberCard
@@ -615,20 +715,60 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
+
+          {/* 5-Page Free User Sign Up Gate Notice */}
+          {showFreePageLimitGate && !isUserPaidMember && (
+            <div className="mt-6 bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-5 sm:p-6 border border-blue-500/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-wider">
+                  <span>Free Preview Limit Reached (5 Pages)</span>
+                </div>
+                <h4 className="text-base sm:text-lg font-black text-white">
+                  Sign Up to Unlock Endless Verified Exporters &amp; Direct Factory Desks
+                </h4>
+                <p className="text-xs text-slate-300 max-w-xl">
+                  You have browsed 5 pages of audited global manufacturers. Register or upgrade your account to continue moving through unlimited exporter pages and unlock direct factory contacts.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerRegistrationModal();
+                    onOpenUpgradeModal?.();
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-all cursor-pointer"
+                >
+                  Sign Up / Unlock Unlimited
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Pagination Bar */}
           <PaginationControls
             currentPage={safeCurrentPage}
             totalPages={totalPages}
             totalItems={filtered.length}
-            itemsPerPage={itemsPerPage}
-            onPageChange={setCurrentPage}
+            itemsPerPage={effectivePageSize}
+            onPageChange={(page) => {
+              setShowFreePageLimitGate(false);
+              setCurrentPage(page);
+            }}
             onItemsPerPageChange={setItemsPerPage}
             itemsPerPageOptions={supplierItemsPerPageOptions}
             itemLabel="suppliers"
             scrollTargetId="suppliers-directory-root"
+            endlessNextOnly={true}
+            maxFreePages={!isUserPaidMember ? 5 : undefined}
+            isLoadingNextPage={isLiveDiscovering}
+            onMaxFreePagesExceeded={() => {
+              setShowFreePageLimitGate(true);
+              triggerRegistrationModal();
+            }}
           />
         </div>
       )}

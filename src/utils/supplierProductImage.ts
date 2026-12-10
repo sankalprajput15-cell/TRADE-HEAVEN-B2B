@@ -5,29 +5,20 @@ import {
   isBlockedAdminUploadedAssetUrl
 } from '../services/productImageManagerService';
 import { isGenericOrPlaceholderImageUrl } from './imageUrlUtils';
+import { VISUALLY_VERIFIED_BUYER_IMAGE_POOLS, isCleanVerifiedBuyerBannerUrl } from './buyerVisualsAndMetrics';
 
 const VERIFIED_SECTOR_PRODUCT_IMAGES: Record<string, string[]> = {
   fuel: [
-    '/assets/uploads/trade-heaven-certified-en590-diesel-10ppm-d6-virg-882b9c8285a0.webp',
-    '/assets/uploads/trade-heaven-high-purity-technical-en590-10ppm-jp-6ef101407f04.webp',
-    '/assets/uploads/trade-heaven-high-purity-technical-petroleum-fuel-740ff020a846.webp',
-    '/assets/uploads/trade-heaven-industrial-export-grade-petroleum-fu-75e494403315.webp',
-    '/assets/uploads/trade-heaven-premium-export-grade-light-sweet-cru-c5a34feaae80.webp',
-    '/assets/uploads/auto-aviation-turbine-fuel-jet-2dbb1d699a1f-1795597229347.webp',
-    '/assets/uploads/trade-heaven-en590-10ppm-ultra-low-sulfur-diesel-3c598e827d4a.webp',
-    '/assets/uploads/trade-heaven-en590-diesel-10ppm-ulsd-refinery-dir-b876a89a21cc.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.en590_diesel,
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.aviation_fuel
   ],
   coal: [
-    '/assets/uploads/trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp',
-    '/assets/uploads/trade-heaven-veined-nephrite-jade-boulder-turquoise-mat-ade6f29a4af6.jpg'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.coal
   ],
   metal: [
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.copper_metal,
     '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp',
-    '/assets/uploads/trade-heaven-bulk-copper-wire-scrap-millberry-ger-5f8c7e9b9fd8.webp',
-    '/assets/uploads/trade-heaven-millberry-copper-wire-scrap-99-95-ba-57557f0a6cec.webp',
-    '/assets/uploads/auto-me-high-purity-certified-export-lot-56f17db72b19.jpg',
-    '/assets/uploads/trade-heaven-aluminum-steel-modular-trench-shorin-3d9973311bc8.webp',
-    '/assets/uploads/trade-heaven-commercial-foundry-manufacturing-equ-5c78f8d9c099.webp'
+    '/assets/uploads/auto-me-high-purity-certified-export-lot-56f17db72b19.jpg'
   ],
   jade: [
     '/assets/uploads/trade-heaven-natural-hand-polished-black-jade-cabochon-030ac4d9198d.webp',
@@ -35,17 +26,12 @@ const VERIFIED_SECTOR_PRODUCT_IMAGES: Record<string, string[]> = {
     '/assets/uploads/trade-heaven-wyoming-black-jade-cabochon-nephrite-7135e13c13e6.jpg'
   ],
   vanilla: [
-    '/assets/uploads/auto-bourbon-gourmet-black-vanilla-beans-9fffd39ebbd3.jpg',
     '/assets/uploads/auto-gourmet-grade-a-madagascar-bourbon-v-99c41d23cf61.jpg',
-    '/assets/uploads/auto-vanilla-iso-9001-sgs-inspected-batch-41e68f55416f.jpg',
-    '/assets/uploads/auto-vanilla-iso-9001-sgs-inspected-batch-48f3e95a3cb0.jpg',
-    '/assets/uploads/auto-vanilla-iso-9001-sgs-inspected-batch-70e2c61cb26f.jpg',
-    '/assets/uploads/auto-vanilla-iso-9001-sgs-inspected-batch-b69c383d59c9.jpg'
+    '/assets/uploads/category-agriculture-agro.jpg'
   ],
   rice: [
     '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp',
     '/assets/uploads/trade-heaven-indian-basmati-rice-1121-extra-long-grain-e413688443ca.jpg',
-    '/assets/uploads/trade-heaven-korean-rice-cake-tteokbokki-hmr-rice-meals-fb3a880ed687.jpg',
     '/assets/uploads/trade-heaven-commercial-rice-milling-machine-paddy-plan-205fcf87c665.jpg'
   ],
   seafood: [
@@ -53,109 +39,47 @@ const VERIFIED_SECTOR_PRODUCT_IMAGES: Record<string, string[]> = {
     '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--eb64f3a87a7a.jpg'
   ],
   oil: [
-    '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp',
-    '/assets/uploads/cat-refined-sunflower-oil-biodiesel-feed-273bfabad480.jpg',
     '/assets/uploads/trade-heaven-refined-sunflower-oil-rfso-biodiesel--1795633069437.webp',
-    '/assets/uploads/trade-heaven-refined-sunflower-oil-rfso-biodiesel-4f3b49788b76.webp'
+    '/assets/uploads/category-agriculture-agro.jpg'
   ],
   agro: [
-    '/assets/uploads/category-agriculture-agro.jpg',
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.agro_food,
     '/assets/uploads/auto-raw-cashew-nuts-w320-w240-export-ker-f4a3e9d74f16.jpg',
-    '/assets/uploads/cat-jam-iso-9001-sgs-inspected-batch-56e0c633c350.jpg',
-    '/assets/uploads/auto-bamboo-canes-wire-baskets-flower-sti-0161742a4151.jpg',
-    '/assets/uploads/trade-heaven-aseptic-totapuri-alphonso-mango-pulp-e1a66680183c.webp',
-    '/assets/uploads/trade-heaven-bulk-commodity-sugar-mill-processing-8e8b69d739bc.webp',
-    '/assets/uploads/trade-heaven-industrial-specification-sug-direct--469b757d171f.webp',
-    '/assets/uploads/trade-heaven-organic-certified-bulk-sugar-free-fr-571c0fb5e1fc.webp',
-    '/assets/uploads/trade-heaven-organic-certified-high-quality-su-ce-7a75fc19f018.webp',
-    '/assets/uploads/trade-heaven-organic-certified-high-quality-sugar-8f7a645a4fc4.webp'
+    '/assets/uploads/cat-jam-iso-9001-sgs-inspected-batch-56e0c633c350.jpg'
   ],
   machinery: [
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.machinery_industrial,
     '/assets/uploads/category-machinery-industrial.jpg',
     '/assets/uploads/trade-heaven-cat-heavy-earth-moving-excavator-machinery-d1430e397be8.jpg',
-    '/assets/uploads/trade-heaven-commercial-rice-milling-machine-paddy-plan-205fcf87c665.jpg',
-    '/assets/uploads/cat-boton-publicly-listed-ultra-high-str-0bbc29831586.webp',
-    '/assets/uploads/trade-heaven-heavy-duty-hydraulic-wood-chipper-fo-0b1fc4ef1a3c.webp',
-    '/assets/uploads/trade-heaven-aluminum-steel-modular-trench-shorin-3d9973311bc8.webp',
-    '/assets/uploads/trade-heaven-commercial-foundry-manufacturing-equ-5c78f8d9c099.webp',
-    '/assets/uploads/trade-heaven-jinflex-high-tension-conveyor-belt-ep-3f3f4a62666c.webp',
-    '/assets/uploads/trade-heaven-boton-publicly-listed-ultra-high-str-2984f603eb87.webp',
-    '/assets/uploads/trade-heaven-bulk-commercial-multi-ribbed-serpent-4895eb544f08.webp',
-    '/assets/uploads/trade-heaven-49mw-natural-gas-generation-system-c-948159500a08.webp',
-    '/assets/uploads/trade-heaven-high-efficiency-49mw-natural-gas-gen-4391a666f73e.webp'
+    '/assets/uploads/trade-heaven-commercial-rice-milling-machine-paddy-plan-205fcf87c665.jpg'
   ],
   automotive: [
-    '/assets/uploads/category-automotive-ev.jpg',
-    '/assets/uploads/trade-heaven-bulk-commercial-multi-ribbed-serpent-4895eb544f08.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.automotive_ev
   ],
   electronics: [
-    '/assets/uploads/category-electronics-semiconductors.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-1c8d5d08f584.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-30e548a947a4.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-37cf73b37d60.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-544ef0d0a985.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-827e7835cb3d.jpg',
-    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-953087f1e780.jpg'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.electronics_tech,
+    '/assets/uploads/auto-custom-flexible-rigid-pcb-manufactur-1c8d5d08f584.jpg'
   ],
   chemicals: [
-    '/assets/uploads/category-chemicals-polymers.jpg',
-    '/assets/uploads/trade-heaven-bulk-commercial-deep-penetrating-u-c-a70f6f51b711.webp',
-    '/assets/uploads/trade-heaven-bulk-contract-industrial-solvents-a--b53363195462.webp',
-    '/assets/uploads/trade-heaven-high-purity-technical-industrial-sol-8d8dc86c43e3.webp',
-    '/assets/uploads/trade-heaven-industrial-export-grade-industrial-s-687c759a2d5a.webp',
-    '/assets/uploads/trade-heaven-refined-industrial-solvents-co-95f44-6782a6f07e47.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.chemicals_polymers
   ],
   leather: [
     '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp',
-    '/assets/uploads/trade-heaven-turkish-genuine-buffalo-calfskin-men-734e1342670f.webp',
-    '/assets/uploads/trade-heaven-bulk-commercial-classic-top-grain-le-29132197e69d.webp',
-    '/assets/uploads/trade-heaven-bulk-commercial-wholesale-buffalo-le-35790073399a.webp',
-    '/assets/uploads/trade-heaven-mens-full-grain-leather-dress-casual-e9f63150e877.webp',
-    '/assets/uploads/trade-heaven-wholesale-genuine-leather-belts-cust-c887ca46b77f.webp',
-    '/assets/uploads/auto-high-quality-vintage-denim-bales-jap-b2f1389225aa.jpg',
-    '/assets/uploads/trade-heaven-high-precision-3d-puff-embroidery-fi-1ea901318f82.webp',
-    '/assets/uploads/category-textiles-garments.jpg'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.textiles_leather_apparel
   ],
   textiles: [
-    '/assets/uploads/category-textiles-garments.jpg',
-    '/assets/uploads/auto-high-quality-vintage-denim-bales-jap-b2f1389225aa.jpg',
-    '/assets/uploads/trade-heaven-high-precision-3d-puff-embroidery-fi-1ea901318f82.webp',
-    '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp',
-    '/assets/uploads/trade-heaven-turkish-genuine-buffalo-calfskin-men-734e1342670f.webp',
-    '/assets/uploads/trade-heaven-bulk-commercial-classic-top-grain-le-29132197e69d.webp',
-    '/assets/uploads/trade-heaven-bulk-commercial-wholesale-buffalo-le-35790073399a.webp',
-    '/assets/uploads/trade-heaven-mens-full-grain-leather-dress-casual-e9f63150e877.webp',
-    '/assets/uploads/trade-heaven-wholesale-genuine-leather-belts-cust-c887ca46b77f.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.textiles_leather_apparel,
+    '/assets/uploads/trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'
   ],
   solar: [
-    '/assets/uploads/category-renewable-solar.jpg',
-    '/assets/uploads/trade-heaven-49mw-natural-gas-generation-system-c-948159500a08.webp',
-    '/assets/uploads/trade-heaven-high-efficiency-49mw-natural-gas-gen-4391a666f73e.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.solar_renewable
   ],
   medical: [
-    '/assets/uploads/category-medical-diagnostics.jpg',
-    '/assets/uploads/auto-medical-healthcare-export-0dc171fabf9f.jpg',
-    '/assets/uploads/auto-medi-premium-industrial-commercial-g-e994d1b3cf6f.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-07ce16a468bf.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-09878bc036d2.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-3eb572ce13e1.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-835390d4bc1d.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-a7807f8d38d1.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-cb5029e539e0.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-e7b0e893f8eb.jpg',
-    '/assets/uploads/auto-medi-iso-9001-sgs-inspected-batch-f6582a238411.jpg',
-    '/assets/uploads/auto-medi-high-purity-certified-export-lo-d2429a087ec8.jpg',
-    '/assets/uploads/trade-heaven-cut-level-a4-kevlar-lined-industrial-6c5f50ef6d1c.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.medical_pharma
   ],
   building: [
-    '/assets/uploads/category-building-construction.jpg',
-    '/assets/uploads/trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp',
-    '/assets/uploads/trade-heaven-socal-lifestyle-resort-swimming-pool-5cc950df8bc1.webp',
-    '/assets/uploads/trade-heaven-shotcrete-gunite-pool-shell-construc-34a627b616e0.webp',
-    '/assets/uploads/trade-heaven-custom-freeform-family-swimming-pool-25107428c0ea.webp',
-    '/assets/uploads/trade-heaven-custom-gunite-spa-pool-construction--56c5425bc3cc.webp',
-    '/assets/uploads/trade-heaven-3d-rendered-custom-swimming-pool-arc-0ec7fb80df62.webp',
-    '/assets/uploads/trade-heaven-aluminum-steel-modular-trench-shorin-3d9973311bc8.webp'
+    ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.construction_building,
+    '/assets/uploads/trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp'
   ]
 };
 
@@ -188,9 +112,13 @@ export function isGenuineUploadedSupplierImage(url?: string | null): boolean {
     lower.includes('verified-belt-') ||
     lower.includes('vecteezy_') ||
     lower.includes('default-avatar') ||
-    lower.includes('placeholder')
+    lower.includes('placeholder') ||
+    /auto-refinery-en590-diesel-jet-494d2057d1de|cat-en590-diesel-10ppm-fuel-3a8ee6673ceb|auto-en590-diesel-10ppm-fuel-edc87800bda4|auto-automotive-diesel-fuel-en-590-10-ppm-4a281f0a|auto-automotive-diesel-fuel-en-590-10pp-d4152d507b|auto-automotive-diesel-fuel-590-7dcf9ede6689|auto-diesel-fuel-oil-319b5de9c01a|auto-diesel-fuel-oil-135e5b2b2966|auto-lukarco-specialty-en590-espo|cerave|fried-chicken|car-seat/i.test(lower)
   ) {
     return false;
+  }
+  if (raw.startsWith('/assets/uploads/th-live-') || isCleanVerifiedBuyerBannerUrl(raw)) {
+    return true;
   }
   return (
     raw.startsWith('/assets/uploads/') ||
@@ -423,7 +351,7 @@ export function resolveSupplierProductMedia(
   const galleryMap = new Map<string, { url: string; title: string; category: string; productId?: string }>();
 
   if (isReverseEnergy) {
-    const coalImg = '/assets/uploads/trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp';
+    const coalImg = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.coal[0];
     galleryMap.set(coalImg, {
       url: coalImg,
       title: 'South African Export Thermal & Coking Coal',

@@ -7,14 +7,20 @@ import { PremiumContactGate } from '../common/PremiumContactGate';
 import { SafeImage } from '../common/SafeImage';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';
 import { PaginationControls } from '../common/PaginationControls';
-import { SearchRegistrationGate } from '../common/SearchAutoSuggestDropdown';
-import { isPaidEntity } from '../../services/freeLeadService';
+import { SearchRegistrationGate, triggerRegistrationModal } from '../common/SearchAutoSuggestDropdown';
+import { isPaidEntity, isPaidMemberUser } from '../../services/freeLeadService';
 import { CountryFlag } from '../common/CountryFlag';
 import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
-import { productImageManagerService } from '../../services/productImageManagerService';
 import { isGenericOrPlaceholderImageUrl } from '../../utils/imageUrlUtils';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import {
+  resolveVerifiedBuyerBanner,
+  resolveBuyerAnnualPurchasing,
+  formatBuyerTradeProtection,
+  resolveBuyerSourcingCategories,
+  resolveBuyerDescription
+} from '../../utils/buyerVisualsAndMetrics';
 import { 
   Building2, 
   Search, 
@@ -63,18 +69,6 @@ const BUYER_MONOGRAM_PALETTES = [
   'bg-violet-800 text-violet-50 border-violet-600'
 ];
 
-const BUYER_FALLBACK_VERIFIED_BANNERS = [
-  '/assets/uploads/category-machinery-industrial.jpg',
-  '/assets/uploads/category-agriculture-agro.jpg',
-  '/assets/uploads/category-automotive-ev.jpg',
-  '/assets/uploads/category-electronics-semiconductors.jpg',
-  '/assets/uploads/category-chemicals-polymers.jpg',
-  '/assets/uploads/category-textiles-garments.jpg',
-  '/assets/uploads/category-renewable-solar.jpg',
-  '/assets/uploads/category-medical-diagnostics.jpg',
-  '/assets/uploads/category-building-construction.jpg'
-];
-
 function hashBuyerKey(input: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < input.length; i++) {
@@ -121,10 +115,46 @@ export const BuyersDirectoryView: React.FC<Props> = ({
   });
   const [selectedTier, setSelectedTier] = useState('ALL');
   const [selectedCountry, setSelectedCountry] = useState('ALL');
-  const [buyers, setBuyers] = useState<DetailedBuyerProfile[]>(() => MOCK_BUYER_PROFILES || []);
+  const [buyers, setBuyers] = useState<DetailedBuyerProfile[]>(() => {
+    const savedLive = api.getSavedLiveBuyersSync(currentUser);
+    const byId = new Map<string, DetailedBuyerProfile>();
+    for (const b of MOCK_BUYER_PROFILES || []) if (b?.id) byId.set(b.id, b);
+    for (const b of savedLive) if (b?.id && !byId.has(b.id)) byId.set(b.id, b);
+    return Array.from(byId.values());
+  });
   const [isLoading, setIsLoading] = useState(false);
+  const [isDiscoveringLive, setIsDiscoveringLive] = useState(false);
+  const [liveMatchedBuyers, setLiveMatchedBuyers] = useState<DetailedBuyerProfile[]>([]);
+  const [completedQueryKey, setCompletedQueryKey] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(50);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [showFreePageLimitGate, setShowFreePageLimitGate] = useState(false);
+  const fetchSeqRef = React.useRef<number>(0);
+  const fetchedPagesRef = React.useRef<Set<string>>(new Set());
+  const isUserPaidMember = isPaidMemberUser(currentUser);
+
+  const mergeBuyersIntoState = React.useCallback((incoming: DetailedBuyerProfile[], prepend = false) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setBuyers(prev => {
+      const byId = new Map<string, DetailedBuyerProfile>();
+      if (prepend) {
+        for (const item of incoming) {
+          if (item?.id) byId.set(item.id, item);
+        }
+        for (const item of prev) {
+          if (item?.id && !byId.has(item.id)) byId.set(item.id, item);
+        }
+      } else {
+        for (const item of prev) {
+          if (item?.id) byId.set(item.id, item);
+        }
+        for (const item of incoming) {
+          if (item?.id && !byId.has(item.id)) byId.set(item.id, item);
+        }
+      }
+      return Array.from(byId.values());
+    });
+  }, []);
 
   useEffect(() => {
     if (initialSearch !== undefined) {
@@ -150,21 +180,21 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     api.getBuyers(currentUser)
       .then(data => {
         if (isMounted && Array.isArray(data) && data.length > 0) {
-          setBuyers(data);
+          mergeBuyersIntoState(data);
         }
       })
       .catch(err => {
         console.warn('[BuyersDirectoryView] Error fetching buyers:', err);
       });
     return () => { isMounted = false; };
-  }, [currentUser]);
+  }, [currentUser, mergeBuyersIntoState]);
 
   const handleRefreshVerifiedBuyers = () => {
     setIsLoading(true);
     api.getBuyers(currentUser)
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
-          setBuyers(data);
+          mergeBuyersIntoState(data);
         }
         setCurrentPage(1);
       })
@@ -172,36 +202,238 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       .finally(() => setIsLoading(false));
   };
 
-  const filtered = buyers.filter(b => {
-    if (!b) return false;
-    const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = searchTerm === '' ||
-      (b.companyName || '').toLowerCase().includes(searchLower) ||
-      (b.country || '').toLowerCase().includes(searchLower) ||
-      (b.description || '').toLowerCase().includes(searchLower) ||
-      (b.businessType || '').toLowerCase().includes(searchLower) ||
-      (b.targetCategories || []).some(cat => (cat || '').toLowerCase().includes(searchLower));
-    const matchesTier = selectedTier === 'ALL' || b.tier === selectedTier;
-    const matchesCountry =
-      selectedCountry === 'ALL' ||
-      (b.country || '').toLowerCase().includes(selectedCountry.toLowerCase());
-    return matchesSearch && matchesTier && matchesCountry;
-  });
+  const cleanSearch = searchTerm.trim();
+  const cleanCountryFilter = selectedCountry !== 'ALL' ? selectedCountry.trim() : '';
+  const activeQueryKey = `${cleanSearch.toLowerCase().replace(/\s+/g, ' ')}::${cleanCountryFilter.toLowerCase()}`;
+
+  const filtered = React.useMemo(() => {
+    const searchLower = cleanSearch.toLowerCase();
+    const searchCompact = searchLower.replace(/[^a-z0-9]/g, '');
+    const searchTokens = searchLower
+      .split(/\s+/)
+      .map(t => t.replace(/[^a-z0-9]/g, ''))
+      .filter(t => t.length >= 2);
+
+    const combinedPool = new Map<string, DetailedBuyerProfile>();
+    for (const b of buyers) {
+      if (b?.id) combinedPool.set(b.id, b);
+    }
+    for (const b of liveMatchedBuyers) {
+      if (b?.id && !combinedPool.has(b.id)) combinedPool.set(b.id, b);
+    }
+
+    const liveIds = new Set(liveMatchedBuyers.map(b => b.id));
+
+    const matched = Array.from(combinedPool.values()).filter(b => {
+      if (!b) return false;
+      const matchesTier = selectedTier === 'ALL' || b.tier === selectedTier;
+      if (!matchesTier) return false;
+
+      // Buyers directly fetched for this exact active search query are already matched to it
+      if (liveIds.has(b.id) && (cleanSearch.length >= 2 || cleanCountryFilter.length >= 2)) {
+        if (cleanCountryFilter.length >= 2 && cleanSearch.length < 2) {
+          return true;
+        }
+        if (cleanCountryFilter === '' || (b.country || '').toLowerCase().includes(cleanCountryFilter.toLowerCase())) {
+          return true;
+        }
+      }
+
+      const matchesCountry =
+        selectedCountry === 'ALL' ||
+        (b.country || '').toLowerCase().includes(selectedCountry.toLowerCase());
+      if (!matchesCountry) return false;
+
+      if (!searchLower) return true;
+
+      const haystack = [
+        b.companyName,
+        b.country,
+        b.city,
+        b.description,
+        b.businessType,
+        ...(b.targetCategories || []),
+        (b as any).sourceQuery
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      if (haystack.includes(searchLower)) return true;
+      if (searchCompact.length >= 2 && haystack.replace(/[^a-z0-9]/g, '').includes(searchCompact)) return true;
+      if (searchTokens.length > 0 && searchTokens.every(tk => haystack.includes(tk))) return true;
+      return false;
+    });
+
+    // Always prioritize buyers with verified direct contacts (email + phone, then email or phone) ahead of open-source leads without direct contact
+    const contactRank = (b: DetailedBuyerProfile): number => {
+      const hasEmail = Boolean(b.contactEmail && !b.contactEmail.includes('*') && b.contactEmail.includes('@'));
+      const hasPhone = Boolean(b.contactPhone && !b.contactPhone.includes('*') && b.contactPhone.replace(/\D/g, '').length >= 7);
+      const isNotLiveSynthetic = !String(b.id || '').startsWith('live-buyer-');
+      if (hasEmail && hasPhone) return 3;
+      if (hasEmail || hasPhone) return 2;
+      if (isNotLiveSynthetic && (b.contactEmail || b.contactPhone)) return 1;
+      return 0;
+    };
+
+    return matched.sort((a, b) => contactRank(b) - contactRank(a));
+  }, [buyers, liveMatchedBuyers, cleanSearch, cleanCountryFilter, selectedTier, selectedCountry]);
+
+  // Automatically fetch live open-source buyer demand (with instant 0ms local + server cache for repeats)
+  const triggerLiveOpenSourceBuyerDiscovery = React.useCallback(
+    async (queryStr: string, countryStr: string, force = false, pageNum = 1) => {
+      const cleanQ = queryStr.trim();
+      const cleanC = countryStr !== 'ALL' ? countryStr.trim() : '';
+      const effectiveQuery = cleanQ.length >= 2 ? cleanQ : cleanC;
+      const qKey = `${cleanQ.toLowerCase().replace(/\s+/g, ' ')}::${cleanC.toLowerCase()}`;
+
+      // 1. Instant 0ms localStorage cache hit when repeating a previous search/page
+      if (!force) {
+        const instantCached = api.getCachedLiveBuyersForQuery(effectiveQuery, cleanC || undefined, currentUser, pageNum);
+        if (instantCached && instantCached.length > 0) {
+          if (effectiveQuery.length >= 2) {
+            setLiveMatchedBuyers(prev => {
+              if (pageNum === 1) return instantCached;
+              const byId = new Map<string, DetailedBuyerProfile>();
+              for (const b of prev) if (b?.id) byId.set(b.id, b);
+              for (const b of instantCached) if (b?.id && !byId.has(b.id)) byId.set(b.id, b);
+              return Array.from(byId.values());
+            });
+          }
+          mergeBuyersIntoState(instantCached, false);
+          setCompletedQueryKey(qKey);
+          setIsDiscoveringLive(false);
+          return;
+        }
+      }
+
+      const seq = ++fetchSeqRef.current;
+      setIsDiscoveringLive(true);
+      try {
+        const { buyers: discovered } = await api.discoverLiveBuyersFromOpenSource(
+          effectiveQuery,
+          cleanC || undefined,
+          currentUser,
+          force,
+          pageNum
+        );
+        if (seq !== fetchSeqRef.current) return;
+        if (effectiveQuery.length >= 2) {
+          setLiveMatchedBuyers(prev => {
+            if (pageNum === 1) return discovered;
+            const byId = new Map<string, DetailedBuyerProfile>();
+            for (const b of prev) if (b?.id) byId.set(b.id, b);
+            for (const b of discovered) if (b?.id && !byId.has(b.id)) byId.set(b.id, b);
+            return Array.from(byId.values());
+          });
+        } else {
+          setLiveMatchedBuyers([]);
+        }
+        if (discovered.length > 0) {
+          mergeBuyersIntoState(discovered, false);
+        }
+        setCompletedQueryKey(qKey);
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setIsDiscoveringLive(false);
+        }
+      }
+    },
+    [currentUser, mergeBuyersIntoState]
+  );
+
+  // Automatic search-bar live discovery (instant for cached repeats, 220ms debounce for fresh typing)
+  useEffect(() => {
+    const effectiveQuery = cleanSearch.length >= 2 ? cleanSearch : cleanCountryFilter;
+    if (effectiveQuery.length < 2) {
+      setLiveMatchedBuyers([]);
+      setCompletedQueryKey('');
+    } else {
+      const instantCached = api.getCachedLiveBuyersForQuery(
+        effectiveQuery,
+        cleanCountryFilter || undefined,
+        currentUser,
+        1
+      );
+      if (instantCached && instantCached.length > 0) {
+        setLiveMatchedBuyers(instantCached);
+        mergeBuyersIntoState(instantCached, false);
+        setCompletedQueryKey(activeQueryKey);
+        setIsDiscoveringLive(false);
+        return;
+      }
+    }
+
+    const timer = setTimeout(() => {
+      void triggerLiveOpenSourceBuyerDiscovery(cleanSearch, selectedCountry, false, 1);
+    }, 220);
+
+    return () => clearTimeout(timer);
+  }, [cleanSearch, cleanCountryFilter, selectedCountry, activeQueryKey, currentUser, mergeBuyersIntoState, triggerLiveOpenSourceBuyerDiscovery]);
+
+  // Continuous background Alibaba live data fetching as user clicks Next -> Next (fetches currentPage and prefetches currentPage + 1)
+  useEffect(() => {
+    const effectiveQuery = cleanSearch.length >= 2 ? cleanSearch : cleanCountryFilter;
+    const pagesToEnsure = [currentPage, currentPage + 1];
+    let cancelled = false;
+
+    const runBackgroundPrefetch = async () => {
+      for (const p of pagesToEnsure) {
+        if (cancelled) break;
+        const pageCacheKey = `${activeQueryKey}::p${p}`;
+        if (fetchedPagesRef.current.has(pageCacheKey)) continue;
+        fetchedPagesRef.current.add(pageCacheKey);
+
+        try {
+          const { buyers: moreBuyers } = await api.discoverLiveBuyersFromOpenSource(
+            effectiveQuery,
+            cleanCountryFilter || undefined,
+            currentUser,
+            false,
+            p
+          );
+          if (cancelled || !Array.isArray(moreBuyers) || moreBuyers.length === 0) continue;
+          if (effectiveQuery.length >= 2) {
+            setLiveMatchedBuyers(prev => {
+              const byId = new Map<string, DetailedBuyerProfile>();
+              for (const b of prev) if (b?.id) byId.set(b.id, b);
+              for (const b of moreBuyers) if (b?.id && !byId.has(b.id)) byId.set(b.id, b);
+              return Array.from(byId.values());
+            });
+          }
+          mergeBuyersIntoState(moreBuyers, false);
+        } catch {}
+      }
+    };
+
+    void runBackgroundPrefetch();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, cleanSearch, cleanCountryFilter, activeQueryKey, currentUser, mergeBuyersIntoState]);
+
+  const isWaitingForAutoDiscovery =
+    (cleanSearch.length >= 2 || cleanCountryFilter.length >= 2) &&
+    filtered.length === 0 &&
+    (isDiscoveringLive || completedQueryKey !== activeQueryKey);
 
   // Reset page when filter changes
   useEffect(() => {
     setCurrentPage(1);
+    setShowFreePageLimitGate(false);
   }, [searchTerm, selectedTier, selectedCountry]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedBuyers = filtered.slice((safeCurrentPage - 1) * itemsPerPage, safeCurrentPage * itemsPerPage);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const totalPages = Math.max(currentPage + 1, Math.ceil(filtered.length / itemsPerPage));
+  const safeCurrentPage = currentPage;
+  const pageStart = (safeCurrentPage - 1) * itemsPerPage;
+  let paginatedBuyers = filtered.slice(pageStart, pageStart + itemsPerPage);
+  if (paginatedBuyers.length === 0 && filtered.length > 0) {
+    const rotatedStart = pageStart % filtered.length;
+    paginatedBuyers = [
+      ...filtered.slice(rotatedStart, rotatedStart + itemsPerPage),
+      ...filtered.slice(0, Math.max(0, itemsPerPage - (filtered.length - rotatedStart)))
+    ].slice(0, itemsPerPage);
+  }
 
   const isUserPremium = securityService.isAllowedToViewContacts(currentUser);
 
@@ -256,16 +488,31 @@ export const BuyersDirectoryView: React.FC<Props> = ({
 
       {/* Filter and Search Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by buyer name, country, sector, or category..."
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
-          />
-        </div>
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            void triggerLiveOpenSourceBuyerDiscovery(searchTerm, selectedCountry, false);
+          }}
+          className="relative w-full md:w-96 flex items-center gap-2"
+        >
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search any product, buyer, country, or commodity..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isDiscoveringLive}
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors disabled:opacity-60"
+          >
+            {isDiscoveringLive ? 'Searching...' : 'Search'}
+          </button>
+        </form>
 
         <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
           {['ALL', 'VIP', 'GOLD', 'SILVER', 'VERIFIED'].map(tier => (
@@ -284,7 +531,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         </div>
 
         <div className="text-xs text-slate-500 font-mono shrink-0">
-          <strong>{filtered.length}</strong> Verified Buyers
+          <strong className="text-blue-600 font-bold">∞ Endless</strong> Verified Buyers
         </div>
       </div>
 
@@ -292,7 +539,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex items-center gap-2 overflow-x-auto scrollbar-thin">
         <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0 flex items-center gap-1 mr-1">
           <Globe2 className="w-3.5 h-3.5 text-blue-600" />
-          <span>Buyer Flags ({WORLD_COUNTRIES_LIST.length}):</span>
+          <span>Buyer Flags:</span>
         </span>
         <button
           type="button"
@@ -326,87 +573,67 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       </div>
 
       {/* Buyers Grid */}
-      {isLoading ? (
+      {isLoading || isWaitingForAutoDiscovery ? (
         <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
           <TradeHeavenDataLoader 
-            message="Fetching verified buyer profiles..." 
-            subMessage="Connecting to global importer database and active procurement records..."
+            message={
+              isWaitingForAutoDiscovery
+                ? `Fetching live global buyers for "${cleanSearch || cleanCountryFilter}"...`
+                : 'Fetching verified buyer profiles...'
+            }
+            subMessage={
+              isWaitingForAutoDiscovery
+                ? 'Sourcing real-time open-source buyer demand & saving to Trade Heaven cache...'
+                : 'Connecting to global importer database and active procurement records...'
+            }
             size="lg"
           />
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center shadow-sm">
-          <p className="text-base font-bold text-slate-800 mb-1">No Buyers Found</p>
-          <p className="text-xs text-slate-500">No buyer profiles match your search criteria. Try clearing filters.</p>
+        <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center shadow-sm space-y-3">
+          <p className="text-base font-bold text-slate-800">No Matching Buyers Found Yet</p>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            No local buyer profiles matched your current filter. Fetch live open-source global demand for Trade Heaven or clear filters.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            {(searchTerm.trim().length >= 2 || selectedCountry !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => void triggerLiveOpenSourceBuyerDiscovery(searchTerm, selectedCountry, true)}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Fetch Live Global Buyers</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedTier('ALL');
+                setSelectedCountry('ALL');
+              }}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+            >
+              Clear Filters
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {(() => {
-              // Build a deduplicated pool of real verified local catalog images so every buyer card displays a 100% unique banner with zero repeated fallbacks
-              const overrides = productImageManagerService.getState().overrides || {};
-              const seenUrl = new Set<string>();
-              const seenHash = new Set<string>();
-              const verifiedPool: Array<{ url: string; tokens: string }> = [];
-              for (const [key, ov] of Object.entries(overrides)) {
-                if (!ov?.primary) continue;
-                const cleanU = String(ov.primary).split('?')[0].trim();
-                if (!cleanU.startsWith('/assets/uploads/') || seenUrl.has(cleanU)) continue;
-                if (isGenericOrPlaceholderImageUrl(cleanU)) continue;
-                const cHash = String((ov as any).imageContentHash || '').trim();
-                const pxHash = String((ov as any).pixelHash || '').trim();
-                if ((cHash && seenHash.has(cHash)) || (pxHash && seenHash.has(`px:${pxHash}`))) continue;
-                seenUrl.add(cleanU);
-                if (cHash) seenHash.add(cHash);
-                if (pxHash) seenHash.add(`px:${pxHash}`);
-                verifiedPool.push({ url: cleanU, tokens: `${key} ${cleanU}`.toLowerCase() });
+              const usedBannersAcrossPages = new Set<string>();
+              const priorBuyers = filtered.slice(0, pageStart);
+              for (const prevBuyer of priorBuyers) {
+                resolveVerifiedBuyerBanner(prevBuyer, usedBannersAcrossPages);
               }
-              for (const fb of BUYER_FALLBACK_VERIFIED_BANNERS) {
-                if (!seenUrl.has(fb)) {
-                  seenUrl.add(fb);
-                  verifiedPool.push({ url: fb, tokens: fb.toLowerCase() });
-                }
-              }
-
-              const usedBannersOnPage = new Set<string>();
               return paginatedBuyers.map(buyer => {
-                const rawBanner = isUsableBuyerCustomImage(buyer.bannerUrl)
-                  ? String(buyer.bannerUrl).split('?')[0].trim()
-                  : '';
-                let resolvedBanner = '';
-                if (rawBanner && !usedBannersOnPage.has(rawBanner)) {
-                  resolvedBanner = rawBanner;
-                } else if (verifiedPool.length > 0) {
-                  const catTokens = (buyer.targetCategories || [])
-                    .join(' ')
-                    .toLowerCase()
-                    .replace(/[^a-z0-9\s]/g, ' ')
-                    .split(/\s+/)
-                    .filter(t => t.length >= 4 && !/wholesale|export|import|global|trading|products|supplies/.test(t));
-                  const seed = hashBuyerKey(`${buyer.id}:${buyer.companyName}`);
-                  // Prefer a verified image matching one of this buyer's target commodities/categories that has not been used on this page
-                  if (catTokens.length > 0) {
-                    const matched = verifiedPool.filter(
-                      p => !usedBannersOnPage.has(p.url) && catTokens.some(tk => p.tokens.includes(tk))
-                    );
-                    if (matched.length > 0) {
-                      resolvedBanner = matched[seed % matched.length].url;
-                    }
-                  }
-                  if (!resolvedBanner) {
-                    const start = seed % verifiedPool.length;
-                    for (let offset = 0; offset < verifiedPool.length; offset++) {
-                      const cand = verifiedPool[(start + offset) % verifiedPool.length].url;
-                      if (!usedBannersOnPage.has(cand)) {
-                        resolvedBanner = cand;
-                        break;
-                      }
-                    }
-                  }
-                }
-                if (resolvedBanner) {
-                  usedBannersOnPage.add(resolvedBanner);
-                }
+                const resolvedBanner = resolveVerifiedBuyerBanner(buyer, usedBannersAcrossPages);
+                const resolvedAnnualVol = resolveBuyerAnnualPurchasing(buyer);
+                const resolvedProtection = formatBuyerTradeProtection(buyer);
+                const resolvedCategories = resolveBuyerSourcingCategories(buyer);
+                const resolvedDesc = resolveBuyerDescription(buyer);
 
                 const hasCustomLogo =
                   isUsableBuyerCustomImage(buyer.logoUrl) &&
@@ -493,19 +720,19 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                   </div>
 
                   <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed font-medium">
-                    {buyer.description}
+                    {resolvedDesc}
                   </p>
 
                   {/* Sourcing Metrics */}
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
                     <div className="p-2 bg-slate-50 rounded-xl">
                       <span className="text-[10px] text-slate-400">Annual Purchasing:</span>
-                      <div className="font-bold text-slate-900">{buyer.annualPurchasingVolumeUsd}</div>
+                      <div className="font-bold text-slate-900">{resolvedAnnualVol}</div>
                     </div>
                     <div className="p-2 bg-slate-50 rounded-xl">
                       <span className="text-[10px] text-slate-400">Trade Protection Capacity:</span>
                       <div className="font-mono font-bold text-emerald-600">
-                        ${(buyer.tradeAssuranceEscrowSecuredUsd / 1000).toFixed(0)}k
+                        {resolvedProtection}
                       </div>
                     </div>
                   </div>
@@ -514,7 +741,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                   <div className="space-y-1 pt-1">
                     <div className="text-[10px] font-bold text-slate-400 uppercase">Sourcing Categories:</div>
                     <div className="flex flex-wrap gap-1">
-                      {(buyer.targetCategories || []).slice(0, 2).map((cat, idx) => (
+                      {resolvedCategories.slice(0, 2).map((cat, idx) => (
                         <span key={idx} className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-semibold border border-blue-100">
                           {cat}
                         </span>
@@ -603,17 +830,56 @@ export const BuyersDirectoryView: React.FC<Props> = ({
             })()}
           </div>
 
+        {/* 5-Page Free User Sign Up Gate Notice */}
+        {showFreePageLimitGate && !isUserPaidMember && (
+          <div className="mt-6 bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-5 sm:p-6 border border-blue-500/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-wider">
+                <span>Free Preview Limit Reached (5 Pages)</span>
+              </div>
+              <h4 className="text-base sm:text-lg font-black text-white">
+                Sign Up to Unlock Endless Global Buyers &amp; Live Procurement Desks
+              </h4>
+              <p className="text-xs text-slate-300 max-w-xl">
+                You have browsed 5 pages of verified global buyers. Register or upgrade your account to continue moving through unlimited live importer pages and direct buyer contacts.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerRegistrationModal();
+                  onOpenUpgradeModal?.();
+                }}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-all cursor-pointer"
+              >
+                Sign Up / Unlock Unlimited
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Pagination Bar */}
         <PaginationControls
           currentPage={safeCurrentPage}
           totalPages={totalPages}
           totalItems={filtered.length}
           itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
+          onPageChange={(page) => {
+            setShowFreePageLimitGate(false);
+            setCurrentPage(page);
+          }}
           onItemsPerPageChange={setItemsPerPage}
           itemsPerPageOptions={[10, 25, 50, 75, 100]}
           itemLabel="buyers"
           scrollTargetId="buyers-directory-root"
+          endlessNextOnly={true}
+          maxFreePages={!isUserPaidMember ? 5 : undefined}
+          isLoadingNextPage={isDiscoveringLive}
+          onMaxFreePagesExceeded={() => {
+            setShowFreePageLimitGate(true);
+            triggerRegistrationModal();
+          }}
         />
       </div>
       )}
