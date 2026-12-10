@@ -15,24 +15,6 @@
     "avatarUrl": ""
   },
   {
-    "id": "user-buyer-themax0098",
-    "email": "themax0098@gmail.com",
-    "passwordHash": "TradeHeaven@2026",
-    "name": "Max (themax0098)",
-    "role": "BUYER",
-    "companyName": "Enterprise Trading Firm",
-    "country": "Global",
-    "status": "ACTIVE",
-    "isVerified": true,
-    "isPremium": false,
-    "membershipStatus": "paid",
-    "tier": "Verified Supplier",
-    "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
-    "login_otp_code": null,
-    "login_otp_expiry": null,
-    "login_otp_attempts": 0
-  },
-  {
     "id": "user-admin-root",
     "email": "yr943334@gmail.com",
     "passwordHash": "OTP_ONLY_ADMIN_AUTH_REQUIRED",

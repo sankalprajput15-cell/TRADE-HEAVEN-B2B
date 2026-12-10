@@ -2220,21 +2220,6 @@ function saveDeletedUsersRegistry() {
 
 const DEFAULT_SERVER_USERS: ServerUserRecord[] = [
   {
-    id: 'user-buyer-themax0098',
-    email: 'themax0098@gmail.com',
-    passwordHash: 'TradeHeaven@2026',
-    name: 'Max (themax0098)',
-    role: 'BUYER',
-    companyName: 'Enterprise Trading Firm',
-    country: 'Global',
-    status: 'ACTIVE',
-    isVerified: true,
-    isPremium: false,
-    membershipStatus: 'paid',
-    tier: 'Verified Supplier',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
-  },
-  {
     id: 'user-admin-root',
     email: 'yr943334@gmail.com',
     passwordHash: 'OTP_ONLY_ADMIN_AUTH_REQUIRED',
@@ -2477,7 +2462,7 @@ function loadServerUsersFromDisk(): ServerUserRecord[] {
     if (!seenEmails.has(emailKey) && !seenIds.has(def.id)) {
       seenEmails.add(emailKey);
       seenIds.add(def.id);
-      if (emailKey === 'mjohnson@atlanticpowerequip.com' || emailKey === 'themax0098@gmail.com') {
+      if (emailKey === 'mjohnson@atlanticpowerequip.com') {
         combined.unshift({ ...def, email: emailKey });
       } else {
         combined.push({ ...def, email: emailKey });
@@ -8207,6 +8192,12 @@ app.post('/api/v1/auth/register', (req, res) => {
     avatarUrl: ''
   };
 
+  // Clear any prior deleted-user flag for this email so fresh registration is immediately visible in Admin
+  if (serverDeletedUsersRegistry.emails.has(cleanEmail)) {
+    serverDeletedUsersRegistry.emails.delete(cleanEmail);
+    saveDeletedUsersRegistry();
+  }
+
   serverUsersStore.unshift(newRecord);
   saveServerUsersToDisk();
   const token = generateServerJwt(newRecord);
@@ -11909,6 +11900,85 @@ app.get('/api.php', async (req, res) => {
     return res.json({ success: false, message: 'User not found' });
   }
 
+  if (action === 'lookup_user' || action === 'check_user') {
+    const queryEmail = normalizeRecipientEmail(String(req.query.email || req.body?.email || ''));
+    const queryId = String(req.query.id || req.body?.id || '').trim();
+    if (!queryEmail && !queryId) {
+      return res.status(400).json({
+        status: 'error',
+        success: false,
+        message: 'Please provide an email address or user ID to check in the database.'
+      });
+    }
+    const localMatched = serverUsersStore.find(
+      u => (queryEmail && normalizeRecipientEmail(u.email) === queryEmail) || (queryId && u.id === queryId)
+    );
+    const inDeleted = Boolean(
+      (queryEmail && serverDeletedUsersRegistry.emails.has(queryEmail)) ||
+      (queryId && serverDeletedUsersRegistry.ids.has(queryId))
+    );
+    const deletionLog = (serverDeletedUsersRegistry.logs || []).find(
+      l =>
+        (queryEmail && String(l.deletedUserEmail || '').toLowerCase().trim() === queryEmail) ||
+        (queryId && String(l.deletedUserId || '').trim() === queryId)
+    ) || null;
+
+    let upstreamLookup: any = null;
+    if (LIVE_UPSTREAM_PROXY_ENABLED) {
+      try {
+        const targetUrl = new URL(LIVE_TRADEHEAVEN_API_URL);
+        targetUrl.searchParams.set('action', 'lookup_user');
+        if (queryEmail) targetUrl.searchParams.set('email', queryEmail);
+        if (queryId) targetUrl.searchParams.set('id', queryId);
+        const upRes = await executeUpstreamHttpRequest(targetUrl.toString(), 'GET', { Accept: 'application/json' }, undefined, 6000);
+        if (upRes.status >= 200 && upRes.status < 300) {
+          upstreamLookup = JSON.parse(upRes.body.toString('utf-8'));
+        }
+      } catch {}
+    }
+
+    const existsLocal = Boolean(localMatched);
+    const existsUpstream = Boolean(upstreamLookup?.exists);
+    const exists = existsLocal || existsUpstream;
+    const primaryUser = localMatched
+      ? {
+          id: localMatched.id,
+          name: localMatched.name,
+          email: localMatched.email,
+          role: localMatched.role,
+          companyName: localMatched.companyName,
+          country: localMatched.country,
+          phone: localMatched.phone || '',
+          status: localMatched.status || 'ACTIVE',
+          tier: localMatched.tier || 'FREE',
+          membershipStatus: localMatched.membershipStatus || 'free',
+          isVerified: Boolean(localMatched.isVerified),
+          isPremium: Boolean(localMatched.isPremium)
+        }
+      : (upstreamLookup?.user || null);
+
+    return res.json({
+      status: 'success',
+      success: true,
+      query: queryEmail || queryId,
+      exists,
+      canRegister: !exists,
+      wasDeleted: inDeleted || Boolean(upstreamLookup?.wasDeleted),
+      sources: {
+        serverStore: existsLocal,
+        mysql: Boolean(upstreamLookup?.sources?.mysql),
+        usersStoreJson: Boolean(upstreamLookup?.sources?.usersStoreJson),
+        seedRegistry: Boolean(upstreamLookup?.sources?.seedRegistry),
+        deletedRegistry: inDeleted || Boolean(upstreamLookup?.sources?.deletedRegistry)
+      },
+      user: primaryUser,
+      deletionLog: deletionLog || upstreamLookup?.deletionLog || null,
+      message: exists
+        ? 'Account found in database. Delete it first if you want this email to register fresh as a new user.'
+        : 'No active account found in database for this email — available for brand-new registration.'
+    });
+  }
+
   if (action === 'get_content' || action === 'site_content' || action === 'get_homepage_config' || action === 'homepage_config') {
     void pullNewerSiteContentFromLiveServer();
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -12655,6 +12725,12 @@ app.post('/api.php', async (req, res) => {
       tier: resolvedRole === 'SUPPLIER' ? 'SILVER' : 'FREE',
       avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
     };
+
+    // Clear any prior deleted-user flag so fresh registration is immediately visible in Admin
+    if (serverDeletedUsersRegistry.emails.has(cleanEmail)) {
+      serverDeletedUsersRegistry.emails.delete(cleanEmail);
+      saveDeletedUsersRegistry();
+    }
 
     serverUsersStore.unshift(newRecord);
     saveServerUsersToDisk();
@@ -13588,6 +13664,20 @@ Message: ${formattedInquiry.message}`
       `User account permanently deleted from database: ${deletedRecord?.name || logEntry.deletedUserName || targetId} (${deletedRecord?.email || targetEmail}) by ${logEntry.deletedByAdminName} (${logEntry.deletedByAdminEmail}).`,
       'SUCCESS'
     );
+    if (LIVE_UPSTREAM_PROXY_ENABLED) {
+      try {
+        const targetUrl = new URL(LIVE_TRADEHEAVEN_API_URL);
+        targetUrl.searchParams.set('action', 'delete_user');
+        const payloadBuf = Buffer.from(JSON.stringify({ id: targetId, email: targetEmail, permanent: true }), 'utf-8');
+        executeUpstreamHttpRequest(
+          targetUrl.toString(),
+          'POST',
+          { 'Content-Type': 'application/json', 'Content-Length': String(payloadBuf.length) },
+          payloadBuf,
+          8000
+        ).catch(() => {});
+      } catch {}
+    }
     return res.json({
       success: true,
       status: 'success',
@@ -14585,7 +14675,84 @@ app.post('/api/v1/chat/process-unseen-alerts', async (req, res) => {
   return res.json({ status: 'success', success: true, data: summary });
 });
 
-// Dedicated Admin Users CRUD endpoints (/api/admin/users, /api/admin/users/create, /api/admin/users/delete, /api/admin/user-deletion-logs)
+// Dedicated Admin Users CRUD endpoints (/api/admin/users, /api/admin/users/lookup, /api/admin/users/create, /api/admin/users/delete, /api/admin/user-deletion-logs)
+app.get('/api/admin/users/lookup', async (req, res) => {
+  const queryEmail = normalizeRecipientEmail(String(req.query.email || ''));
+  const queryId = String(req.query.id || '').trim();
+  if (!queryEmail && !queryId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide an email address or user ID to check in the database.'
+    });
+  }
+  const localMatched = serverUsersStore.find(
+    u => (queryEmail && normalizeRecipientEmail(u.email) === queryEmail) || (queryId && u.id === queryId)
+  );
+  const inDeleted = Boolean(
+    (queryEmail && serverDeletedUsersRegistry.emails.has(queryEmail)) ||
+    (queryId && serverDeletedUsersRegistry.ids.has(queryId))
+  );
+  const deletionLog = (serverDeletedUsersRegistry.logs || []).find(
+    l =>
+      (queryEmail && String(l.deletedUserEmail || '').toLowerCase().trim() === queryEmail) ||
+      (queryId && String(l.deletedUserId || '').trim() === queryId)
+  ) || null;
+
+  let upstreamLookup: any = null;
+  if (LIVE_UPSTREAM_PROXY_ENABLED) {
+    try {
+      const targetUrl = new URL(LIVE_TRADEHEAVEN_API_URL);
+      targetUrl.searchParams.set('action', 'lookup_user');
+      if (queryEmail) targetUrl.searchParams.set('email', queryEmail);
+      if (queryId) targetUrl.searchParams.set('id', queryId);
+      const upRes = await executeUpstreamHttpRequest(targetUrl.toString(), 'GET', { Accept: 'application/json' }, undefined, 6000);
+      if (upRes.status >= 200 && upRes.status < 300) {
+        upstreamLookup = JSON.parse(upRes.body.toString('utf-8'));
+      }
+    } catch {}
+  }
+
+  const existsLocal = Boolean(localMatched);
+  const existsUpstream = Boolean(upstreamLookup?.exists);
+  const exists = existsLocal || existsUpstream;
+  const primaryUser = localMatched
+    ? {
+        id: localMatched.id,
+        name: localMatched.name,
+        email: localMatched.email,
+        role: localMatched.role,
+        companyName: localMatched.companyName,
+        country: localMatched.country,
+        phone: localMatched.phone || '',
+        status: localMatched.status || 'ACTIVE',
+        tier: localMatched.tier || 'FREE',
+        membershipStatus: localMatched.membershipStatus || 'free',
+        isVerified: Boolean(localMatched.isVerified),
+        isPremium: Boolean(localMatched.isPremium)
+      }
+    : (upstreamLookup?.user || null);
+
+  return res.json({
+    success: true,
+    query: queryEmail || queryId,
+    exists,
+    canRegister: !exists,
+    wasDeleted: inDeleted || Boolean(upstreamLookup?.wasDeleted),
+    sources: {
+      serverStore: existsLocal,
+      mysql: Boolean(upstreamLookup?.sources?.mysql),
+      usersStoreJson: Boolean(upstreamLookup?.sources?.usersStoreJson),
+      seedRegistry: Boolean(upstreamLookup?.sources?.seedRegistry),
+      deletedRegistry: inDeleted || Boolean(upstreamLookup?.sources?.deletedRegistry)
+    },
+    user: primaryUser,
+    deletionLog: deletionLog || upstreamLookup?.deletionLog || null,
+    message: exists
+      ? 'Account found in database. Delete it first if you want this email to register fresh as a new user.'
+      : 'No active account found in database for this email — available for brand-new registration.'
+  });
+});
+
 app.get('/api/admin/users', (_req, res) => {
   return res.json({
     success: true,
@@ -14776,6 +14943,20 @@ app.post('/api/admin/users/delete', (req, res) => {
     `User permanently deleted from database: ${deletedRecord?.name || logEntry.deletedUserName || targetId} (${deletedRecord?.email || targetEmail}) by ${logEntry.deletedByAdminName} (${logEntry.deletedByAdminEmail}).`,
     'SUCCESS'
   );
+  if (LIVE_UPSTREAM_PROXY_ENABLED) {
+    try {
+      const targetUrl = new URL(LIVE_TRADEHEAVEN_API_URL);
+      targetUrl.searchParams.set('action', 'delete_user');
+      const payloadBuf = Buffer.from(JSON.stringify({ id: targetId, email: targetEmail, permanent: true }), 'utf-8');
+      executeUpstreamHttpRequest(
+        targetUrl.toString(),
+        'POST',
+        { 'Content-Type': 'application/json', 'Content-Length': String(payloadBuf.length) },
+        payloadBuf,
+        8000
+      ).catch(() => {});
+    } catch {}
+  }
   return res.json({
     success: true,
     deletedId: targetId,
@@ -14813,6 +14994,20 @@ app.delete('/api/admin/users/:id', (req, res) => {
     `User permanently deleted from database: ${deletedRecord?.name || logEntry.deletedUserName || targetId} (${deletedRecord?.email || targetEmail}) by ${logEntry.deletedByAdminName} (${logEntry.deletedByAdminEmail}).`,
     'SUCCESS'
   );
+  if (LIVE_UPSTREAM_PROXY_ENABLED) {
+    try {
+      const targetUrl = new URL(LIVE_TRADEHEAVEN_API_URL);
+      targetUrl.searchParams.set('action', 'delete_user');
+      const payloadBuf = Buffer.from(JSON.stringify({ id: targetId, email: targetEmail, permanent: true }), 'utf-8');
+      executeUpstreamHttpRequest(
+        targetUrl.toString(),
+        'POST',
+        { 'Content-Type': 'application/json', 'Content-Length': String(payloadBuf.length) },
+        payloadBuf,
+        8000
+      ).catch(() => {});
+    } catch {}
+  }
   return res.json({
     success: true,
     deletedId: targetId,

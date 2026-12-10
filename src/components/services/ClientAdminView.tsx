@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Currency, PaymentTerms, AuthUser, UserRole, MembershipStatus, AccountStatus, SecurityAuditLog } from '../../types';
 import { CURRENCY_RATES } from '../../data/mockData';
-import { api, getPermanentlyDeletedUsers, getUserDeletionLogs, getDeletedProductIdsSet } from '../../services/apiService';
+import { api, getPermanentlyDeletedUsers, unmarkUserPermanentlyDeleted, getUserDeletionLogs, getDeletedProductIdsSet } from '../../services/apiService';
 import { UserDeletionLogModule } from '../admin/UserDeletionLogModule';
 import { useAuth, isStrictVerifiedRootAdmin } from '../../context/AuthContext';
 import { securityService } from '../../services/securityService';
@@ -51,7 +51,8 @@ import {
   Mail,
   Loader2,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Database
 } from 'lucide-react';
 import { CompanyEmailHistorySection } from '../admin/CompanyEmailHistorySection';
 
@@ -120,6 +121,10 @@ export const ClientAdminView: React.FC<Props> = ({
   const [deletionReason, setDeletionReason] = useState('Administrative compliance & database cleanup');
   const [isDeletingUserPermanently, setIsDeletingUserPermanently] = useState(false);
   const [deletionLogsCount, setDeletionLogsCount] = useState<number>(() => getUserDeletionLogs().length);
+  const [dbLookupQuery, setDbLookupQuery] = useState('');
+  const [dbLookupLoading, setDbLookupLoading] = useState(false);
+  const [dbLookupDeleting, setDbLookupDeleting] = useState(false);
+  const [dbLookupResult, setDbLookupResult] = useState<Awaited<ReturnType<typeof bigrockApi.lookupUserInDatabase>> | null>(null);
   const [usersList, setUsersList] = useState<AuthUser[]>(() => {
     const deleted = getPermanentlyDeletedUsers();
     const initial: AuthUser[] = [
@@ -138,19 +143,6 @@ export const ClientAdminView: React.FC<Props> = ({
         tier: 'Basic Plan' as any,
         plan: 'Basic Plan (CAT Earth Moving Machines & Generators Supplier)',
         avatarUrl: ''
-      },
-      {
-        id: 'user-buyer-themax0098',
-        name: 'Max (themax0098)',
-        email: 'themax0098@gmail.com',
-        companyName: 'Enterprise Trading Firm',
-        country: 'Global',
-        role: 'BUYER',
-        status: 'ACTIVE',
-        isVerified: true,
-        isPremium: false,
-        membershipStatus: 'verified',
-        tier: 'Verified Supplier' as any
       }
     ];
     return initial.filter(u => !deleted.ids.has(u.id) && !deleted.emails.has(u.email.toLowerCase().trim()));
@@ -239,7 +231,7 @@ export const ClientAdminView: React.FC<Props> = ({
       ] = await Promise.all([
         bigrockApi.fetchInquiries(),
         api.getAllUsers(effectiveAdminUser),
-        bigrockApi.fetchUsers(),
+        bigrockApi.fetchUsers(true),
         bigrockApi.fetchListings(),
         bigrockApi.fetchFaqs(),
         bigrockApi.fetchSiteSettings()
@@ -251,11 +243,14 @@ export const ClientAdminView: React.FC<Props> = ({
       const seenIds = new Set<string>();
       const permanentlyDeleted = getPermanentlyDeletedUsers();
 
-      const pushUniqueUser = (u: AuthUser) => {
+      const pushUniqueUser = (u: AuthUser, isAuthoritativeLive = false) => {
         if (!u || !u.email) return;
         const emailLower = u.email.toLowerCase().trim();
         const uid = String(u.id || `user-${emailLower}`);
-        if (permanentlyDeleted.emails.has(emailLower) || permanentlyDeleted.ids.has(uid)) return;
+        if (!isAuthoritativeLive && (permanentlyDeleted.emails.has(emailLower) || permanentlyDeleted.ids.has(uid))) return;
+        if (isAuthoritativeLive) {
+          unmarkUserPermanentlyDeleted(uid, emailLower);
+        }
         if (seenEmails.has(emailLower) || seenIds.has(uid)) return;
         seenEmails.add(emailLower);
         seenIds.add(uid);
@@ -329,15 +324,15 @@ export const ClientAdminView: React.FC<Props> = ({
       };
 
       // 1. Session-created users first
-      sessionCreatedUsersRef.current.forEach(u => pushUniqueUser(applyTierOverride(u)));
+      sessionCreatedUsersRef.current.forEach(u => pushUniqueUser(applyTierOverride(u), true));
 
       // 2. Authoritative users from api.getAllUsers (synced with /api/admin/users & local admin updates)
-      (usersData || []).forEach(u => pushUniqueUser(applyTierOverride(u)));
+      (usersData || []).forEach(u => pushUniqueUser(applyTierOverride(u), true));
 
-      // 3. Any additional database users from dbUsersData
+      // 3. Any additional live database users from dbUsersData (MySQL + users_store.json)
       (dbUsersData || []).forEach(dbu => {
         if (!dbu || !dbu.email) return;
-        pushUniqueUser(mapDbUserUser(dbu));
+        pushUniqueUser(mapDbUserUser(dbu), true);
       });
 
       function mapDbUserUser(dbu: any): AuthUser {
@@ -813,6 +808,65 @@ export const ClientAdminView: React.FC<Props> = ({
       showToast('error', 'Failed to permanently delete user: ' + (err?.message || 'Unknown error'));
     } finally {
       setIsDeletingUserPermanently(false);
+    }
+  };
+
+  // LIVE DATABASE EMAIL / ACCOUNT LOOKUP
+  const handleCheckUserInDatabase = async (e?: React.FormEvent, overrideQuery?: string) => {
+    if (e) e.preventDefault();
+    const q = (overrideQuery !== undefined ? overrideQuery : dbLookupQuery).trim();
+    if (!q) {
+      showToast('error', 'Enter an email address or User ID to check in the database.');
+      return;
+    }
+    setDbLookupLoading(true);
+    try {
+      const result = await bigrockApi.lookupUserInDatabase(q);
+      setDbLookupResult(result);
+      if (result.exists && result.user?.email) {
+        setUserSearchQuery(result.user.email);
+      }
+    } catch (err: any) {
+      showToast('error', 'Database lookup failed: ' + (err?.message || 'Network error'));
+    } finally {
+      setDbLookupLoading(false);
+    }
+  };
+
+  const handleDeleteLookedUpUser = async () => {
+    const target = dbLookupResult?.user;
+    if (!target || (!target.id && !target.email)) return;
+    setDbLookupDeleting(true);
+    try {
+      await api.adminDeleteUserPermanently(
+        target.id || `user-${target.email}`,
+        target.email,
+        effectiveAdminUser,
+        {
+          deletedUserName: target.name,
+          deletedUserRole: target.role,
+          deletedUserCompany: target.companyName,
+          deletedUserTier: target.tier || target.membershipStatus || 'FREE',
+          deletedUserCountry: target.country,
+          reason: 'Removed via Live Database Lookup to allow fresh registration',
+          deletionSource: 'Admin Live Database Lookup'
+        }
+      );
+      setUsersList(prev =>
+        prev.filter(
+          u =>
+            u.id !== target.id &&
+            (u.email || '').toLowerCase().trim() !== (target.email || '').toLowerCase().trim()
+        )
+      );
+      setDeletionLogsCount(getUserDeletionLogs().length);
+      showToast('success', `✓ Permanently removed ${target.email} from the database. They can now register fresh as a new user.`);
+      await handleCheckUserInDatabase(undefined, target.email);
+      await loadAllData();
+    } catch (err: any) {
+      showToast('error', 'Failed to remove user from database: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setDbLookupDeleting(false);
     }
   };
 
@@ -1463,12 +1517,15 @@ export const ClientAdminView: React.FC<Props> = ({
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
-                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2 flex-wrap">
                   <UserCheck className="w-5 h-5 text-blue-600" />
-                  Registered Accounts (<code className="font-mono text-xs text-blue-600">users</code> table)
+                  <span>Registered Accounts (<code className="font-mono text-xs text-blue-600">users</code> table)</span>
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold">
+                    {usersList.length} Total in Database
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Synchronized with Secure Database database. Toggle user verification, VIP access, and administrative role privileges.
+                  Synchronized live with the backend database. Verify whether any email exists, remove stuck accounts for fresh registration, or update role &amp; tier privileges.
                 </p>
               </div>
 
@@ -1477,7 +1534,7 @@ export const ClientAdminView: React.FC<Props> = ({
                   <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Search by email, name, or role..."
+                    placeholder="Filter table by email, name, or role..."
                     value={userSearchQuery}
                     onChange={e => setUserSearchQuery(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
@@ -1492,6 +1549,128 @@ export const ClientAdminView: React.FC<Props> = ({
                   <span>Add User to Database</span>
                 </button>
               </div>
+            </div>
+
+            {/* Live Database Email / Account Existence Checker */}
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <div>
+                  <div className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
+                    <Database className="w-4 h-4 text-indigo-600" />
+                    <span>Live Database User Check (Check if an email exists or blocks new sign-up)</span>
+                  </div>
+                  <p className="text-[11px] text-indigo-900/80 mt-0.5">
+                    Query the live server database, local JSON user store, and deletion audit registry directly by email or User ID.
+                  </p>
+                </div>
+                <form onSubmit={handleCheckUserInDatabase} className="flex items-center gap-2 w-full md:w-auto">
+                  <input
+                    type="text"
+                    placeholder="Enter email (e.g. user@company.com)"
+                    value={dbLookupQuery}
+                    onChange={e => setDbLookupQuery(e.target.value)}
+                    className="flex-1 md:w-72 bg-white border border-indigo-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-semibold focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={dbLookupLoading}
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                  >
+                    {dbLookupLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                    <span>{dbLookupLoading ? 'Checking...' : 'Check in Database'}</span>
+                  </button>
+                </form>
+              </div>
+
+              {dbLookupResult && (
+                <div
+                  className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                    dbLookupResult.exists
+                      ? 'bg-amber-50 border-amber-300 text-amber-950'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-black">
+                      {dbLookupResult.exists ? (
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      )}
+                      <span>
+                        {dbLookupResult.exists
+                          ? `FOUND IN DATABASE: ${dbLookupResult.query}`
+                          : `NOT IN DATABASE (Available to Register): ${dbLookupResult.query}`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {dbLookupResult.sources?.mysql && (
+                        <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-200 text-[10px] font-bold">
+                          MySQL users table
+                        </span>
+                      )}
+                      {dbLookupResult.sources?.usersStoreJson && (
+                        <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200 text-[10px] font-bold">
+                          users_store.json
+                        </span>
+                      )}
+                      {dbLookupResult.sources?.serverStore && (
+                        <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 text-[10px] font-bold">
+                          Server Store
+                        </span>
+                      )}
+                      {dbLookupResult.sources?.seedRegistry && (
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                          Seed Registry
+                        </span>
+                      )}
+                      {dbLookupResult.wasDeleted && (
+                        <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-200 text-[10px] font-bold">
+                          Previously Deleted
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] opacity-90">{dbLookupResult.message}</p>
+
+                  {dbLookupResult.exists && dbLookupResult.user && (
+                    <div className="bg-white/90 border border-amber-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] flex-1">
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-bold uppercase">Name &amp; Role</div>
+                          <div className="font-bold text-slate-900">
+                            {dbLookupResult.user.name} ({dbLookupResult.user.role})
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-bold uppercase">Company</div>
+                          <div className="font-semibold text-slate-800">{dbLookupResult.user.companyName || '—'}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-bold uppercase">Status &amp; Tier</div>
+                          <div className="font-semibold text-slate-800">
+                            {dbLookupResult.user.status || 'ACTIVE'} • {dbLookupResult.user.tier || 'FREE'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-400 font-bold uppercase">Database UID</div>
+                          <div className="font-mono text-[10px] text-slate-700">{dbLookupResult.user.id}</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={dbLookupDeleting}
+                        onClick={handleDeleteLookedUpUser}
+                        className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{dbLookupDeleting ? 'Deleting...' : 'Delete from Database (Allow New Sign-Up)'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Inline Quick-Add User Bar */}

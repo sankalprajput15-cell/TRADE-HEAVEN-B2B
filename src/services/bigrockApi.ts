@@ -492,7 +492,7 @@ export const bigrockApi = {
     }
   },
 
-  async fetchUsers(): Promise<DbUser[]> {
+  async fetchUsers(forceFresh = false): Promise<DbUser[]> {
     const getDeletedSet = (): { ids: Set<string>; emails: Set<string> } => {
       const ids = new Set<string>();
       const emails = new Set<string>();
@@ -508,26 +508,20 @@ export const bigrockApi = {
     };
     const deleted = getDeletedSet();
 
-    if (cachedUsersData && Date.now() - cachedUsersAt < CLIENT_READ_CACHE_TTL_MS) {
-      return cachedUsersData.filter(u => {
-        const uid = String(u.id || '').trim();
-        const em = String(u.email || '').toLowerCase().trim();
-        return !deleted.ids.has(uid) && !deleted.emails.has(em);
-      });
+    if (!forceFresh && cachedUsersData && Date.now() - cachedUsersAt < CLIENT_READ_CACHE_TTL_MS) {
+      return cachedUsersData;
     }
 
-    if (inFlightUsersPromise) {
-      const shared = await inFlightUsersPromise;
-      return shared.filter(u => {
-        const uid = String(u.id || '').trim();
-        const em = String(u.email || '').toLowerCase().trim();
-        return !deleted.ids.has(uid) && !deleted.emails.has(em);
-      });
+    if (!forceFresh && inFlightUsersPromise) {
+      return await inFlightUsersPromise;
     }
 
     const runUsersFetch = (async (): Promise<DbUser[]> => {
       try {
-        const response = await fetch(`${BIGROCK_API_URL}?action=get_users`);
+        const cacheBust = forceFresh ? `&_t=${Date.now()}` : '';
+        const response = await fetch(`${BIGROCK_API_URL}?action=get_users${cacheBust}`, {
+          cache: forceFresh ? 'no-store' : 'default'
+        });
         if (response.ok) {
           const json = await safeParseJson(response);
           if (json) {
@@ -552,27 +546,10 @@ export const bigrockApi = {
     inFlightUsersPromise = runUsersFetch;
     const liveUsers = await runUsersFetch;
     if (liveUsers.length > 0) {
-      return liveUsers.filter(u => {
-        const uid = String(u.id || '').trim();
-        const em = String(u.email || '').toLowerCase().trim();
-        return !deleted.ids.has(uid) && !deleted.emails.has(em);
-      });
+      return liveUsers;
     }
 
     const fallbackList: DbUser[] = [
-      {
-        id: 'user-buyer-themax0098',
-        name: 'Max (themax0098)',
-        email: 'themax0098@gmail.com',
-        role: 'BUYER',
-        company_name: 'Enterprise Trading Firm',
-        country: 'Global',
-        status: 'ACTIVE',
-        is_verified: true,
-        is_premium: false,
-        membership_status: 'verified',
-        tier: 'Verified Supplier'
-      },
       {
         id: 'user-admin-01',
         name: 'Administrator',
@@ -629,7 +606,85 @@ export const bigrockApi = {
     });
   },
 
+  async lookupUserInDatabase(query: string): Promise<{
+    success: boolean;
+    query: string;
+    exists: boolean;
+    canRegister: boolean;
+    wasDeleted: boolean;
+    sources: {
+      serverStore?: boolean;
+      mysql?: boolean;
+      usersStoreJson?: boolean;
+      seedRegistry?: boolean;
+      deletedRegistry?: boolean;
+    };
+    user: {
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+      companyName?: string;
+      country?: string;
+      phone?: string;
+      status?: string;
+      tier?: string;
+      membershipStatus?: string;
+      isVerified?: boolean;
+      isPremium?: boolean;
+      createdAt?: string;
+    } | null;
+    deletionLog?: any;
+    message: string;
+  }> {
+    const trimmed = String(query || '').trim();
+    const isEmail = trimmed.includes('@');
+    const paramKey = isEmail ? 'email' : 'id';
+    const paramVal = encodeURIComponent(isEmail ? trimmed.toLowerCase() : trimmed);
+
+    const endpoints = [
+      `/api/admin/users/lookup?${paramKey}=${paramVal}&_t=${Date.now()}`,
+      `${BIGROCK_API_URL}?action=lookup_user&${paramKey}=${paramVal}&_t=${Date.now()}`
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
+        if (res.ok) {
+          const json = await safeParseJson(res);
+          if (json && typeof json.exists === 'boolean') {
+            return {
+              success: true,
+              query: json.query || trimmed,
+              exists: Boolean(json.exists),
+              canRegister: Boolean(json.canRegister),
+              wasDeleted: Boolean(json.wasDeleted),
+              sources: json.sources || {},
+              user: json.user || null,
+              deletionLog: json.deletionLog || null,
+              message: json.message || ''
+            };
+          }
+        }
+      } catch {}
+    }
+
+    return {
+      success: false,
+      query: trimmed,
+      exists: false,
+      canRegister: true,
+      wasDeleted: false,
+      sources: {},
+      user: null,
+      deletionLog: null,
+      message: 'Could not reach database lookup endpoint. Please retry.'
+    };
+  },
+
   async upsertUser(user: DbUser): Promise<{ success: boolean; data?: DbUser; error?: string }> {
+    cachedUsersData = null;
+    cachedUsersAt = 0;
     const cleanEmail = String(user.email || '').toLowerCase().trim();
     let uid = user.id ? String(user.id) : '';
 
@@ -710,6 +765,8 @@ export const bigrockApi = {
     email?: string,
     meta?: Record<string, any>
   ): Promise<{ success: boolean; error?: string }> {
+    cachedUsersData = null;
+    cachedUsersAt = 0;
     const cleanId = String(id || '').trim();
     const cleanEmail = String(email || '').toLowerCase().trim();
 

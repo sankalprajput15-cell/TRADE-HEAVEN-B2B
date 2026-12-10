@@ -966,9 +966,24 @@ export const apiClient = {
           token: json.token || rawUser.token
         };
 
-        // Persist newly registered company locally & broadcast event so Homepage & Country Page show it immediately
+        // Persist newly registered company locally, clear any stale local deleted flag, and broadcast events
         try {
           if (typeof window !== 'undefined') {
+            try {
+              const DELETED_KEY = 'th_permanently_deleted_users_v1';
+              const rawDel = window.localStorage.getItem(DELETED_KEY);
+              if (rawDel) {
+                const parsedDel = JSON.parse(rawDel);
+                const nextIds = (Array.isArray(parsedDel.ids) ? parsedDel.ids : []).filter(
+                  (id: string) => String(id).trim() !== normalizedUser.id
+                );
+                const nextEmails = (Array.isArray(parsedDel.emails) ? parsedDel.emails : []).filter(
+                  (em: string) => String(em).toLowerCase().trim() !== cleanEmail
+                );
+                window.localStorage.setItem(DELETED_KEY, JSON.stringify({ ids: nextIds, emails: nextEmails }));
+              }
+            } catch {}
+
             const USERS_STORAGE_KEY = 'th_registered_users_store';
             const existingRaw = window.localStorage.getItem(USERS_STORAGE_KEY);
             const existingMap: Record<string, any> = existingRaw ? JSON.parse(existingRaw) : {};
@@ -977,6 +992,7 @@ export const apiClient = {
               registeredAt: new Date().toISOString()
             };
             window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(existingMap));
+            window.dispatchEvent(new Event('tradeheaven_users_updated'));
             window.dispatchEvent(
               new CustomEvent('th-registered-companies-updated', { detail: { user: normalizedUser } })
             );

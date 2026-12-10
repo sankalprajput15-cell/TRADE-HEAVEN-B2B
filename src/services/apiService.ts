@@ -437,22 +437,6 @@ const MARK_JOHNSON_SUPPLIER_USER: AuthUser = {
   avatarUrl: ''
 };
 
-const THEMAX_BUYER_USER: AuthUser = {
-  id: 'user-buyer-themax0098',
-  name: 'Max (themax0098)',
-  email: 'themax0098@gmail.com',
-  companyName: 'Enterprise Trading Firm',
-  country: 'Global',
-  role: 'BUYER',
-  status: 'ACTIVE',
-  isVerified: true,
-  isPremium: false,
-  membershipStatus: 'verified',
-  tier: 'Verified Supplier' as any,
-  joinedDate: '2026-10-25',
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
-};
-
 const EMMANUEL_REVERSE_ENERGY_USER: AuthUser = {
   id: 'user-supplier-emmanuel-reverse-energy',
   name: 'Emmanuel (Bongani Mbele)',
@@ -493,7 +477,6 @@ const inMemoryCustomUsersMap: Record<string, AuthUser> = {};
 function loadStoredUsers(): Record<string, AuthUser> {
   let base: Record<string, AuthUser> = {
     'user-supplier-mark-johnson': MARK_JOHNSON_SUPPLIER_USER,
-    'user-buyer-themax0098': THEMAX_BUYER_USER,
     'user-supplier-emmanuel-reverse-energy': EMMANUEL_REVERSE_ENERGY_USER,
     'user-supplier-lars-blackstone-jade': LARS_BARNHART_BLACKSTONE_JADE_USER,
     ...DEFAULT_USERS,
@@ -542,11 +525,6 @@ function loadStoredUsers(): Record<string, AuthUser> {
         ...RANDY_SUPPLIER_USER,
         ...(parsed['user-supplier-randy'] || {}),
         ...(inMemoryCustomUsersMap['user-supplier-randy'] || {})
-      };
-      base['user-buyer-themax0098'] = {
-        ...THEMAX_BUYER_USER,
-        ...(parsed['user-buyer-themax0098'] || {}),
-        ...(inMemoryCustomUsersMap['user-buyer-themax0098'] || {})
       };
       base['user-supplier-emmanuel-reverse-energy'] = {
         ...EMMANUEL_REVERSE_ENERGY_USER,
@@ -1217,14 +1195,25 @@ export const api = {
             if (log && log.id) recordUserDeletionLog(log);
           });
         }
-        const deletedNow = getPermanentlyDeletedUsers();
+        const serverDeletedEmails = new Set<string>(
+          Array.isArray(srvJson?.deletedEmails)
+            ? srvJson.deletedEmails.map((em: string) => String(em || '').toLowerCase().trim()).filter(Boolean)
+            : []
+        );
+        const serverDeletedIds = new Set<string>(
+          Array.isArray(srvJson?.deletedIds)
+            ? srvJson.deletedIds.map((id: string) => String(id || '').trim()).filter(Boolean)
+            : []
+        );
         const srvList: any[] = Array.isArray(srvJson?.data) ? srvJson.data : [];
         let changed = false;
         for (const srvU of srvList) {
           if (!srvU || !srvU.email) continue;
           const emailLower = String(srvU.email).toLowerCase().trim();
           const srvUid = String(srvU.id || '').trim();
-          if (deletedNow.emails.has(emailLower) || (srvUid && deletedNow.ids.has(srvUid))) continue;
+          if (serverDeletedEmails.has(emailLower) || (srvUid && serverDeletedIds.has(srvUid))) continue;
+          // If the user is actively present in the live database, clear any stale local browser deleted flag
+          unmarkUserPermanentlyDeleted(srvUid, emailLower);
           const existingEntry = Object.entries(activeUsersStore).find(
             ([k, u]) =>
               u &&

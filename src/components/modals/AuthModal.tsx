@@ -761,6 +761,36 @@ export const AuthModal: React.FC<Props> = ({
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
+                {authMode === 'REGISTER' && /already registered|already exists/i.test(error) && (
+                  <div className="pt-1.5 border-t border-rose-200/80 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prefill = (regEmailInputRef.current?.value || regEmail || '').trim();
+                        if (prefill) setEmail(prefill);
+                        setError(null);
+                        setSuccess(null);
+                        setAuthMode('LOGIN');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer transition-colors"
+                    >
+                      Switch to Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prefill = (regEmailInputRef.current?.value || regEmail || '').trim();
+                        if (prefill) setForgotEmail(prefill);
+                        setError(null);
+                        setSuccess(null);
+                        setAuthMode('FORGOT_PASSWORD');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-[11px] cursor-pointer transition-colors"
+                    >
+                      Reset Password
+                    </button>
+                  </div>
+                )}
                 <div className="pt-1.5 border-t border-rose-200/80 flex items-center justify-between gap-2">
                   <span className="text-[11px] text-rose-800 font-medium">Having trouble signing in or receiving OTP?</span>
                   <a

@@ -809,21 +809,6 @@ function getBuiltInSeedAuthUsers() {
             'isVerified' => true,
             'avatarUrl' => '/assets/aistudio/WhatsApp_Image_2026-11-13_at_9.47.17_AM_877217c7.jpeg'
         ],
-        'themax0098@gmail.com' => [
-            'id' => 'user-buyer-themax0098',
-            'name' => 'Max (themax0098)',
-            'email' => 'themax0098@gmail.com',
-            'password_plain' => 'TradeHeaven@2026',
-            'role' => 'BUYER',
-            'companyName' => 'Enterprise Trading Firm',
-            'country' => 'Global',
-            'tier' => 'Verified Supplier',
-            'isPremium' => false,
-            'membershipStatus' => 'paid',
-            'status' => 'ACTIVE',
-            'isVerified' => true,
-            'avatarUrl' => 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
-        ],
         'reverseenergypty@gmail.com' => [
             'id' => 'user-supplier-emmanuel-reverse-energy',
             'name' => 'Emmanuel (Bongani Mbele)',
@@ -859,6 +844,47 @@ function getBuiltInSeedAuthUsers() {
     ];
 }
 
+function getPhpDeletedUsersFilePath() {
+    return __DIR__ . '/deleted_users_store.json';
+}
+
+function loadPhpDeletedUsersRegistry() {
+    $file = getPhpDeletedUsersFilePath();
+    $default = ['ids' => [], 'emails' => [], 'logs' => []];
+    if (!file_exists($file)) return $default;
+    $parsed = json_decode((string)@file_get_contents($file), true);
+    if (!is_array($parsed)) return $default;
+    return [
+        'ids' => array_values(array_unique(array_filter(array_map('strval', is_array($parsed['ids'] ?? null) ? $parsed['ids'] : [])))),
+        'emails' => array_values(array_unique(array_filter(array_map(function($e) { return strtolower(trim((string)$e)); }, is_array($parsed['emails'] ?? null) ? $parsed['emails'] : [])))),
+        'logs' => is_array($parsed['logs'] ?? null) ? array_values($parsed['logs']) : []
+    ];
+}
+
+function savePhpDeletedUsersRegistry($registry) {
+    $file = getPhpDeletedUsersFilePath();
+    @file_put_contents($file, json_encode($registry, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+
+function unmarkPhpUserDeleted($id = '', $email = '') {
+    $cleanId = trim((string)$id);
+    $cleanEmail = strtolower(trim((string)$email));
+    if ($cleanId === '' && $cleanEmail === '') return;
+    $reg = loadPhpDeletedUsersRegistry();
+    $changed = false;
+    if ($cleanId !== '' && in_array($cleanId, $reg['ids'], true)) {
+        $reg['ids'] = array_values(array_filter($reg['ids'], function($v) use ($cleanId) { return $v !== $cleanId; }));
+        $changed = true;
+    }
+    if ($cleanEmail !== '' && in_array($cleanEmail, $reg['emails'], true)) {
+        $reg['emails'] = array_values(array_filter($reg['emails'], function($v) use ($cleanEmail) { return $v !== $cleanEmail; }));
+        $changed = true;
+    }
+    if ($changed) {
+        savePhpDeletedUsersRegistry($reg);
+    }
+}
+
 function findPhpAuthUser($rawEmail, $db_connected, $pdo) {
     $cleanEmail = normalizeAuthEmail($rawEmail);
     if (empty($cleanEmail) || !filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
@@ -867,6 +893,8 @@ function findPhpAuthUser($rawEmail, $db_connected, $pdo) {
 
     $rootAdmins = getAuthorizedRootAdminEmails();
     $isRootAdmin = in_array($cleanEmail, $rootAdmins, true);
+    $deletedReg = loadPhpDeletedUsersRegistry();
+    $isEmailDeleted = in_array($cleanEmail, $deletedReg['emails'], true);
 
     $dbRow = null;
     if ($db_connected && $pdo) {
@@ -888,6 +916,9 @@ function findPhpAuthUser($rawEmail, $db_connected, $pdo) {
 
     $seedMap = getBuiltInSeedAuthUsers();
     $seedRow = $seedMap[$cleanEmail] ?? null;
+    if ($seedRow && !$isRootAdmin && ($isEmailDeleted || in_array((string)($seedRow['id'] ?? ''), $deletedReg['ids'], true))) {
+        $seedRow = null;
+    }
 
     if (!$dbRow && !$localRow && !$seedRow) {
         return null;
@@ -1547,8 +1578,20 @@ if (empty($raw_action) && !empty($route_param)) {
         $raw_action = 'mediation_admin_adjust';
     } elseif (strpos($clean_route, 'mediation/state') !== false) {
         $raw_action = 'mediation_state';
+    } elseif (strpos($clean_route, 'admin/users/lookup') !== false || strpos($clean_route, 'admin/users/check') !== false) {
+        $raw_action = 'lookup_user';
+    } elseif (strpos($clean_route, 'admin/users/delete') !== false) {
+        $raw_action = 'delete_user';
+    } elseif (strpos($clean_route, 'admin/users/create') !== false) {
+        $raw_action = 'upsert_user';
     } elseif (strpos($clean_route, 'admin/users') !== false || strpos($clean_route, 'get-users') !== false) {
-        $raw_action = 'get_users';
+        if ($_SERVER['REQUEST_METHOD'] === 'DELETE') {
+            $raw_action = 'delete_user';
+        } elseif ($_SERVER['REQUEST_METHOD'] === 'PUT' || $_SERVER['REQUEST_METHOD'] === 'POST') {
+            $raw_action = 'upsert_user';
+        } else {
+            $raw_action = 'get_users';
+        }
     } elseif (strpos($clean_route, 'deployment/health') !== false) {
         $raw_action = 'health';
     } else {
@@ -1650,8 +1693,20 @@ if (empty($raw_action)) {
             $raw_action = 'mediation_admin_adjust';
         } elseif (strpos($sub, 'mediation/state') !== false) {
             $raw_action = 'mediation_state';
+        } elseif (strpos($sub, 'admin/users/lookup') !== false || strpos($sub, 'admin/users/check') !== false) {
+            $raw_action = 'lookup_user';
+        } elseif (strpos($sub, 'admin/users/delete') !== false) {
+            $raw_action = 'delete_user';
+        } elseif (strpos($sub, 'admin/users/create') !== false) {
+            $raw_action = 'upsert_user';
         } elseif (strpos($sub, 'admin/users') !== false) {
-            $raw_action = 'get_users';
+            if ($_SERVER['REQUEST_METHOD'] === 'DELETE') {
+                $raw_action = 'delete_user';
+            } elseif ($_SERVER['REQUEST_METHOD'] === 'PUT' || $_SERVER['REQUEST_METHOD'] === 'POST') {
+                $raw_action = 'upsert_user';
+            } else {
+                $raw_action = 'get_users';
+            }
         } else {
             $parts = explode('/', $sub);
             $raw_action = end($parts);
@@ -1999,57 +2054,334 @@ switch ($action) {
     case 'get_users':
     case 'users':
         $users_list = [];
+        $existing_emails = [];
+        $deleted_reg = loadPhpDeletedUsersRegistry();
         if ($db_connected && $pdo) {
             try {
                 $stmt = $pdo->query("SELECT * FROM users ORDER BY id DESC");
                 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 foreach ($rows as $r) {
+                    $em = strtolower(trim((string)($r['email'] ?? '')));
+                    if ($em !== '') $existing_emails[$em] = true;
                     $users_list[] = [
                         'id' => (string)$r['id'],
                         'name' => $r['name'],
                         'email' => $r['email'],
-                        'role' => $r['role'],
+                        'role' => strtoupper((string)($r['role'] ?? 'BUYER')),
                         'companyName' => $r['company_name'] ?? '',
+                        'company_name' => $r['company_name'] ?? '',
                         'country' => $r['country'] ?? 'United States',
                         'phone' => $r['phone'] ?? '',
-                        'status' => $r['status'] ?? 'ACTIVE',
+                        'status' => strtoupper((string)($r['status'] ?? 'ACTIVE')),
                         'isVerified' => !empty($r['is_verified']),
+                        'is_verified' => !empty($r['is_verified']),
                         'isPremium' => !empty($r['is_premium']),
+                        'is_premium' => !empty($r['is_premium']),
                         'membershipStatus' => $r['membership_status'] ?? 'free',
+                        'membership_status' => $r['membership_status'] ?? 'free',
                         'tier' => $r['tier'] ?? 'FREE',
-                        'avatarUrl' => $r['avatar_url'] ?? ''
+                        'avatarUrl' => $r['avatar_url'] ?? '',
+                        'source' => 'mysql'
                     ];
                 }
             } catch (Exception $e) {}
         }
-        $existing_emails = [];
-        foreach ($users_list as $existing_u) {
-            $em = strtolower(trim((string)($existing_u['email'] ?? '')));
-            if ($em !== '') $existing_emails[$em] = true;
+        // Also merge users persisted in users_store.json so self-registered & fallback users are always visible
+        $local_store_users = loadJsonStoreMap(__DIR__ . '/users_store.json');
+        if (is_array($local_store_users)) {
+            foreach (array_reverse($local_store_users) as $lu) {
+                if (!is_array($lu) || empty($lu['email'])) continue;
+                $em = strtolower(trim((string)$lu['email']));
+                if ($em === '' || isset($existing_emails[$em])) continue;
+                $existing_emails[$em] = true;
+                $users_list[] = [
+                    'id' => (string)($lu['id'] ?? ('user-' . md5($em))),
+                    'name' => (string)($lu['name'] ?? explode('@', $em)[0]),
+                    'email' => $em,
+                    'role' => strtoupper((string)($lu['role'] ?? 'BUYER')),
+                    'companyName' => (string)($lu['companyName'] ?? $lu['company_name'] ?? ''),
+                    'company_name' => (string)($lu['companyName'] ?? $lu['company_name'] ?? ''),
+                    'country' => (string)($lu['country'] ?? 'United States'),
+                    'phone' => (string)($lu['phone'] ?? ''),
+                    'status' => strtoupper((string)($lu['status'] ?? 'ACTIVE')),
+                    'isVerified' => isset($lu['isVerified']) ? (bool)$lu['isVerified'] : (!isset($lu['is_verified']) || !empty($lu['is_verified'])),
+                    'is_verified' => isset($lu['isVerified']) ? (bool)$lu['isVerified'] : (!isset($lu['is_verified']) || !empty($lu['is_verified'])),
+                    'isPremium' => !empty($lu['isPremium']) || !empty($lu['is_premium']),
+                    'is_premium' => !empty($lu['isPremium']) || !empty($lu['is_premium']),
+                    'membershipStatus' => (string)($lu['membershipStatus'] ?? $lu['membership_status'] ?? 'free'),
+                    'membership_status' => (string)($lu['membershipStatus'] ?? $lu['membership_status'] ?? 'free'),
+                    'tier' => (string)($lu['tier'] ?? 'FREE'),
+                    'avatarUrl' => (string)($lu['avatarUrl'] ?? $lu['avatar_url'] ?? ''),
+                    'createdAt' => (string)($lu['created_at'] ?? ''),
+                    'source' => 'users_store_json'
+                ];
+            }
         }
         $seedUsers = getBuiltInSeedAuthUsers();
+        $rootAdmins = getAuthorizedRootAdminEmails();
         foreach ($seedUsers as $u) {
             $em = strtolower(trim((string)($u['email'] ?? '')));
+            $uid = (string)($u['id'] ?? '');
             if ($em !== '' && isset($existing_emails[$em])) continue;
+            if (!in_array($em, $rootAdmins, true) && (in_array($em, $deleted_reg['emails'], true) || in_array($uid, $deleted_reg['ids'], true))) {
+                continue;
+            }
             $users_list[] = [
-                'id' => $u['id'],
+                'id' => $uid,
                 'name' => $u['name'],
                 'email' => $u['email'],
                 'role' => $u['role'],
                 'companyName' => $u['companyName'] ?? '',
+                'company_name' => $u['companyName'] ?? '',
                 'country' => $u['country'] ?? 'United States',
                 'status' => $u['status'] ?? 'ACTIVE',
                 'isVerified' => true,
+                'is_verified' => true,
                 'isPremium' => !empty($u['isPremium']),
+                'is_premium' => !empty($u['isPremium']),
                 'membershipStatus' => $u['membershipStatus'] ?? 'paid',
+                'membership_status' => $u['membershipStatus'] ?? 'paid',
                 'tier' => $u['tier'] ?? 'VIP',
-                'avatarUrl' => $u['avatarUrl'] ?? ''
+                'avatarUrl' => $u['avatarUrl'] ?? '',
+                'source' => 'seed'
             ];
         }
         echo json_encode([
             "status" => "success",
             "success" => true,
+            "totalCount" => count($users_list),
+            "deletedIds" => $deleted_reg['ids'],
+            "deletedEmails" => $deleted_reg['emails'],
+            "deletionLogs" => $deleted_reg['logs'],
             "data" => $users_list
+        ]);
+        exit;
+
+    case 'lookup_user':
+    case 'check_user':
+        $query_email = normalizeAuthEmail((string)($_GET['email'] ?? $input['email'] ?? ''));
+        $query_id = trim((string)($_GET['id'] ?? $input['id'] ?? ''));
+        if ($query_email === '' && $query_id === '') {
+            http_response_code(400);
+            echo json_encode([
+                "status" => "error",
+                "success" => false,
+                "message" => "Please provide an email address or user ID to check in the database."
+            ]);
+            exit;
+        }
+        $deleted_reg = loadPhpDeletedUsersRegistry();
+        $in_mysql = false;
+        $mysql_row = null;
+        if ($db_connected && $pdo) {
+            try {
+                if ($query_email !== '') {
+                    $stmt = $pdo->prepare("SELECT id, name, email, role, company_name, phone, country, status, is_verified, is_premium, membership_status, tier, avatar_url FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1");
+                    $stmt->execute([$query_email]);
+                } else {
+                    $stmt = $pdo->prepare("SELECT id, name, email, role, company_name, phone, country, status, is_verified, is_premium, membership_status, tier, avatar_url FROM users WHERE id = ? LIMIT 1");
+                    $stmt->execute([$query_id]);
+                }
+                $fetched = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($fetched) {
+                    $in_mysql = true;
+                    $mysql_row = $fetched;
+                }
+            } catch (Exception $e) {}
+        }
+
+        $in_json = false;
+        $json_row = null;
+        $local_store_users = loadJsonStoreMap(__DIR__ . '/users_store.json');
+        if (is_array($local_store_users)) {
+            foreach ($local_store_users as $lu) {
+                if (!is_array($lu)) continue;
+                $lu_em = normalizeAuthEmail((string)($lu['email'] ?? ''));
+                $lu_id = trim((string)($lu['id'] ?? ''));
+                if (($query_email !== '' && $lu_em === $query_email) || ($query_id !== '' && $lu_id === $query_id)) {
+                    $in_json = true;
+                    $json_row = $lu;
+                }
+            }
+        }
+
+        $in_seed = false;
+        $seed_row = null;
+        $seed_map = getBuiltInSeedAuthUsers();
+        foreach ($seed_map as $sk => $su) {
+            if (($query_email !== '' && $sk === $query_email) || ($query_id !== '' && (string)($su['id'] ?? '') === $query_id)) {
+                $was_del_seed = in_array($sk, $deleted_reg['emails'], true) || in_array((string)($su['id'] ?? ''), $deleted_reg['ids'], true);
+                if (!$was_del_seed || in_array($sk, getAuthorizedRootAdminEmails(), true)) {
+                    $in_seed = true;
+                    $seed_row = $su;
+                }
+            }
+        }
+
+        $in_deleted = ($query_email !== '' && in_array($query_email, $deleted_reg['emails'], true)) ||
+            ($query_id !== '' && in_array($query_id, $deleted_reg['ids'], true));
+        $last_deletion_log = null;
+        foreach ($deleted_reg['logs'] as $dlog) {
+            $dl_em = strtolower(trim((string)($dlog['deletedUserEmail'] ?? '')));
+            $dl_id = trim((string)($dlog['deletedUserId'] ?? ''));
+            if (($query_email !== '' && $dl_em === $query_email) || ($query_id !== '' && $dl_id === $query_id)) {
+                $last_deletion_log = $dlog;
+                break;
+            }
+        }
+
+        $exists = $in_mysql || $in_json || $in_seed;
+        $safe_user = null;
+        if ($exists) {
+            $primary = $mysql_row ?: ($json_row ?: $seed_row);
+            $safe_user = [
+                'id' => (string)($primary['id'] ?? ''),
+                'name' => (string)($primary['name'] ?? ''),
+                'email' => (string)($primary['email'] ?? $query_email),
+                'role' => strtoupper((string)($primary['role'] ?? 'BUYER')),
+                'companyName' => (string)($primary['companyName'] ?? $primary['company_name'] ?? ''),
+                'country' => (string)($primary['country'] ?? ''),
+                'phone' => (string)($primary['phone'] ?? ''),
+                'status' => strtoupper((string)($primary['status'] ?? 'ACTIVE')),
+                'tier' => (string)($primary['tier'] ?? 'FREE'),
+                'membershipStatus' => (string)($primary['membershipStatus'] ?? $primary['membership_status'] ?? 'free'),
+                'isVerified' => isset($primary['isVerified']) ? (bool)$primary['isVerified'] : !empty($primary['is_verified']),
+                'isPremium' => isset($primary['isPremium']) ? (bool)$primary['isPremium'] : !empty($primary['is_premium']),
+                'createdAt' => (string)($primary['created_at'] ?? '')
+            ];
+        }
+        echo json_encode([
+            "status" => "success",
+            "success" => true,
+            "query" => $query_email !== '' ? $query_email : $query_id,
+            "exists" => $exists,
+            "canRegister" => !$exists,
+            "wasDeleted" => $in_deleted,
+            "sources" => [
+                "mysql" => $in_mysql,
+                "usersStoreJson" => $in_json,
+                "seedRegistry" => $in_seed,
+                "deletedRegistry" => $in_deleted
+            ],
+            "user" => $safe_user,
+            "deletionLog" => $last_deletion_log,
+            "message" => $exists
+                ? "Account found in database. Delete it first if you want this email to register fresh as a new user."
+                : "No active account found in database for this email — available for brand-new registration."
+        ]);
+        exit;
+
+    case 'delete_user':
+    case 'permanently_delete_user':
+        $target_id = trim((string)($input['id'] ?? $_GET['id'] ?? ''));
+        $target_email = normalizeAuthEmail((string)($input['email'] ?? $_GET['email'] ?? ''));
+        if ($target_id === '' && $target_email === '') {
+            http_response_code(400);
+            echo json_encode([
+                "status" => "error",
+                "success" => false,
+                "message" => "User ID or email address is required for permanent deletion."
+            ]);
+            exit;
+        }
+        if ($target_email !== '' && in_array($target_email, getAuthorizedRootAdminEmails(), true)) {
+            http_response_code(403);
+            echo json_encode([
+                "status" => "error",
+                "success" => false,
+                "message" => "Root administrator accounts cannot be deleted."
+            ]);
+            exit;
+        }
+
+        $deleted_from_mysql = 0;
+        if ($db_connected && $pdo) {
+            try {
+                if ($target_id !== '' && $target_email !== '') {
+                    $stmtDel = $pdo->prepare("DELETE FROM users WHERE id = ? OR LOWER(TRIM(email)) = ?");
+                    $stmtDel->execute([$target_id, $target_email]);
+                } elseif ($target_email !== '') {
+                    $stmtDel = $pdo->prepare("DELETE FROM users WHERE LOWER(TRIM(email)) = ?");
+                    $stmtDel->execute([$target_email]);
+                } else {
+                    $stmtDel = $pdo->prepare("DELETE FROM users WHERE id = ?");
+                    $stmtDel->execute([$target_id]);
+                }
+                $deleted_from_mysql = $stmtDel->rowCount();
+            } catch (Exception $e) {}
+        }
+
+        $deleted_from_json = 0;
+        $users_store_file = __DIR__ . '/users_store.json';
+        $stored_users = loadJsonStoreMap($users_store_file);
+        if (is_array($stored_users)) {
+            $filtered = [];
+            foreach ($stored_users as $su) {
+                if (!is_array($su)) continue;
+                $su_email = normalizeAuthEmail((string)($su['email'] ?? ''));
+                $su_id = trim((string)($su['id'] ?? ''));
+                $matches = ($target_email !== '' && $su_email === $target_email) || ($target_id !== '' && $su_id === $target_id);
+                if ($matches) {
+                    $deleted_from_json++;
+                    if ($target_email === '' && $su_email !== '') $target_email = $su_email;
+                    if ($target_id === '' && $su_id !== '') $target_id = $su_id;
+                    continue;
+                }
+                $filtered[] = $su;
+            }
+            if ($deleted_from_json > 0) {
+                saveJsonStoreMap($users_store_file, $filtered);
+            }
+        }
+
+        // Clean any pending OTP codes for this email so fresh registration starts clean
+        if ($target_email !== '') {
+            $otpsFile = __DIR__ . '/login_otps_store.json';
+            $otpsMap = loadJsonStoreMap($otpsFile);
+            if (isset($otpsMap[$target_email]) || isset($otpsMap['reg:' . $target_email])) {
+                unset($otpsMap[$target_email], $otpsMap['reg:' . $target_email]);
+                saveJsonStoreMap($otpsFile, $otpsMap);
+            }
+        }
+
+        // Record in deleted_users_store.json so any seed entry is suppressed & audit trail preserved
+        $deleted_reg = loadPhpDeletedUsersRegistry();
+        if ($target_id !== '' && !in_array($target_id, $deleted_reg['ids'], true)) {
+            $deleted_reg['ids'][] = $target_id;
+        }
+        if ($target_email !== '' && !in_array($target_email, $deleted_reg['emails'], true)) {
+            $deleted_reg['emails'][] = $target_email;
+        }
+        $log_entry = [
+            'id' => (string)($input['logId'] ?? ('del-log-' . time() . '-' . substr(md5($target_email . $target_id . microtime()), 0, 6))),
+            'deletedUserId' => $target_id ?: ('user-' . md5($target_email)),
+            'deletedUserName' => (string)($input['deletedUserName'] ?? $input['name'] ?? ($target_email ?: $target_id)),
+            'deletedUserEmail' => $target_email ?: 'unknown@tradeheaven.net',
+            'deletedUserRole' => strtoupper((string)($input['deletedUserRole'] ?? $input['role'] ?? 'USER')),
+            'deletedUserCompany' => (string)($input['deletedUserCompany'] ?? $input['companyName'] ?? 'Registered Enterprise'),
+            'deletedUserTier' => (string)($input['deletedUserTier'] ?? $input['tier'] ?? 'Standard'),
+            'deletedUserCountry' => (string)($input['deletedUserCountry'] ?? $input['country'] ?? 'Global'),
+            'deletedAt' => (string)($input['deletedAt'] ?? gmdate('c')),
+            'deletedByAdminId' => (string)($input['deletedByAdminId'] ?? 'user-admin-root'),
+            'deletedByAdminName' => (string)($input['deletedByAdminName'] ?? 'Administrator'),
+            'deletedByAdminEmail' => (string)($input['deletedByAdminEmail'] ?? 'yr943334@gmail.com'),
+            'deletedByAdminRole' => (string)($input['deletedByAdminRole'] ?? 'ADMIN'),
+            'reason' => (string)($input['reason'] ?? 'Permanent administrative account removal'),
+            'deletionSource' => (string)($input['deletionSource'] ?? 'PHP Database API (delete_user)')
+        ];
+        array_unshift($deleted_reg['logs'], $log_entry);
+        $deleted_reg['logs'] = array_slice($deleted_reg['logs'], 0, 500);
+        savePhpDeletedUsersRegistry($deleted_reg);
+
+        echo json_encode([
+            "status" => "success",
+            "success" => true,
+            "deletedId" => $target_id,
+            "deletedEmail" => $target_email,
+            "deletedFromMysql" => $deleted_from_mysql,
+            "deletedFromJson" => $deleted_from_json,
+            "deletionLog" => $log_entry,
+            "message" => "User (" . ($target_email ?: $target_id) . ") permanently removed from database. This email can now register fresh."
         ]);
         exit;
 
@@ -3934,19 +4266,33 @@ switch ($action) {
             }
         }
 
+        // Clear any prior deleted-user block so re-registered accounts immediately appear in get_users
+        unmarkPhpUserDeleted((string)$user_id, $email);
+
         // Backup to local JSON user registry with password hash for zero-data-loss durability
         try {
             $users_file = __DIR__ . '/users_store.json';
             $local_users = loadJsonStoreMap($users_file);
+            $local_users = array_values(array_filter(is_array($local_users) ? $local_users : [], function($u) use ($email) {
+                return is_array($u) && normalizeAuthEmail((string)($u['email'] ?? '')) !== $email;
+            }));
             $local_users[] = [
                 'id' => (string)$user_id,
                 'name' => $name,
                 'email' => $email,
                 'password_hash' => $password_hash,
                 'company_name' => $company,
+                'companyName' => $company,
                 'phone' => $phone,
                 'country' => $country,
-                'role' => $role,
+                'role' => strtoupper($role),
+                'status' => 'ACTIVE',
+                'isVerified' => true,
+                'is_verified' => 1,
+                'isPremium' => $role === 'supplier',
+                'is_premium' => $role === 'supplier' ? 1 : 0,
+                'membershipStatus' => 'free',
+                'membership_status' => 'free',
                 'tier' => $role === 'supplier' ? 'SILVER' : 'FREE',
                 'created_at' => date('Y-m-d H:i:s')
             ];
@@ -4027,7 +4373,10 @@ switch ($action) {
         $has_premium = isset($input['isPremium']) || isset($input['is_premium']);
         $is_premium = $has_premium ? (!empty($input['isPremium']) || !empty($input['is_premium']) ? 1 : 0) : null;
 
+        unmarkPhpUserDeleted((string)$user_id, $email);
+
         if ($db_connected && $pdo && ($user_id || $email)) {
+            $updated_rows = 0;
             try {
                 $stmt = $pdo->prepare("UPDATE users SET 
                     name = COALESCE(NULLIF(?, ''), name),
@@ -4037,6 +4386,7 @@ switch ($action) {
                     tier = COALESCE(NULLIF(?, ''), tier)
                     WHERE id = ? OR LOWER(TRIM(email)) = ?");
                 $stmt->execute([$name, $company, $phone, $country, $tier, $user_id ?: '', $email ?: '']);
+                $updated_rows = $stmt->rowCount();
             } catch (Exception $e) {}
             if ($is_verified !== null) {
                 try {
@@ -4054,6 +4404,33 @@ switch ($action) {
                 try {
                     $stmtP = $pdo->prepare("UPDATE users SET is_premium = ? WHERE id = ? OR LOWER(TRIM(email)) = ?");
                     $stmtP->execute([$is_premium, $user_id ?: '', $email ?: '']);
+                } catch (Exception $e) {}
+            }
+            // If no existing MySQL row was found and email is provided, insert the new user into MySQL users table
+            if ($updated_rows === 0 && $email !== '') {
+                try {
+                    $stmtChk = $pdo->prepare("SELECT id FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1");
+                    $stmtChk->execute([$email]);
+                    if (!$stmtChk->fetch()) {
+                        $stmtIns = $pdo->prepare("INSERT INTO users (name, email, password, company_name, phone, country, role, status, is_verified, is_premium, membership_status, tier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmtIns->execute([
+                            $name ?: explode('@', $email)[0],
+                            $email,
+                            password_hash(bin2hex(random_bytes(12)), PASSWORD_DEFAULT),
+                            $company ?: 'Enterprise Trading Firm',
+                            $phone,
+                            $country ?: 'Global',
+                            strtolower($role ?: 'buyer'),
+                            $status ?: 'ACTIVE',
+                            $is_verified !== null ? $is_verified : 1,
+                            $is_premium !== null ? $is_premium : 0,
+                            $membership_status ?: 'free',
+                            $tier ?: 'FREE'
+                        ]);
+                        if (!$user_id) {
+                            $user_id = $pdo->lastInsertId() ?: ('user-' . time());
+                        }
+                    }
                 } catch (Exception $e) {}
             }
         }
@@ -4093,6 +4470,28 @@ switch ($action) {
                 }
             }
             unset($su);
+            if (!$updated_in_json && $email !== '') {
+                $stored_users[] = [
+                    'id' => (string)($user_id ?: ('user-' . time())),
+                    'name' => $name ?: explode('@', $email)[0],
+                    'email' => $email,
+                    'companyName' => $company ?: 'Enterprise Trading Firm',
+                    'company_name' => $company ?: 'Enterprise Trading Firm',
+                    'phone' => $phone,
+                    'country' => $country ?: 'Global',
+                    'role' => $role ?: 'BUYER',
+                    'status' => $status ?: 'ACTIVE',
+                    'tier' => $tier ?: 'FREE',
+                    'membershipStatus' => $membership_status ?: 'free',
+                    'membership_status' => $membership_status ?: 'free',
+                    'isVerified' => $is_verified !== null ? (bool)$is_verified : true,
+                    'is_verified' => $is_verified !== null ? $is_verified : 1,
+                    'isPremium' => $is_premium !== null ? (bool)$is_premium : false,
+                    'is_premium' => $is_premium !== null ? $is_premium : 0,
+                    'created_at' => date('Y-m-d H:i:s')
+                ];
+                $updated_in_json = true;
+            }
             if ($updated_in_json) {
                 @file_put_contents($users_store_file, json_encode($stored_users, JSON_PRETTY_PRINT));
             }
