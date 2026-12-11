@@ -121,18 +121,29 @@ export function doesProductBelongToStorefront(
   user?: AuthUser | null
 ): boolean {
   if (!product) return false;
-  const pSuppId = String(product.supplierId || '').trim();
+  const pSuppId = String(product.supplierId || (product as any).supplier_id || '').trim();
+  const pOwnerId = String(product.ownerId || (product as any).owner_id || '').trim();
   const sId = String(storefrontId || '').trim();
   const uId = String(user?.id || '').trim();
 
-  if (pSuppId && sId && pSuppId === sId) return true;
-  if (pSuppId && uId && pSuppId === uId) return true;
+  const normId = (val: string) => val.toLowerCase().replace(/^comp-/, '').trim();
+
+  if (pSuppId && sId && (pSuppId === sId || normId(pSuppId) === normId(sId))) return true;
+  if (pSuppId && uId && (pSuppId === uId || normId(pSuppId) === normId(uId))) return true;
+  if (pOwnerId && uId && (pOwnerId === uId || normId(pOwnerId) === normId(uId))) return true;
+  if (pOwnerId && sId && (`comp-${pOwnerId}` === sId || normId(pOwnerId) === normId(sId))) return true;
 
   const userEmail = String(user?.email || '').toLowerCase().trim();
-  const userCompany = String(user?.companyName || '').toLowerCase().trim();
-  const prodCompany = String(product.supplierName || '').toLowerCase().trim();
+  const prodOwnerEmail = String(product.ownerEmail || (product as any).owner_email || '').toLowerCase().trim();
+  const prodSupplierEmail = String(product.supplierEmail || (product as any).supplier_email || '').toLowerCase().trim();
+  if (userEmail && (prodOwnerEmail === userEmail || prodSupplierEmail === userEmail)) {
+    return true;
+  }
 
-  if (userCompany && prodCompany && (prodCompany === userCompany || prodCompany.includes(userCompany.slice(0, 12)))) {
+  const userCompany = String(user?.companyName || '').toLowerCase().trim();
+  const prodCompany = String(product.supplierName || (product as any).supplier_name || '').toLowerCase().trim();
+
+  if (userCompany && prodCompany && (prodCompany === userCompany || (userCompany.length >= 6 && prodCompany.includes(userCompany.slice(0, 14))))) {
     return true;
   }
   if (userEmail && userEmail.includes('mpcommoditybroker') && product.id.includes('melissa')) {

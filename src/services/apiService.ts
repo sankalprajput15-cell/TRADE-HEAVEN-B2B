@@ -1885,7 +1885,7 @@ export const api = {
   // ==========================================
   // PRODUCTS & LISTINGS (BIGROCK MYSQL + REST + SEEDED FALLBACK)
   // ==========================================
-  async getProducts(params?: { category?: string; country?: string; keyword?: string; tier?: string }): Promise<Product[]> {
+  async getProducts(params?: { category?: string; country?: string; keyword?: string; tier?: string; forceFresh?: boolean }): Promise<Product[]> {
     // CRITICAL: Ensure server image overrides are hydrated from backend (especially for Incognito visitors)
     try {
       await productImageManagerService.ensureHydrated();
@@ -1895,81 +1895,144 @@ export const api = {
     const catalogProducts = getCatalogProducts();
     let baseProducts: Product[] = [...catalogProducts];
 
-    // 1. Fetch dynamic listings from BigRock PHP MySQL database
-    try {
-      const dbListings = await bigrockApi.fetchListings();
-      if (Array.isArray(dbListings) && dbListings.length > 0) {
-        const convertedListings: Product[] = dbListings.map(l => ({
-          id: `prod-db-${l.id}`,
-          title: l.title,
-          category: l.category || 'General',
-          subCategory: l.sub_category || 'Industrial Equipment',
-          images: (() => {
-            const parsed: string[] = [];
-            if (Array.isArray(l.images)) {
-              for (const u of l.images) {
-                if (typeof u === 'string' && u.trim() && !parsed.includes(u.trim())) parsed.push(u.trim());
-              }
-            } else if (typeof l.images === 'string' && l.images.trim().startsWith('[')) {
-              try {
-                const arr = JSON.parse(l.images);
-                if (Array.isArray(arr)) {
-                  for (const u of arr) {
-                    if (typeof u === 'string' && u.trim() && !parsed.includes(u.trim())) parsed.push(u.trim());
-                  }
-                }
-              } catch {}
+    const convertRawListingToProduct = (l: any): Product => {
+      const rawId = String(l?.product_uid || l?.id || '').trim();
+      const canonicalId = rawId
+        ? (/^(prod-|p-|custom-)/i.test(rawId) ? rawId : `prod-db-${rawId}`)
+        : `prod-db-${Date.now()}`;
+      const parsedImages: string[] = [];
+      if (Array.isArray(l?.images)) {
+        for (const u of l.images) {
+          if (typeof u === 'string' && u.trim() && !parsedImages.includes(u.trim())) parsedImages.push(u.trim());
+        }
+      } else if (typeof l?.images === 'string' && l.images.trim().startsWith('[')) {
+        try {
+          const arr = JSON.parse(l.images);
+          if (Array.isArray(arr)) {
+            for (const u of arr) {
+              if (typeof u === 'string' && u.trim() && !parsedImages.includes(u.trim())) parsedImages.push(u.trim());
             }
-            if (l.image_url && String(l.image_url).trim() && !parsed.includes(String(l.image_url).trim())) {
-              parsed.unshift(String(l.image_url).trim());
-            }
-            return parsed;
-          })(),
-          moq: Number(l.moq || 1),
-          moqUnit: l.moq_unit || 'Pieces',
-          priceTiers: [
-            { minUnits: Number(l.moq || 1), priceUsd: Number(l.price || 100) }
-          ],
-          supportedIncoterms: ['FOB', 'CIF', 'EXW'] as any,
-          portOfDispatch: l.location || 'Port of Shanghai',
-          leadTimeDays: 14,
-          supplyAbilityPerMonth: '50,000 Units',
-          packagingDetails: 'Standard seaworthy export packaging',
-          supplierId: `supp-${l.id}`,
-          supplierName: l.supplier_name || 'Verified Exporter',
-          supplierCountry: l.supplier_country || 'China',
-          supplierTier: 'GOLD' as any,
-          supplierTrustScore: 95,
-          sampleAvailable: true,
-          samplePriceUsd: 50,
-          certifications: ['ISO 9001:2015', 'CE Certified'],
-          customizationAvailable: true,
-          featured: true,
-          createdDate: new Date().toISOString().split('T')[0],
-          ownerEmail: l.owner_email || '',
-          ownerId: l.owner_id || '',
-          hsCode: '8457.10.00',
-          warrantyMonths: 24,
-          isFeatured: true,
-          specifications: [
-            { name: 'Category', value: l.category || 'General' },
-            { name: 'MOQ', value: `${l.moq || 1} ${l.moq_unit || 'Pieces'}` }
-          ],
-          description: l.description || l.title
-        }));
+          }
+        } catch {}
+      }
+      const primaryImg = String(l?.image_url || l?.imageUrl || l?.image || '').trim();
+      if (primaryImg && !parsedImages.includes(primaryImg)) {
+        parsedImages.unshift(primaryImg);
+      }
 
-        const mockProdIds = new Set(catalogProducts.map(p => p.id));
+      const moqNum = Math.max(1, Number(l?.moq ?? 1) || 1);
+      const moqUnitStr = String(l?.moqUnit || l?.moq_unit || 'Pieces').trim() || 'Pieces';
+      const numericPrice = Number(l?.price ?? l?.priceTiers?.[0]?.priceUsd ?? 100) || 100;
+      const priceTiers = Array.isArray(l?.priceTiers) && l.priceTiers.length > 0
+        ? l.priceTiers
+        : [{ minUnits: moqNum, priceUsd: numericPrice }];
+
+      const ownerEmail = String(l?.ownerEmail || l?.owner_email || l?.supplierEmail || l?.supplier_email || '').trim().toLowerCase();
+      const supplierEmail = String(l?.supplierEmail || l?.supplier_email || ownerEmail).trim().toLowerCase();
+      const ownerId = String(l?.ownerId || l?.owner_id || '').trim();
+      let supplierId = String(l?.supplierId || l?.supplier_id || '').trim();
+      if (!supplierId && ownerId) {
+        supplierId = ownerId.startsWith('comp-') ? ownerId : `comp-${ownerId}`;
+      }
+      if (!supplierId) {
+        supplierId = `supp-${rawId || canonicalId}`;
+      }
+
+      const createdAtVal = typeof l?.createdAt === 'number'
+        ? l.createdAt
+        : (l?.created_at ? Date.parse(String(l.created_at)) || Date.now() : Date.now());
+      const updatedAtVal = typeof l?.updatedAt === 'number' ? l.updatedAt : createdAtVal;
+      const createdDateStr = String(
+        l?.createdDate ||
+        (l?.created_at ? String(l.created_at).slice(0, 10) : new Date(createdAtVal).toISOString().split('T')[0])
+      );
+
+      let parsedSpecs: any[] = [];
+      if (Array.isArray(l?.specifications) && l.specifications.length > 0) {
+        parsedSpecs = l.specifications;
+      } else if (typeof l?.specifications === 'string' && l.specifications.trim().startsWith('[')) {
+        try {
+          const s = JSON.parse(l.specifications);
+          if (Array.isArray(s)) parsedSpecs = s;
+        } catch {}
+      }
+      if (parsedSpecs.length === 0) {
+        parsedSpecs = [
+          { name: 'Category', value: l?.category || 'General' },
+          { name: 'MOQ', value: `${moqNum} ${moqUnitStr}` }
+        ];
+      }
+
+      const parsedIncoterms = Array.isArray(l?.supportedIncoterms) && l.supportedIncoterms.length > 0
+        ? l.supportedIncoterms
+        : (['FOB', 'CIF', 'EXW'] as any);
+
+      return {
+        id: canonicalId,
+        title: String(l?.title || 'Wholesale Product'),
+        category: String(l?.category || 'General'),
+        subCategory: String(l?.subCategory || l?.sub_category || l?.category || 'General'),
+        images: parsedImages,
+        moq: moqNum,
+        moqUnit: moqUnitStr,
+        priceTiers,
+        priceRangeUsd: String(l?.priceRangeUsd || l?.price_range_usd || '').trim() || undefined,
+        supportedIncoterms: parsedIncoterms,
+        portOfDispatch: String(l?.portOfDispatch || l?.location || 'International Port'),
+        leadTimeDays: Math.max(1, Number(l?.leadTimeDays ?? l?.lead_time_days ?? 14) || 14),
+        supplyAbilityPerMonth: String(l?.supplyAbilityPerMonth || '50,000 Units'),
+        packagingDetails: String(l?.packagingDetails || 'Standard seaworthy export packaging'),
+        supplierId,
+        supplierName: String(l?.supplierName || l?.supplier_name || 'Verified Exporter'),
+        supplierEmail,
+        supplierCountry: String(l?.supplierCountry || l?.supplier_country || 'Global'),
+        supplierTier: (l?.supplierTier || l?.supplier_tier || 'GOLD') as any,
+        supplierTrustScore: Number(l?.supplierTrustScore ?? l?.supplier_trust_score ?? 95) || 95,
+        sampleAvailable: l?.sampleAvailable ?? true,
+        samplePriceUsd: Number(l?.samplePriceUsd ?? 50) || 50,
+        certifications: Array.isArray(l?.certifications) && l.certifications.length > 0
+          ? l.certifications
+          : ['ISO 9001:2015', 'CE Certified'],
+        customizationAvailable: l?.customizationAvailable ?? true,
+        featured: true,
+        createdDate: createdDateStr,
+        createdAt: createdAtVal,
+        updatedAt: updatedAtVal,
+        imageUpdatedAt: typeof l?.imageUpdatedAt === 'number' ? l.imageUpdatedAt : updatedAtVal,
+        ownerEmail,
+        ownerId,
+        hsCode: String(l?.hsCode || '8457.10.00'),
+        warrantyMonths: Number(l?.warrantyMonths ?? 24) || 24,
+        isFeatured: true,
+        specifications: parsedSpecs,
+        description: String(l?.description || l?.title || '')
+      };
+    };
+
+    // 1. Fetch dynamic listings from BigRock PHP MySQL + durable JSON listings store
+    try {
+      const dbListings = await bigrockApi.fetchListings(Boolean(params?.forceFresh));
+      if (Array.isArray(dbListings) && dbListings.length > 0) {
+        const convertedListings: Product[] = dbListings.map(convertRawListingToProduct);
+
+        const baseMap = new Map<string, Product>();
+        catalogProducts.forEach(p => baseMap.set(p.id, p));
         const mockProdTitles = new Set(catalogProducts.map(p => (p.title || '').trim().toLowerCase()));
-        const newDb = convertedListings.filter(
-          p => !mockProdIds.has(p.id) && !mockProdTitles.has((p.title || '').trim().toLowerCase())
-        );
-        baseProducts = [...catalogProducts, ...newDb];
+        const newDb: Product[] = [];
+        for (const p of convertedListings) {
+          if (baseMap.has(p.id)) {
+            baseMap.set(p.id, { ...baseMap.get(p.id)!, ...p });
+          } else if (!mockProdTitles.has((p.title || '').trim().toLowerCase())) {
+            newDb.push(p);
+          }
+        }
+        baseProducts = [...newDb, ...Array.from(baseMap.values())];
       }
     } catch (e) {
       console.warn('[BigRock listings fetch]:', e);
     }
 
-    // 2. Fetch from Express backend / local storage
+    // 2. Fetch from Express backend / REST products endpoint
     try {
       const searchParams = new URLSearchParams();
       if (params?.category) searchParams.append('category', params.category);
@@ -1992,13 +2055,13 @@ export const api = {
             baseProducts.forEach(p => baseMap.set(p.id, p));
 
             const newAdditions: Product[] = [];
-            (data.data as Product[]).forEach(srvProd => {
-              if (srvProd && srvProd.id) {
-                if (baseMap.has(srvProd.id)) {
-                  baseMap.set(srvProd.id, { ...baseMap.get(srvProd.id)!, ...srvProd });
-                } else {
-                  newAdditions.push(srvProd);
-                }
+            (data.data as any[]).forEach(rawSrvProd => {
+              if (!rawSrvProd || !rawSrvProd.id) return;
+              const srvProd = convertRawListingToProduct(rawSrvProd);
+              if (baseMap.has(srvProd.id)) {
+                baseMap.set(srvProd.id, { ...baseMap.get(srvProd.id)!, ...srvProd });
+              } else {
+                newAdditions.push(srvProd);
               }
             });
             baseProducts = [...newAdditions, ...Array.from(baseMap.values())];
@@ -2066,7 +2129,7 @@ export const api = {
   async createProduct(product: Partial<Product>): Promise<{ success: boolean; data?: Product; message?: string }> {
     try {
       const targetId = product.id || `prod-custom-${Date.now()}`;
-      const targetTitle = product.title || 'New Marketplace Product';
+      const targetTitle = (product.title || '').trim() || 'New Marketplace Product';
       const targetCategory = product.category || 'General Agriculture & Commodities';
       const providedImages = Array.isArray(product.images)
         ? product.images
@@ -2096,28 +2159,52 @@ export const api = {
         finalImages = resolvedVisual.gallery.length > 0 ? resolvedVisual.gallery.map(u => normalizeProductAssetUrl(u)).filter(Boolean) : [];
       }
 
+      // Enrich ownership metadata from active session if caller did not explicitly pass them
+      let sessionUser: any = null;
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const rawSess =
+            localStorage.getItem('th_verified_otp_session_v5_strict_admin') ||
+            localStorage.getItem('th_session_user');
+          if (rawSess) sessionUser = JSON.parse(rawSess);
+        }
+      } catch {}
+
+      const resolvedOwnerEmail = String(
+        product.ownerEmail || product.supplierEmail || sessionUser?.email || ''
+      ).trim().toLowerCase();
+      const resolvedOwnerId = String(product.ownerId || sessionUser?.id || '').trim();
+      const resolvedSupplierId = String(
+        product.supplierId ||
+        (resolvedOwnerId ? (resolvedOwnerId.startsWith('comp-') ? resolvedOwnerId : `comp-${resolvedOwnerId}`) : `supp-${Date.now()}`)
+      ).trim();
+
       const nowMs = Date.now();
       const createdProd: Product = {
         id: targetId,
         title: targetTitle,
         category: targetCategory,
-        subCategory: product.subCategory || 'Raw Materials',
+        subCategory: product.subCategory || targetCategory || 'Raw Materials',
         images: finalImages,
         moq: product.moq || 1,
         moqUnit: product.moqUnit || 'Kgs',
         priceTiers: product.priceTiers || [
           { minUnits: product.moq || 1, priceUsd: 100 }
         ],
-        supportedIncoterms: product.supportedIncoterms || ['FOB', 'CIF', 'EXW'] as any,
+        priceRangeUsd: product.priceRangeUsd,
+        supportedIncoterms: product.supportedIncoterms || (['FOB', 'CIF', 'EXW'] as any),
         portOfDispatch: product.portOfDispatch || 'Port of Origin',
         leadTimeDays: product.leadTimeDays || 14,
         supplyAbilityPerMonth: product.supplyAbilityPerMonth || '50,000 Kgs / Month',
         packagingDetails: product.packagingDetails || 'Export Grade Vacuum Sealed Packaging',
-        supplierId: product.supplierId || `supp-${Date.now()}`,
-        supplierName: product.supplierName || 'Trade Heaven Verified Global Exporter',
-        supplierCountry: product.supplierCountry || 'Madagascar',
+        supplierId: resolvedSupplierId,
+        supplierName: product.supplierName || sessionUser?.companyName || sessionUser?.name || 'Trade Heaven Verified Global Exporter',
+        supplierEmail: resolvedOwnerEmail,
+        supplierCountry: product.supplierCountry || sessionUser?.country || 'Global',
         supplierTier: (product.supplierTier as any) || 'GOLD',
         supplierTrustScore: product.supplierTrustScore || 98,
+        ownerEmail: resolvedOwnerEmail,
+        ownerId: resolvedOwnerId,
         sampleAvailable: product.sampleAvailable ?? true,
         samplePriceUsd: product.samplePriceUsd || 50,
         certifications: product.certifications || ['ISO 9001:2015', 'Phytosanitary Certified', 'Organic Verified'],
@@ -2132,10 +2219,110 @@ export const api = {
         isFeatured: true,
         specifications: product.specifications || [
           { name: 'Grade', value: 'Grade A Export Quality' },
-          { name: 'Moisture Content', value: '< 15%' }
+          { name: 'MOQ', value: `${product.moq || 1} ${product.moqUnit || 'Units'}` }
         ],
         description: product.description || product.title || 'High quality wholesale product.'
       };
+
+      // 1. Persist to backend FIRST (before dispatching refresh events!) so no race condition can wipe the listing
+      const listingPayload = {
+        id: createdProd.id,
+        product_uid: createdProd.id,
+        title: createdProd.title,
+        description: createdProd.description,
+        category: createdProd.category,
+        sub_category: createdProd.subCategory,
+        subCategory: createdProd.subCategory,
+        price: String(createdProd.priceTiers?.[0]?.priceUsd || 100),
+        price_range_usd: createdProd.priceRangeUsd || '',
+        priceRangeUsd: createdProd.priceRangeUsd,
+        priceTiers: createdProd.priceTiers,
+        image_url: createdProd.images[0] || '',
+        imageUrl: createdProd.images[0] || '',
+        images: createdProd.images,
+        moq: createdProd.moq,
+        moq_unit: createdProd.moqUnit,
+        moqUnit: createdProd.moqUnit,
+        lead_time_days: createdProd.leadTimeDays,
+        leadTimeDays: createdProd.leadTimeDays,
+        supplier_id: createdProd.supplierId,
+        supplierId: createdProd.supplierId,
+        supplier_name: createdProd.supplierName,
+        supplierName: createdProd.supplierName,
+        supplier_email: createdProd.supplierEmail || createdProd.ownerEmail || '',
+        supplierEmail: createdProd.supplierEmail || createdProd.ownerEmail || '',
+        supplier_country: createdProd.supplierCountry,
+        supplierCountry: createdProd.supplierCountry,
+        supplier_tier: createdProd.supplierTier,
+        supplierTier: createdProd.supplierTier,
+        supplier_trust_score: createdProd.supplierTrustScore,
+        supplierTrustScore: createdProd.supplierTrustScore,
+        owner_email: createdProd.ownerEmail || '',
+        ownerEmail: createdProd.ownerEmail || '',
+        owner_id: createdProd.ownerId || '',
+        ownerId: createdProd.ownerId || '',
+        location: createdProd.portOfDispatch,
+        portOfDispatch: createdProd.portOfDispatch,
+        supportedIncoterms: createdProd.supportedIncoterms,
+        specifications: createdProd.specifications,
+        createdAt: nowMs,
+        updatedAt: nowMs
+      };
+
+      const [restResult, bigrockResult] = await Promise.allSettled([
+        fetch('/api/v1/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ ...createdProd, ...listingPayload, isManualImages: hasManualImages })
+        }).then(async (r) => {
+          const text = await r.text();
+          let parsed: any = null;
+          try { parsed = text ? JSON.parse(text) : null; } catch {}
+          return { ok: r.ok && parsed && (parsed.success === true || parsed.status === 'success'), data: parsed?.data, error: parsed?.error || parsed?.message };
+        }),
+        bigrockApi.createListing(listingPayload)
+      ]);
+
+      const restOk = restResult.status === 'fulfilled' && Boolean(restResult.value?.ok);
+      const bigrockOk = bigrockResult.status === 'fulfilled' && Boolean(bigrockResult.value?.success);
+
+      if (!restOk && !bigrockOk) {
+        const errMsg =
+          (bigrockResult.status === 'fulfilled' && bigrockResult.value?.error) ||
+          (restResult.status === 'fulfilled' && restResult.value?.error) ||
+          'Unable to save product to server. Please try again.';
+        return { success: false, message: errMsg };
+      }
+
+      // If server converted a data-URL upload to a permanent /assets/uploads/... URL, adopt it
+      const serverReturned =
+        (restResult.status === 'fulfilled' && restResult.value?.data) ||
+        (bigrockResult.status === 'fulfilled' && bigrockResult.value?.data) ||
+        null;
+      if (serverReturned) {
+        if (Array.isArray(serverReturned.images) && serverReturned.images.length > 0) {
+          createdProd.images = serverReturned.images.map((u: any) => normalizeProductAssetUrl(String(u || ''))).filter(Boolean);
+        } else if (serverReturned.image_url || serverReturned.imageUrl) {
+          const cleanSrvImg = normalizeProductAssetUrl(String(serverReturned.image_url || serverReturned.imageUrl));
+          if (cleanSrvImg) createdProd.images = [cleanSrvImg];
+        }
+      }
+
+      // 2. Persist lightweight copy to localStorage custom products cache (never store huge base64 strings there)
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const existingRaw = localStorage.getItem('trade_heaven_custom_products');
+          const existingList: Product[] = existingRaw ? JSON.parse(existingRaw) : [];
+          const safeList = Array.isArray(existingList) ? existingList.filter(p => p && p.id !== createdProd.id) : [];
+          const compactCopy: Product = {
+            ...createdProd,
+            images: createdProd.images.filter(u => !String(u).startsWith('data:image/') || String(u).length < 60_000)
+          };
+          const nextList = [compactCopy, ...safeList].slice(0, 120);
+          localStorage.setItem('trade_heaven_custom_products', JSON.stringify(nextList));
+        }
+      } catch {}
 
       // Record activity timestamp in memory so the newly created product immediately ranks at index 0
       productImageManagerService.recordProductActivityTimestamp(createdProd.id, nowMs, false);
@@ -2165,36 +2352,11 @@ export const api = {
         })
         .catch(() => {});
 
+      // 3. Dispatch update event AFTER server persistence has succeeded
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_products_updated', {
           detail: { product: createdProd, activityTimestamp: nowMs }
         }));
-      }
-
-      // Persist to Express backend and MySQL listing gateway
-      await Promise.allSettled([
-        fetch('/api/v1/products', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...createdProd, isManualImages: hasManualImages })
-        }),
-        bigrockApi.createListing({
-          title: createdProd.title,
-          description: createdProd.description,
-          category: createdProd.category,
-          sub_category: createdProd.subCategory,
-          price: String(createdProd.priceTiers[0]?.priceUsd || 100),
-          image_url: createdProd.images[0],
-          images: createdProd.images,
-          moq: createdProd.moq,
-          moq_unit: createdProd.moqUnit,
-          supplier_name: createdProd.supplierName,
-          supplier_country: createdProd.supplierCountry,
-          location: createdProd.portOfDispatch
-        })
-      ]);
-
-      if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_notify', {
           detail: {
             type: 'UPLOAD',
@@ -2269,35 +2431,43 @@ export const api = {
         })
         .catch(() => {});
 
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('tradeheaven_products_updated', {
-          detail: { product: mergedProd, activityTimestamp: nowMs }
-        }));
-      }
-
       const liveListingPayload: Partial<DbListing> = {
+        id,
         ...(mergedProd.title ? { title: mergedProd.title } : {}),
         ...(mergedProd.category ? { category: mergedProd.category } : {}),
         ...(mergedProd.subCategory ? { sub_category: mergedProd.subCategory } : {}),
         ...(mergedProd.priceTiers?.[0]?.priceUsd !== undefined ? { price: String(mergedProd.priceTiers[0].priceUsd) } : {}),
+        ...(mergedProd.priceRangeUsd !== undefined ? { price_range_usd: mergedProd.priceRangeUsd || '', priceRangeUsd: mergedProd.priceRangeUsd } : {}),
         ...(mergedProd.moq !== undefined ? { moq: mergedProd.moq } : {}),
         ...(mergedProd.moqUnit ? { moq_unit: mergedProd.moqUnit } : {}),
+        ...(mergedProd.leadTimeDays !== undefined ? { lead_time_days: mergedProd.leadTimeDays } : {}),
+        ...(mergedProd.supplierId ? { supplier_id: mergedProd.supplierId, supplierId: mergedProd.supplierId } : {}),
         ...(mergedProd.supplierName ? { supplier_name: mergedProd.supplierName } : {}),
+        ...(mergedProd.supplierEmail ? { supplier_email: mergedProd.supplierEmail, supplierEmail: mergedProd.supplierEmail } : {}),
+        ...(mergedProd.ownerEmail ? { owner_email: mergedProd.ownerEmail, ownerEmail: mergedProd.ownerEmail } : {}),
+        ...(mergedProd.ownerId ? { owner_id: mergedProd.ownerId, ownerId: mergedProd.ownerId } : {}),
         ...(mergedProd.supplierCountry ? { supplier_country: mergedProd.supplierCountry } : {}),
         ...(mergedProd.portOfDispatch ? { location: mergedProd.portOfDispatch } : {}),
         ...(mergedProd.description ? { description: mergedProd.description } : {}),
         ...(cleanImages && cleanImages.length > 0 ? { image_url: cleanImages[0], images: cleanImages } : {})
       };
 
-      // Await both Express backend and live PHP/MySQL listing persistence so neither reverts after reload/sync
+      // Await both Express backend and live PHP/MySQL listing persistence BEFORE firing refresh events
       await Promise.allSettled([
         fetch(`/api/v1/products/${encodeURIComponent(id)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(normalizedUpdates)
+          cache: 'no-store',
+          body: JSON.stringify({ ...normalizedUpdates, ...liveListingPayload })
         }),
         bigrockApi.updateListing(id, liveListingPayload)
       ]);
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tradeheaven_products_updated', {
+          detail: { product: mergedProd, activityTimestamp: nowMs }
+        }));
+      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tradeheaven_notify', {

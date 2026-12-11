@@ -310,7 +310,27 @@ export const VendorProfilePage: React.FC<Props> = ({
   
   const directCompanyProducts = mergedProductsPool.filter(p => {
     if (!p) return false;
-    if (p.supplierId && profile.id && p.supplierId === profile.id) return true;
+    const profId = String(profile.id || '').trim();
+    const profIdBare = profId.replace(/^(comp|supp|usr|user)-/i, '');
+    const prodSupId = String(p.supplierId || '').trim();
+    const prodSupIdBare = prodSupId.replace(/^(comp|supp|usr|user)-/i, '');
+    const prodOwnerId = String(p.ownerId || '').trim();
+    const prodOwnerIdBare = prodOwnerId.replace(/^(comp|supp|usr|user)-/i, '');
+
+    if (profId && (prodSupId === profId || prodOwnerId === profId || (prodOwnerId && `comp-${prodOwnerId}` === profId))) {
+      return true;
+    }
+    if (profIdBare && ((prodSupIdBare && prodSupIdBare === profIdBare) || (prodOwnerIdBare && prodOwnerIdBare === profIdBare))) {
+      return true;
+    }
+
+    const profEmail = String(profile.contactEmail || '').trim().toLowerCase();
+    const prodOwnerEmail = String(p.ownerEmail || '').trim().toLowerCase();
+    const prodSupEmail = String(p.supplierEmail || '').trim().toLowerCase();
+    if (profEmail && (prodOwnerEmail === profEmail || prodSupEmail === profEmail)) {
+      return true;
+    }
+
     const prodSup = (p.supplierName || '').trim().toLowerCase();
     const profName = (profile.companyName || '').trim().toLowerCase();
     return Boolean(prodSup && profName && prodSup === profName);

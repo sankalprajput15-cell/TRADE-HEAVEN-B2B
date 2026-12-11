@@ -1204,11 +1204,19 @@ export const VerifiedSupplierDedicatedDashboard: React.FC<VerifiedSupplierDedica
       supplierName: companyName,
       supplierCountry: vendorProfile.country || currentUser?.country || 'Global',
       supplierTier: (vendorProfile.tier as SupplierTier) || (currentUser?.tier as SupplierTier) || 'GOLD',
-      supplierIsVerified: true
+      supplierIsVerified: true,
+      supplierEmail: vendorProfile.contactEmail || currentUser?.email || '',
+      ownerEmail: currentUser?.email || vendorProfile.contactEmail || '',
+      ownerId: currentUser?.id ? String(currentUser.id) : ''
     };
 
-    await api.createProduct(fullCatalogProd).catch(() => {});
-    onProductCreated?.(fullCatalogProd, { stayInDashboard: true, alreadySaved: true });
+    const res = await api.createProduct(fullCatalogProd);
+    if (!res || !res.success) {
+      showToast(res?.message || 'Could not save product to the live server. Please try again.');
+      return;
+    }
+    const savedProd = (res.data || fullCatalogProd) as Partial<Product>;
+    onProductCreated?.(savedProd, { stayInDashboard: true, alreadySaved: true });
 
     setIsAddProductOpen(false);
     setNewProdTitle('');

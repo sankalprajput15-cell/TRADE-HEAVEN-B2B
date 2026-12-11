@@ -177,26 +177,54 @@ export interface DbUser {
 
 export interface DbListing {
   id?: string | number;
+  product_uid?: string;
   title: string;
   description?: string;
   category: string;
   sub_category?: string;
+  subCategory?: string;
   price?: number | string;
+  price_range_usd?: string;
+  priceRangeUsd?: string;
   price_tiers?: any;
+  priceTiers?: any;
   specs?: any;
+  specifications?: any;
+  supportedIncoterms?: string[];
   image_url?: string;
+  imageUrl?: string;
+  image?: string;
   images?: string | string[];
   moq?: number;
   moq_unit?: string;
+  moqUnit?: string;
+  lead_time_days?: number;
+  leadTimeDays?: number;
+  supplier_id?: string;
+  supplierId?: string;
   supplier_name?: string;
+  supplierName?: string;
   supplier_email?: string;
+  supplierEmail?: string;
   supplier_phone?: string;
   supplier_country?: string;
+  supplierCountry?: string;
+  supplier_tier?: string;
+  supplierTier?: string;
+  supplier_trust_score?: number;
+  supplierTrustScore?: number;
   location?: string;
+  portOfDispatch?: string;
   status?: string;
   owner_email?: string;
+  ownerEmail?: string;
   owner_id?: string;
+  ownerId?: string;
   created_at?: string;
+  createdDate?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+  imageUpdatedAt?: number;
 }
 
 export interface DbFaq {
@@ -1072,15 +1100,33 @@ export const bigrockApi = {
   async submitListing(listing: DbListing): Promise<{ success: boolean; data?: DbListing; error?: string; id?: any }> {
     invalidateListingsCache();
     try {
-      const richListing = { ...listing };
-      if (!richListing.owner_email || !richListing.owner_id) {
+      const richListing: DbListing = { ...listing };
+      if (!richListing.owner_email || !richListing.owner_id || !richListing.supplier_id) {
         try {
           const userStr = localStorage.getItem('th_verified_otp_session_v5_strict_admin') || localStorage.getItem('th_session_user');
           if (userStr) {
             const user = JSON.parse(userStr);
-            if (user && user.email) {
-              richListing.owner_email = user.email;
-              richListing.owner_id = user.id;
+            if (user && (user.email || user.id)) {
+              if (!richListing.owner_email && user.email) {
+                richListing.owner_email = String(user.email).trim().toLowerCase();
+              }
+              if (!richListing.ownerEmail && richListing.owner_email) {
+                richListing.ownerEmail = richListing.owner_email;
+              }
+              if (!richListing.supplier_email && richListing.owner_email) {
+                richListing.supplier_email = richListing.owner_email;
+              }
+              if (!richListing.owner_id && user.id) {
+                richListing.owner_id = String(user.id).trim();
+              }
+              if (!richListing.ownerId && richListing.owner_id) {
+                richListing.ownerId = richListing.owner_id;
+              }
+              if (!richListing.supplier_id && !richListing.supplierId && user.id) {
+                const uid = String(user.id).trim();
+                richListing.supplier_id = uid.startsWith('comp-') ? uid : `comp-${uid}`;
+                richListing.supplierId = richListing.supplier_id;
+              }
               if (!richListing.supplier_name || richListing.supplier_name === 'Verified Exporter' || richListing.supplier_name === 'Verified Exporter Ltd') {
                 richListing.supplier_name = user.companyName || user.name;
               }
@@ -1097,14 +1143,25 @@ export const bigrockApi = {
       const response = await fetch(`${BIGROCK_API_URL}?action=submit_listing`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
         body: JSON.stringify(richListing)
       });
-      if (response.ok) {
-        const json = await safeParseJson(response);
-        return { success: true, data: json?.data || listing, id: json?.id };
+      const json = await safeParseJson(response);
+      invalidateListingsCache();
+      if (response.ok && json && (json.success === true || json.status === 'success')) {
+        return { success: true, data: json?.data || richListing, id: json?.id || json?.data?.id };
       }
-    } catch (err) { console.warn('[BigRock API submitListing]:', err); }
-    return { success: true, data: listing };
+      return {
+        success: false,
+        error: json?.error || json?.message || `Server returned status ${response.status} while saving product listing.`
+      };
+    } catch (err: any) {
+      console.warn('[BigRock API submitListing]:', err);
+      return {
+        success: false,
+        error: err?.message || 'Network error while saving product listing.'
+      };
+    }
   },
 
   async createListing(listing: DbListing): Promise<{ success: boolean; data?: DbListing; error?: string }> {

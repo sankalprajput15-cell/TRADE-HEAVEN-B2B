@@ -260,6 +260,7 @@ export interface Product {
   imageUpdatedAt?: number;
   ownerEmail?: string;
   ownerId?: string;
+  supplierEmail?: string;
   hsCode?: string;
   warrantyMonths?: number;
   isFeatured?: boolean;

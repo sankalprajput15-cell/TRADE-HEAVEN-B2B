@@ -3122,7 +3122,7 @@ switch ($action) {
         break;
 
     // -------------------------------------------------------------
-    // 4. Fetch / Create / Update Listings
+    // 4. Fetch / Create / Update Listings (MySQL + Durable JSON Store)
     // -------------------------------------------------------------
     case 'get_listings':
     case 'listings':
@@ -3131,44 +3131,388 @@ switch ($action) {
     case 'create_listing':
     case 'update_listing':
     case 'submit_listing':
-        if ($method === 'GET' && $action !== 'create_listing' && $action !== 'update_listing' && $action !== 'submit_listing') {
-            $del_file = __DIR__ . '/deleted_products.json';
-            $deleted_ids = [];
-            if (file_exists($del_file)) {
-                $d = json_decode((string)file_get_contents($del_file), true);
-                if (is_array($d)) $deleted_ids = array_map('strval', $d);
-            }
-            $rows = [];
-            if ($db_connected && $pdo) {
-                try {
-                    $stmt = $pdo->query("SELECT * FROM listings ORDER BY id DESC LIMIT 100");
-                    $raw = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                    if (!empty($raw)) {
-                        $rows = array_values(array_filter($raw, function ($r) use ($deleted_ids) {
-                            $rid = strval($r['id'] ?? '');
-                            return !in_array($rid, $deleted_ids, true) && !in_array('prod-db-' . $rid, $deleted_ids, true);
-                        }));
-                    }
-                } catch (Exception $e) {
-                    $rows = [];
+        $listings_store_file = __DIR__ . '/listings_store.json';
+        $del_file_listings = __DIR__ . '/deleted_products.json';
+
+        $th_read_deleted_product_ids = function () use ($del_file_listings) {
+            $ids = [];
+            if (file_exists($del_file_listings)) {
+                $d = json_decode((string)@file_get_contents($del_file_listings), true);
+                if (is_array($d)) {
+                    $ids = array_values(array_unique(array_filter(array_map('strval', $d))));
                 }
             }
-            header("Cache-Control: no-store, no-cache, must-revalidate");
+            return $ids;
+        };
+
+        $th_ensure_listings_schema = function ($pdoConn) {
+            if (!$pdoConn) return;
+            $marker_v3 = __DIR__ . '/.db_listings_schema_v3';
+            if (file_exists($marker_v3)) return;
+            try {
+                $pdoConn->exec("CREATE TABLE IF NOT EXISTS listings (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    product_uid VARCHAR(128) DEFAULT '',
+                    title VARCHAR(255) NOT NULL,
+                    category VARCHAR(150) DEFAULT 'General',
+                    sub_category VARCHAR(150) DEFAULT '',
+                    price VARCHAR(100) DEFAULT '0',
+                    price_range_usd VARCHAR(120) DEFAULT '',
+                    moq INT DEFAULT 1,
+                    moq_unit VARCHAR(50) DEFAULT 'Pieces',
+                    lead_time_days INT DEFAULT 14,
+                    supplier_id VARCHAR(128) DEFAULT '',
+                    supplier_name VARCHAR(255) DEFAULT '',
+                    supplier_email VARCHAR(255) DEFAULT '',
+                    supplier_phone VARCHAR(100) DEFAULT '',
+                    supplier_country VARCHAR(100) DEFAULT 'China',
+                    supplier_tier VARCHAR(32) DEFAULT 'GOLD',
+                    supplier_trust_score INT DEFAULT 95,
+                    owner_id VARCHAR(128) DEFAULT '',
+                    owner_email VARCHAR(255) DEFAULT '',
+                    location VARCHAR(255) DEFAULT '',
+                    description TEXT,
+                    supported_incoterms TEXT,
+                    specifications LONGTEXT,
+                    images MEDIUMTEXT,
+                    image_url MEDIUMTEXT,
+                    status VARCHAR(50) DEFAULT 'ACTIVE',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+                $colsToAdd = [
+                    'product_uid' => "VARCHAR(128) DEFAULT ''",
+                    'sub_category' => "VARCHAR(150) DEFAULT ''",
+                    'price_range_usd' => "VARCHAR(120) DEFAULT ''",
+                    'moq_unit' => "VARCHAR(50) DEFAULT 'Pieces'",
+                    'lead_time_days' => "INT DEFAULT 14",
+                    'supplier_id' => "VARCHAR(128) DEFAULT ''",
+                    'supplier_email' => "VARCHAR(255) DEFAULT ''",
+                    'supplier_phone' => "VARCHAR(100) DEFAULT ''",
+                    'supplier_tier' => "VARCHAR(32) DEFAULT 'GOLD'",
+                    'supplier_trust_score' => "INT DEFAULT 95",
+                    'owner_id' => "VARCHAR(128) DEFAULT ''",
+                    'owner_email' => "VARCHAR(255) DEFAULT ''",
+                    'supported_incoterms' => "TEXT",
+                    'specifications' => "LONGTEXT",
+                    'images' => "MEDIUMTEXT",
+                    'image_url' => "MEDIUMTEXT",
+                ];
+                foreach ($colsToAdd as $colName => $colDef) {
+                    $colExists = false;
+                    try {
+                        $pdoConn->query("SELECT `{$colName}` FROM listings LIMIT 1");
+                        $colExists = true;
+                    } catch (Exception $e) {
+                        $colExists = false;
+                    }
+                    if (!$colExists) {
+                        try {
+                            $pdoConn->exec("ALTER TABLE listings ADD COLUMN `{$colName}` {$colDef}");
+                        } catch (Exception $e) {}
+                    }
+                }
+                try { $pdoConn->exec("ALTER TABLE listings MODIFY COLUMN images MEDIUMTEXT"); } catch (Exception $e) {}
+                try { $pdoConn->exec("ALTER TABLE listings MODIFY COLUMN image_url MEDIUMTEXT"); } catch (Exception $e) {}
+                @file_put_contents($marker_v3, '1');
+            } catch (Exception $e) {}
+        };
+
+        $th_persist_data_url_image = function ($rawUrl) {
+            $u = trim((string)$rawUrl);
+            if ($u === '') return '';
+            if (preg_match('/^\s*javascript:/i', $u)) return '';
+            if (preg_match('#^data:image/(png|jpeg|jpg|webp|gif);base64,(.+)$#i', $u, $m)) {
+                $ext = strtolower($m[1]);
+                if ($ext === 'jpeg') $ext = 'jpg';
+                $decoded = base64_decode($m[2], true);
+                if ($decoded !== false && strlen($decoded) > 0 && strlen($decoded) <= 6 * 1024 * 1024) {
+                    $uploads_dir = is_dir(__DIR__ . '/assets/uploads') ? (__DIR__ . '/assets/uploads') : (__DIR__ . '/public/assets/uploads');
+                    if (!is_dir($uploads_dir)) @mkdir($uploads_dir, 0775, true);
+                    $fname = 'listing-' . gmdate('YmdHis') . '-' . bin2hex(random_bytes(6)) . '.' . $ext;
+                    $dest = $uploads_dir . '/' . $fname;
+                    if (@file_put_contents($dest, $decoded) !== false) {
+                        return '/assets/uploads/' . $fname;
+                    }
+                }
+                return '';
+            }
+            return $u;
+        };
+
+        $th_normalize_listing_row = function ($r) {
+            if (!is_array($r)) return null;
+            $rawUid = trim((string)($r['product_uid'] ?? ''));
+            $rawId = trim((string)($r['id'] ?? ''));
+            $canonicalId = $rawUid !== '' ? $rawUid : ($rawId !== '' ? $rawId : ('prod-' . time()));
+            $dbId = isset($r['db_id']) ? $r['db_id'] : (ctype_digit($rawId) ? intval($rawId) : null);
+
+            $imgs = [];
+            if (isset($r['images']) && is_array($r['images'])) {
+                foreach ($r['images'] as $im) {
+                    $s = trim((string)$im);
+                    if ($s !== '' && !in_array($s, $imgs, true)) $imgs[] = $s;
+                }
+            } elseif (isset($r['images']) && is_string($r['images']) && trim($r['images']) !== '') {
+                $dec = json_decode($r['images'], true);
+                if (is_array($dec)) {
+                    foreach ($dec as $im) {
+                        $s = trim((string)$im);
+                        if ($s !== '' && !in_array($s, $imgs, true)) $imgs[] = $s;
+                    }
+                }
+            }
+            $primaryImg = trim((string)($r['image_url'] ?? $r['imageUrl'] ?? $r['image'] ?? ''));
+            if ($primaryImg !== '' && !in_array($primaryImg, $imgs, true)) {
+                array_unshift($imgs, $primaryImg);
+            }
+            if ($primaryImg === '' && count($imgs) > 0) {
+                $primaryImg = $imgs[0];
+            }
+
+            $moqVal = max(1, intval($r['moq'] ?? $r['minOrderQuantity'] ?? 1));
+            $moqUnitVal = trim((string)($r['moq_unit'] ?? $r['moqUnit'] ?? 'Pieces')) ?: 'Pieces';
+            $priceStr = trim((string)($r['price'] ?? $r['priceUsd'] ?? ''));
+            if ($priceStr === '' && isset($r['priceTiers']) && is_array($r['priceTiers']) && isset($r['priceTiers'][0]['priceUsd'])) {
+                $priceStr = (string)$r['priceTiers'][0]['priceUsd'];
+            }
+            $priceNum = is_numeric($priceStr) ? floatval($priceStr) : 100;
+            if ($priceNum <= 0) $priceNum = 100;
+            if ($priceStr === '') $priceStr = (string)$priceNum;
+
+            $priceTiers = (isset($r['priceTiers']) && is_array($r['priceTiers']) && count($r['priceTiers']) > 0)
+                ? $r['priceTiers']
+                : [['minUnits' => $moqVal, 'priceUsd' => $priceNum]];
+
+            $incoterms = ['FOB', 'CIF', 'EXW'];
+            if (isset($r['supportedIncoterms']) && is_array($r['supportedIncoterms']) && count($r['supportedIncoterms']) > 0) {
+                $incoterms = array_values(array_filter(array_map('strval', $r['supportedIncoterms'])));
+            } elseif (isset($r['supported_incoterms']) && is_string($r['supported_incoterms']) && trim($r['supported_incoterms']) !== '') {
+                $decInc = json_decode($r['supported_incoterms'], true);
+                if (is_array($decInc) && count($decInc) > 0) $incoterms = array_values(array_filter(array_map('strval', $decInc)));
+            }
+
+            $specs = [];
+            if (isset($r['specifications']) && is_array($r['specifications'])) {
+                $specs = $r['specifications'];
+            } elseif (isset($r['specifications']) && is_string($r['specifications']) && trim($r['specifications']) !== '') {
+                $decSpecs = json_decode($r['specifications'], true);
+                if (is_array($decSpecs)) $specs = $decSpecs;
+            }
+            if (empty($specs)) {
+                $specs = [
+                    ['name' => 'Category', 'value' => (string)($r['category'] ?? 'General')],
+                    ['name' => 'MOQ', 'value' => $moqVal . ' ' . $moqUnitVal]
+                ];
+            }
+
+            $ownerEmailVal = strtolower(trim((string)($r['owner_email'] ?? $r['ownerEmail'] ?? $r['supplier_email'] ?? $r['supplierEmail'] ?? '')));
+            $supplierEmailVal = strtolower(trim((string)($r['supplier_email'] ?? $r['supplierEmail'] ?? $ownerEmailVal)));
+            $ownerIdVal = trim((string)($r['owner_id'] ?? $r['ownerId'] ?? ''));
+            $supplierIdVal = trim((string)($r['supplier_id'] ?? $r['supplierId'] ?? ''));
+            if ($supplierIdVal === '' && $ownerIdVal !== '') {
+                $supplierIdVal = (strpos($ownerIdVal, 'comp-') === 0) ? $ownerIdVal : ('comp-' . $ownerIdVal);
+            }
+            if ($supplierIdVal === '') {
+                $supplierIdVal = 'supp-' . $canonicalId;
+            }
+
+            $supplierNameVal = trim((string)($r['supplier_name'] ?? $r['supplierName'] ?? 'Verified Exporter')) ?: 'Verified Exporter';
+            $supplierCountryVal = trim((string)($r['supplier_country'] ?? $r['supplierCountry'] ?? 'Global')) ?: 'Global';
+            $supplierTierVal = trim((string)($r['supplier_tier'] ?? $r['supplierTier'] ?? 'GOLD')) ?: 'GOLD';
+            $supplierTrustVal = intval($r['supplier_trust_score'] ?? $r['supplierTrustScore'] ?? 95);
+            if ($supplierTrustVal <= 0) $supplierTrustVal = 95;
+            $locationVal = trim((string)($r['location'] ?? $r['portOfDispatch'] ?? $r['port'] ?? 'International Port')) ?: 'International Port';
+            $leadTimeVal = max(1, intval($r['lead_time_days'] ?? $r['leadTimeDays'] ?? 14));
+            $priceRangeVal = trim((string)($r['price_range_usd'] ?? $r['priceRangeUsd'] ?? ''));
+            $createdAtRaw = $r['createdAt'] ?? $r['created_at'] ?? gmdate('Y-m-d\TH:i:s\Z');
+            $createdAtMs = is_numeric($createdAtRaw)
+                ? (intval($createdAtRaw) > 100000000000 ? intval($createdAtRaw) : intval($createdAtRaw) * 1000)
+                : ((strtotime((string)$createdAtRaw) ?: time()) * 1000);
+            $updatedAtRaw = $r['updatedAt'] ?? $createdAtMs;
+            $updatedAtMs = is_numeric($updatedAtRaw)
+                ? (intval($updatedAtRaw) > 100000000000 ? intval($updatedAtRaw) : intval($updatedAtRaw) * 1000)
+                : $createdAtMs;
+            $createdIso = is_string($r['created_at'] ?? null) && trim((string)$r['created_at']) !== ''
+                ? (string)$r['created_at']
+                : gmdate('Y-m-d\TH:i:s\Z', (int)floor($createdAtMs / 1000));
+            $createdDateStr = trim((string)($r['createdDate'] ?? substr($createdIso, 0, 10)));
+
+            return [
+                'id' => $canonicalId,
+                'product_uid' => $canonicalId,
+                'db_id' => $dbId,
+                'title' => trim((string)($r['title'] ?? 'Product Listing')) ?: 'Product Listing',
+                'category' => trim((string)($r['category'] ?? 'General')) ?: 'General',
+                'sub_category' => trim((string)($r['sub_category'] ?? $r['subCategory'] ?? '')),
+                'subCategory' => trim((string)($r['subCategory'] ?? $r['sub_category'] ?? ($r['category'] ?? 'General'))),
+                'price' => $priceStr,
+                'priceRangeUsd' => $priceRangeVal !== '' ? $priceRangeVal : null,
+                'price_range_usd' => $priceRangeVal,
+                'priceTiers' => $priceTiers,
+                'moq' => $moqVal,
+                'moq_unit' => $moqUnitVal,
+                'moqUnit' => $moqUnitVal,
+                'lead_time_days' => $leadTimeVal,
+                'leadTimeDays' => $leadTimeVal,
+                'supplier_id' => $supplierIdVal,
+                'supplierId' => $supplierIdVal,
+                'supplier_name' => $supplierNameVal,
+                'supplierName' => $supplierNameVal,
+                'supplier_email' => $supplierEmailVal,
+                'supplierEmail' => $supplierEmailVal,
+                'supplier_phone' => trim((string)($r['supplier_phone'] ?? $r['supplierPhone'] ?? '')),
+                'supplier_country' => $supplierCountryVal,
+                'supplierCountry' => $supplierCountryVal,
+                'supplier_tier' => $supplierTierVal,
+                'supplierTier' => $supplierTierVal,
+                'supplier_trust_score' => $supplierTrustVal,
+                'supplierTrustScore' => $supplierTrustVal,
+                'owner_id' => $ownerIdVal,
+                'ownerId' => $ownerIdVal,
+                'owner_email' => $ownerEmailVal,
+                'ownerEmail' => $ownerEmailVal,
+                'location' => $locationVal,
+                'portOfDispatch' => $locationVal,
+                'supportedIncoterms' => $incoterms,
+                'specifications' => $specs,
+                'description' => trim((string)($r['description'] ?? '')),
+                'image_url' => $primaryImg,
+                'imageUrl' => $primaryImg,
+                'image' => $primaryImg,
+                'images' => $imgs,
+                'status' => trim((string)($r['status'] ?? 'ACTIVE')) ?: 'ACTIVE',
+                'featured' => true,
+                'isFeatured' => true,
+                'created_at' => $createdIso,
+                'createdDate' => $createdDateStr,
+                'createdAt' => $createdAtMs,
+                'updatedAt' => $updatedAtMs,
+                'imageUpdatedAt' => intval($r['imageUpdatedAt'] ?? $updatedAtMs)
+            ];
+        };
+
+        if ($method === 'GET' && $action !== 'create_listing' && $action !== 'update_listing' && $action !== 'submit_listing') {
+            $deleted_ids = $th_read_deleted_product_ids();
+            $isDeletedId = function ($candId, $candDbId = null) use ($deleted_ids) {
+                $s = trim((string)$candId);
+                if ($s !== '' && (in_array($s, $deleted_ids, true) || in_array('prod-db-' . $s, $deleted_ids, true) || in_array(preg_replace('/^prod-db-/', '', $s), $deleted_ids, true))) {
+                    return true;
+                }
+                if ($candDbId !== null && $candDbId !== '') {
+                    $ds = trim((string)$candDbId);
+                    if (in_array($ds, $deleted_ids, true) || in_array('prod-db-' . $ds, $deleted_ids, true)) return true;
+                }
+                return false;
+            };
+
+            $mergedById = [];
+            $dbIdToKey = [];
+
+            // 1. Read from MySQL listings table (if connected)
+            if ($db_connected && $pdo) {
+                try {
+                    $stmt = $pdo->query("SELECT * FROM listings ORDER BY id DESC LIMIT 500");
+                    $rawDbRows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+                    foreach ($rawDbRows as $dbRow) {
+                        $norm = $th_normalize_listing_row($dbRow);
+                        if (!$norm) continue;
+                        if ($isDeletedId($norm['id'], $norm['db_id'])) continue;
+                        $key = (string)$norm['id'];
+                        $mergedById[$key] = $norm;
+                        if ($norm['db_id'] !== null) {
+                            $dbIdToKey[(string)$norm['db_id']] = $key;
+                            $dbIdToKey['prod-db-' . (string)$norm['db_id']] = $key;
+                        }
+                    }
+                } catch (Exception $e) {}
+            }
+
+            // 2. Merge durable JSON listings_store.json (takes precedence for rich metadata & survives MySQL errors)
+            if (file_exists($listings_store_file)) {
+                $jsonList = th_read_json_locked($listings_store_file);
+                if (is_array($jsonList)) {
+                    foreach ($jsonList as $jRow) {
+                        $norm = $th_normalize_listing_row($jRow);
+                        if (!$norm) continue;
+                        if ($isDeletedId($norm['id'], $norm['db_id'])) continue;
+                        $key = (string)$norm['id'];
+                        if (!isset($mergedById[$key]) && $norm['db_id'] !== null && isset($dbIdToKey[(string)$norm['db_id']])) {
+                            $existingKey = $dbIdToKey[(string)$norm['db_id']];
+                            unset($mergedById[$existingKey]);
+                        }
+                        if (isset($mergedById[$key])) {
+                            $mergedById[$key] = array_merge($mergedById[$key], $norm);
+                        } else {
+                            $mergedById[$key] = $norm;
+                        }
+                    }
+                }
+            }
+
+            $rows = array_values($mergedById);
+            usort($rows, function ($a, $b) {
+                return intval($b['updatedAt'] ?? $b['createdAt'] ?? 0) <=> intval($a['updatedAt'] ?? $a['createdAt'] ?? 0);
+            });
+
+            header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
             echo json_encode(["status" => "success", "success" => true, "data" => $rows, "deletedIds" => $deleted_ids]);
         } else {
-            $title = $input['title'] ?? 'Product Listing';
-            $category = $input['category'] ?? 'General';
-            $sub_category = $input['sub_category'] ?? $input['subCategory'] ?? '';
-            $price = (string)($input['price'] ?? $input['priceUsd'] ?? '100');
-            $moq = intval($input['moq'] ?? $input['minOrderQuantity'] ?? 1);
-            $moq_unit = $input['moq_unit'] ?? $input['moqUnit'] ?? 'Pieces';
-            $supplier_name = $input['supplier_name'] ?? $input['supplierName'] ?? 'Verified Exporter';
-            $supplier_email = $input['supplier_email'] ?? $input['supplierEmail'] ?? '';
-            $supplier_phone = $input['supplier_phone'] ?? $input['supplierPhone'] ?? '';
-            $supplier_country = $input['supplier_country'] ?? $input['supplierCountry'] ?? 'China';
-            $location = $input['location'] ?? $input['port'] ?? 'Port of Shanghai';
-            $description = $input['description'] ?? $input['specifications'] ?? '';
-            $image_url = trim((string)($input['image_url'] ?? $input['imageUrl'] ?? ''));
+            $title = trim((string)($input['title'] ?? ''));
+            if ($title === '') {
+                http_response_code(400);
+                echo json_encode(["status" => "error", "success" => false, "error" => "Product title is required."]);
+                break;
+            }
+            $category = trim((string)($input['category'] ?? 'General')) ?: 'General';
+            $sub_category = trim((string)($input['sub_category'] ?? $input['subCategory'] ?? $category));
+            $priceRaw = $input['price'] ?? $input['priceUsd'] ?? (is_array($input['priceTiers'] ?? null) && isset($input['priceTiers'][0]['priceUsd']) ? $input['priceTiers'][0]['priceUsd'] : '100');
+            $price = trim((string)$priceRaw) !== '' ? trim((string)$priceRaw) : '100';
+            $price_range_usd = trim((string)($input['price_range_usd'] ?? $input['priceRangeUsd'] ?? ''));
+            $moq = max(1, intval($input['moq'] ?? $input['minOrderQuantity'] ?? 1));
+            $moq_unit = trim((string)($input['moq_unit'] ?? $input['moqUnit'] ?? 'Pieces')) ?: 'Pieces';
+            $lead_time_days = max(1, intval($input['lead_time_days'] ?? $input['leadTimeDays'] ?? 14));
+            $supplier_name = trim((string)($input['supplier_name'] ?? $input['supplierName'] ?? 'Verified Exporter')) ?: 'Verified Exporter';
+            $owner_email = strtolower(trim((string)($input['owner_email'] ?? $input['ownerEmail'] ?? $input['supplier_email'] ?? $input['supplierEmail'] ?? '')));
+            $supplier_email = strtolower(trim((string)($input['supplier_email'] ?? $input['supplierEmail'] ?? $owner_email)));
+            $owner_id = trim((string)($input['owner_id'] ?? $input['ownerId'] ?? ''));
+            $supplier_id = trim((string)($input['supplier_id'] ?? $input['supplierId'] ?? ''));
+            if ($supplier_id === '' && $owner_id !== '') {
+                $supplier_id = (strpos($owner_id, 'comp-') === 0) ? $owner_id : ('comp-' . $owner_id);
+            }
+            $supplier_phone = trim((string)($input['supplier_phone'] ?? $input['supplierPhone'] ?? ''));
+            $supplier_country = trim((string)($input['supplier_country'] ?? $input['supplierCountry'] ?? 'Global')) ?: 'Global';
+            $supplier_tier = trim((string)($input['supplier_tier'] ?? $input['supplierTier'] ?? 'GOLD')) ?: 'GOLD';
+            $supplier_trust_score = max(1, intval($input['supplier_trust_score'] ?? $input['supplierTrustScore'] ?? 95));
+            $location = trim((string)($input['location'] ?? $input['portOfDispatch'] ?? $input['port'] ?? 'International Port')) ?: 'International Port';
+            $description = trim((string)($input['description'] ?? ''));
+            $supported_incoterms = (isset($input['supportedIncoterms']) && is_array($input['supportedIncoterms']) && count($input['supportedIncoterms']) > 0)
+                ? array_values(array_filter(array_map('strval', $input['supportedIncoterms'])))
+                : ((isset($input['supported_incoterms']) && is_array($input['supported_incoterms']) && count($input['supported_incoterms']) > 0)
+                    ? array_values(array_filter(array_map('strval', $input['supported_incoterms'])))
+                    : ['FOB', 'CIF']);
+            $specifications = (isset($input['specifications']) && is_array($input['specifications']))
+                ? $input['specifications']
+                : [
+                    ['name' => 'Supplier', 'value' => $supplier_name],
+                    ['name' => 'MOQ', 'value' => $moq . ' ' . $moq_unit]
+                ];
+
+            $raw_images_in = [];
+            if (!empty($input['images']) && is_array($input['images'])) {
+                foreach ($input['images'] as $im) {
+                    $cleanIm = $th_persist_data_url_image($im);
+                    if ($cleanIm !== '' && !in_array($cleanIm, $raw_images_in, true)) $raw_images_in[] = $cleanIm;
+                }
+            }
+            $image_url = $th_persist_data_url_image($input['image_url'] ?? $input['imageUrl'] ?? $input['image'] ?? '');
+            if ($image_url !== '' && !in_array($image_url, $raw_images_in, true)) {
+                array_unshift($raw_images_in, $image_url);
+            }
+            if ($image_url === '' && count($raw_images_in) > 0) {
+                $image_url = $raw_images_in[0];
+            }
+
             if ($image_url === '' || preg_match('/(picsum\.photos|placeholder\.com|via\.placeholder|unsplash\.com|images\.unsplash\.com|dummyimage\.com)/i', $image_url)) {
                 $cache_file_lst = __DIR__ . '/product_image_cache.json';
                 $uploads_dir_lst = is_dir(__DIR__ . '/assets/uploads') ? (__DIR__ . '/assets/uploads') : (__DIR__ . '/public/assets/uploads');
@@ -3184,7 +3528,7 @@ switch ($action) {
                     $c_all_l = json_decode((string)@file_get_contents($cache_file_lst), true) ?: [];
                     $norm_tl = strtolower(trim(preg_replace('/[^\w\s-]/', ' ', $title)));
                     foreach ($c_all_l as $c_key_l => $c_rec_l) {
-                        if (strpos($c_key_l, substr($norm_tl, 0, 12)) !== false && !empty($c_rec_l['images']) && is_array($c_rec_l['images'])) {
+                        if ($norm_tl !== '' && strpos($c_key_l, substr($norm_tl, 0, 12)) !== false && !empty($c_rec_l['images']) && is_array($c_rec_l['images'])) {
                             $pool_imgs_l = $c_rec_l['images'];
                             shuffle($pool_imgs_l);
                             foreach ($pool_imgs_l as $p_img_l) {
@@ -3197,12 +3541,16 @@ switch ($action) {
                         }
                     }
                 }
+                if ($image_url !== '' && !in_array($image_url, $raw_images_in, true)) {
+                    array_unshift($raw_images_in, $image_url);
+                }
             }
-            $images_arr = !empty($input['images']) && is_array($input['images'])
-                ? array_values(array_filter(array_map('strval', $input['images'])))
-                : ($image_url !== '' ? [$image_url] : []);
+            $images_arr = count($raw_images_in) > 0 ? $raw_images_in : ($image_url !== '' ? [$image_url] : []);
             $images_json = json_encode($images_arr, JSON_UNESCAPED_SLASHES);
-            $raw_listing_id = trim((string)($input['id'] ?? $route_product_id ?? ''));
+            $incoterms_json = json_encode($supported_incoterms, JSON_UNESCAPED_SLASHES);
+            $specs_json = json_encode($specifications, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            $raw_listing_id = trim((string)($input['id'] ?? $input['product_uid'] ?? $route_product_id ?? ''));
             $numeric_listing_id = 0;
             if ($raw_listing_id !== '') {
                 if (strpos($raw_listing_id, 'prod-db-') === 0) {
@@ -3212,39 +3560,154 @@ switch ($action) {
                 }
             }
 
-            $inserted_id = $raw_listing_id !== '' ? $raw_listing_id : (string)time();
-            if ($db_connected && $pdo) {
-                try {
-                    if ($action === 'update_listing' && $numeric_listing_id > 0) {
-                        $stmt = $pdo->prepare("UPDATE listings SET
-                            title = ?, category = ?, sub_category = ?, price = ?, moq = ?, moq_unit = ?,
-                            supplier_name = ?, supplier_email = ?, supplier_phone = ?, supplier_country = ?,
-                            location = ?, description = ?, image_url = ?, images = ? WHERE id = ?");
-                        $stmt->execute([
-                            $title, $category, $sub_category, $price, $moq, $moq_unit,
-                            $supplier_name, $supplier_email, $supplier_phone, $supplier_country,
-                            $location, $description, $image_url, $images_json, $numeric_listing_id
-                        ]);
-                        $inserted_id = $raw_listing_id !== '' ? $raw_listing_id : (string)$numeric_listing_id;
-                    } elseif ($action !== 'update_listing') {
-                        $stmt = $pdo->prepare("INSERT INTO listings (
-                            title, category, sub_category, price, moq, moq_unit,
-                            supplier_name, supplier_email, supplier_phone, supplier_country,
-                            location, description, image_url, images, status
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')");
+            $canonical_id = $raw_listing_id !== '' ? $raw_listing_id : ('prod-' . (int)round(microtime(true) * 1000));
+            $db_row_id = $numeric_listing_id > 0 ? $numeric_listing_id : null;
+            $db_saved = false;
 
-                        $stmt->execute([
-                            $title, $category, $sub_category, $price, $moq, $moq_unit,
-                            $supplier_name, $supplier_email, $supplier_phone, $supplier_country,
-                            $location, $description, $image_url, $images_json
-                        ]);
-                        $inserted_id = (int)$pdo->lastInsertId();
+            if ($db_connected && $pdo) {
+                $th_ensure_listings_schema($pdo);
+                try {
+                    // Check if a MySQL row already exists for this product_uid or numeric id (prevents duplicates on upsert)
+                    $existingDbId = $numeric_listing_id;
+                    if ($existingDbId <= 0 && $canonical_id !== '') {
+                        try {
+                            $chk = $pdo->prepare("SELECT id FROM listings WHERE product_uid = ? LIMIT 1");
+                            $chk->execute([$canonical_id]);
+                            $foundRow = $chk->fetch(PDO::FETCH_ASSOC);
+                            if ($foundRow && isset($foundRow['id'])) {
+                                $existingDbId = intval($foundRow['id']);
+                            }
+                        } catch (Exception $e) {}
                     }
-                } catch (Exception $e) {}
+
+                    if ($existingDbId > 0) {
+                        $stmt = $pdo->prepare("UPDATE listings SET
+                            product_uid = ?, title = ?, category = ?, sub_category = ?, price = ?, price_range_usd = ?,
+                            moq = ?, moq_unit = ?, lead_time_days = ?, supplier_id = ?, supplier_name = ?,
+                            supplier_email = ?, supplier_phone = ?, supplier_country = ?, supplier_tier = ?,
+                            supplier_trust_score = ?, owner_id = ?, owner_email = ?, location = ?, description = ?,
+                            supported_incoterms = ?, specifications = ?, image_url = ?, images = ?
+                            WHERE id = ?");
+                        $stmt->execute([
+                            $canonical_id, $title, $category, $sub_category, $price, $price_range_usd,
+                            $moq, $moq_unit, $lead_time_days, $supplier_id, $supplier_name,
+                            $supplier_email, $supplier_phone, $supplier_country, $supplier_tier,
+                            $supplier_trust_score, $owner_id, $owner_email, $location, $description,
+                            $incoterms_json, $specs_json, $image_url, $images_json, $existingDbId
+                        ]);
+                        $db_row_id = $existingDbId;
+                        $db_saved = true;
+                    } else {
+                        $stmt = $pdo->prepare("INSERT INTO listings (
+                            product_uid, title, category, sub_category, price, price_range_usd,
+                            moq, moq_unit, lead_time_days, supplier_id, supplier_name,
+                            supplier_email, supplier_phone, supplier_country, supplier_tier,
+                            supplier_trust_score, owner_id, owner_email, location, description,
+                            supported_incoterms, specifications, image_url, images, status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')");
+                        $stmt->execute([
+                            $canonical_id, $title, $category, $sub_category, $price, $price_range_usd,
+                            $moq, $moq_unit, $lead_time_days, $supplier_id, $supplier_name,
+                            $supplier_email, $supplier_phone, $supplier_country, $supplier_tier,
+                            $supplier_trust_score, $owner_id, $owner_email, $location, $description,
+                            $incoterms_json, $specs_json, $image_url, $images_json
+                        ]);
+                        $db_row_id = (int)$pdo->lastInsertId();
+                        if ($raw_listing_id === '' && $db_row_id > 0) {
+                            $canonical_id = 'prod-db-' . $db_row_id;
+                        }
+                        $db_saved = true;
+                    }
+                } catch (Exception $e) {
+                    @file_put_contents(__DIR__ . '/db_error.log', "[" . gmdate('c') . "] submit_listing SQL error: " . $e->getMessage() . "\n", FILE_APPEND);
+                }
             }
 
-            // Persist product image & fields to custom_catalog.json and both image override stores so edits never revert
-            $override_prod_id = $raw_listing_id !== '' ? $raw_listing_id : ('prod-db-' . strval($inserted_id));
+            $nowMs_lst = (int)round(microtime(true) * 1000);
+            $nowIso_lst = gmdate('Y-m-d\TH:i:s\Z');
+            $canonicalRecord = $th_normalize_listing_row([
+                'id' => $canonical_id,
+                'product_uid' => $canonical_id,
+                'db_id' => $db_row_id,
+                'title' => $title,
+                'category' => $category,
+                'sub_category' => $sub_category,
+                'price' => $price,
+                'price_range_usd' => $price_range_usd,
+                'priceTiers' => (isset($input['priceTiers']) && is_array($input['priceTiers']) && count($input['priceTiers']) > 0)
+                    ? $input['priceTiers']
+                    : [['minUnits' => $moq, 'priceUsd' => is_numeric($price) ? floatval($price) : 100]],
+                'moq' => $moq,
+                'moq_unit' => $moq_unit,
+                'lead_time_days' => $lead_time_days,
+                'supplier_id' => $supplier_id,
+                'supplier_name' => $supplier_name,
+                'supplier_email' => $supplier_email,
+                'supplier_phone' => $supplier_phone,
+                'supplier_country' => $supplier_country,
+                'supplier_tier' => $supplier_tier,
+                'supplier_trust_score' => $supplier_trust_score,
+                'owner_id' => $owner_id,
+                'owner_email' => $owner_email,
+                'location' => $location,
+                'supportedIncoterms' => $supported_incoterms,
+                'specifications' => $specifications,
+                'description' => $description,
+                'image_url' => $image_url,
+                'images' => $images_arr,
+                'status' => 'ACTIVE',
+                'created_at' => $nowIso_lst,
+                'createdAt' => is_numeric($input['createdAt'] ?? null) ? intval($input['createdAt']) : $nowMs_lst,
+                'updatedAt' => $nowMs_lst,
+                'imageUpdatedAt' => $nowMs_lst
+            ]);
+
+            // Remove this ID from deleted_products.json if previously deleted
+            $curDeleted = $th_read_deleted_product_ids();
+            $filteredDeleted = array_values(array_filter($curDeleted, function ($d) use ($canonical_id, $db_row_id) {
+                if ($d === $canonical_id) return false;
+                if ($db_row_id !== null && ($d === (string)$db_row_id || $d === 'prod-db-' . (string)$db_row_id)) return false;
+                return true;
+            }));
+            if (count($filteredDeleted) !== count($curDeleted)) {
+                th_write_json_atomic($del_file_listings, $filteredDeleted);
+            }
+
+            // ALWAYS persist atomically to listings_store.json so storefront listings NEVER vanish
+            $json_saved = false;
+            try {
+                $existingJsonList = file_exists($listings_store_file) ? th_read_json_locked($listings_store_file) : [];
+                if (!is_array($existingJsonList)) $existingJsonList = [];
+                $updatedList = [];
+                $replaced = false;
+                foreach ($existingJsonList as $item) {
+                    if (!is_array($item)) continue;
+                    $itemId = trim((string)($item['id'] ?? $item['product_uid'] ?? ''));
+                    $itemDbId = isset($item['db_id']) ? (string)$item['db_id'] : '';
+                    if (
+                        $itemId === $canonical_id ||
+                        ($db_row_id !== null && ($itemDbId === (string)$db_row_id || $itemId === 'prod-db-' . (string)$db_row_id))
+                    ) {
+                        $mergedRec = array_merge($item, $canonicalRecord);
+                        $mergedRec['createdAt'] = intval($item['createdAt'] ?? $canonicalRecord['createdAt']);
+                        $mergedRec['created_at'] = $item['created_at'] ?? $canonicalRecord['created_at'];
+                        $updatedList[] = $mergedRec;
+                        $canonicalRecord = $mergedRec;
+                        $replaced = true;
+                    } else {
+                        $updatedList[] = $item;
+                    }
+                }
+                if (!$replaced) {
+                    array_unshift($updatedList, $canonicalRecord);
+                }
+                $json_saved = (bool)th_write_json_atomic($listings_store_file, $updatedList);
+            } catch (Exception $e) {
+                $json_saved = false;
+            }
+
+            // Sync custom_catalog.json if matching product exists
+            $override_prod_id = $canonical_id;
             $cat_file_up = __DIR__ . '/custom_catalog.json';
             if (file_exists($cat_file_up)) {
                 $cat_data_up = th_read_json_locked($cat_file_up);
@@ -3253,7 +3716,7 @@ switch ($action) {
                     foreach ($cat_data_up['products'] as $pidx => $pitem) {
                         if (!is_array($pitem)) continue;
                         $pid_str = strval($pitem['id'] ?? '');
-                        if ($pid_str !== '' && ($pid_str === $raw_listing_id || $pid_str === strval($inserted_id) || $pid_str === $override_prod_id)) {
+                        if ($pid_str !== '' && ($pid_str === $raw_listing_id || $pid_str === strval($db_row_id ?? '') || $pid_str === $override_prod_id)) {
                             $cat_data_up['products'][$pidx]['title'] = $title;
                             $cat_data_up['products'][$pidx]['category'] = $category;
                             $cat_data_up['products'][$pidx]['description'] = $description;
@@ -3276,8 +3739,6 @@ switch ($action) {
                 $uploads_dir_up = is_dir(__DIR__ . '/assets/uploads') ? (__DIR__ . '/assets/uploads') : (__DIR__ . '/public/assets/uploads');
                 if (!is_dir($uploads_dir_up)) @mkdir($uploads_dir_up, 0775, true);
                 $ov_state_up = th_load_merged_image_state($uploads_dir_up);
-                $nowMs_up = (int)round(microtime(true) * 1000);
-                $nowIso_up = gmdate('Y-m-d\TH:i:s\Z');
                 $existing_up = $ov_state_up['overrides'][$override_prod_id] ?? null;
                 $prev_up = (is_array($existing_up) && !empty($existing_up['primary']) && $existing_up['primary'] !== $image_url)
                     ? $existing_up['primary']
@@ -3287,33 +3748,36 @@ switch ($action) {
                     'previousPrimary' => $prev_up,
                     'gallery' => count($images_arr) > 0 ? $images_arr : [$image_url],
                     'format' => strtoupper(pathinfo(strtok($image_url, '?'), PATHINFO_EXTENSION) ?: 'WEBP'),
-                    'updatedAt' => $nowIso_up,
-                    'imageUpdatedAt' => $nowMs_up,
-                    'updatedBy' => 'admin-manual'
+                    'updatedAt' => $nowIso_lst,
+                    'imageUpdatedAt' => $nowMs_lst,
+                    'updatedBy' => 'supplier-listing'
                 ];
-                $ov_state_up['productActivityTimestamps'][$override_prod_id] = $nowMs_up;
+                $ov_state_up['productActivityTimestamps'][$override_prod_id] = $nowMs_lst;
                 th_save_image_state_atomic($uploads_dir_up, $ov_state_up);
             }
 
             header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+            if (!$db_saved && !$json_saved) {
+                http_response_code(500);
+                echo json_encode([
+                    "status" => "error",
+                    "success" => false,
+                    "error" => "Unable to persist listing to server storage."
+                ]);
+                break;
+            }
+
             echo json_encode([
                 "status" => "success",
                 "success" => true,
-                "id" => $inserted_id,
-                "message" => $action === 'update_listing' ? "Product listing updated successfully!" : "Product listing published and stored in MySQL database!",
-                "data" => [
-                    "id" => $inserted_id,
-                    "title" => $title,
-                    "category" => $category,
-                    "sub_category" => $sub_category,
-                    "price" => $price,
-                    "moq" => $moq,
-                    "moq_unit" => $moq_unit,
-                    "supplier_name" => $supplier_name,
-                    "supplier_country" => $supplier_country,
-                    "image_url" => $image_url,
-                    "images" => $images_arr
-                ]
+                "persisted" => true,
+                "db_saved" => $db_saved,
+                "json_saved" => $json_saved,
+                "id" => $canonical_id,
+                "message" => $action === 'update_listing'
+                    ? "Product listing updated successfully!"
+                    : "Product listing published and saved permanently!",
+                "data" => $canonicalRecord
             ]);
         }
         break;
@@ -3332,11 +3796,35 @@ switch ($action) {
         $numeric_del_id = (strpos($del_raw_id, 'prod-db-') === 0) ? substr($del_raw_id, 8) : $del_raw_id;
         $ids_to_delete = array_values(array_unique(array_filter([$del_raw_id, $numeric_del_id, 'prod-db-' . $numeric_del_id])));
 
-        if ($db_connected && $pdo && is_numeric($numeric_del_id)) {
+        if ($db_connected && $pdo) {
             try {
-                $stmt = $pdo->prepare("DELETE FROM listings WHERE id = ?");
-                $stmt->execute([intval($numeric_del_id)]);
+                if (is_numeric($numeric_del_id)) {
+                    $stmt = $pdo->prepare("DELETE FROM listings WHERE id = ?");
+                    $stmt->execute([intval($numeric_del_id)]);
+                }
+                if ($del_raw_id !== '') {
+                    $stmt2 = $pdo->prepare("DELETE FROM listings WHERE product_uid = ?");
+                    $stmt2->execute([$del_raw_id]);
+                }
             } catch (Exception $e) {}
+        }
+
+        // Remove from durable listings_store.json
+        $listings_store_del = __DIR__ . '/listings_store.json';
+        if (file_exists($listings_store_del)) {
+            $lst_data = th_read_json_locked($listings_store_del);
+            if (is_array($lst_data)) {
+                $filtered_lst = array_values(array_filter($lst_data, function ($item) use ($ids_to_delete) {
+                    if (!is_array($item)) return false;
+                    $iid = strval($item['id'] ?? '');
+                    $iuid = strval($item['product_uid'] ?? '');
+                    $idbid = isset($item['db_id']) ? strval($item['db_id']) : '';
+                    return !in_array($iid, $ids_to_delete, true)
+                        && !in_array($iuid, $ids_to_delete, true)
+                        && ($idbid === '' || !in_array($idbid, $ids_to_delete, true));
+                }));
+                th_write_json_atomic($listings_store_del, $filtered_lst);
+            }
         }
 
         $del_file = __DIR__ . '/deleted_products.json';
@@ -3350,16 +3838,16 @@ switch ($action) {
                 $deleted_ids[] = $did;
             }
         }
-        @file_put_contents($del_file, json_encode(array_values($deleted_ids), JSON_PRETTY_PRINT));
+        th_write_json_atomic($del_file, array_values($deleted_ids));
 
         $cat_file = __DIR__ . '/custom_catalog.json';
         if (file_exists($cat_file)) {
-            $cat_data = json_decode((string)file_get_contents($cat_file), true);
+            $cat_data = th_read_json_locked($cat_file);
             if (is_array($cat_data) && isset($cat_data['products']) && is_array($cat_data['products'])) {
                 $cat_data['products'] = array_values(array_filter($cat_data['products'], function ($p) use ($ids_to_delete) {
                     return !in_array(strval($p['id'] ?? ''), $ids_to_delete, true);
                 }));
-                @file_put_contents($cat_file, json_encode($cat_data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+                th_write_json_atomic($cat_file, $cat_data);
             }
         }
 

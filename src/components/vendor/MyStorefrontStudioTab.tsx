@@ -265,6 +265,9 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
         supplierCountry: vendorProfile.country || currentUser?.country || 'Global',
         supplierTier: (vendorProfile.tier as SupplierTier) || 'SILVER',
         supplierTrustScore: vendorProfile.trustScore || 95,
+        supplierEmail: vendorProfile.contactEmail || currentUser?.email || '',
+        ownerEmail: currentUser?.email || vendorProfile.contactEmail || '',
+        ownerId: currentUser?.id ? String(currentUser.id) : '',
         specifications: [
           { name: 'Supplier', value: vendorProfile.companyName },
           { name: 'Payment Terms', value: vendorProfile.acceptedPaymentTerms?.[0] || 'Confirmed L/C or Escrow' },
@@ -273,6 +276,10 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
       };
 
       const res = await api.createProduct(payload);
+      if (!res || !res.success) {
+        showToast(res?.message || 'Could not save product to the live server. Please try again.', 'error');
+        return;
+      }
       const created = (res.data || payload) as Product;
       onProductCreated?.(created, { stayInDashboard: true, alreadySaved: true });
 
@@ -340,6 +347,9 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
         ...editingProd,
         supplierId: editingProd.supplierId || storefrontId,
         supplierName: editingProd.supplierName || vendorProfile.companyName,
+        supplierEmail: editingProd.supplierEmail || vendorProfile.contactEmail || currentUser?.email || '',
+        ownerEmail: editingProd.ownerEmail || currentUser?.email || vendorProfile.contactEmail || '',
+        ownerId: editingProd.ownerId || (currentUser?.id ? String(currentUser.id) : ''),
         title: editTitle.trim() || editingProd.title,
         category: editCategory || editingProd.category,
         moq: moqNum,
@@ -355,7 +365,11 @@ export const MyStorefrontStudioTab: React.FC<MyStorefrontStudioTabProps> = ({
         images: editImages.length > 0 ? editImages : editingProd.images
       };
 
-      await api.updateProduct(updated.id, updated);
+      const updateRes = await api.updateProduct(updated.id, updated);
+      if (!updateRes || !updateRes.success) {
+        showToast(updateRes?.message || 'Failed to save product changes to the server.', 'error');
+        return;
+      }
       onProductUpdated?.(updated);
       setEditingProd(null);
       showToast(`Updated "${updated.title}" on your storefront.`);

@@ -9067,6 +9067,191 @@ let serverListingsStore: any[] = [
   }
 ];
 
+const SERVER_LISTINGS_DB_FILE = path.join(process.cwd(), 'public', 'data', 'serverListingsStore.json');
+
+function loadServerListingsFromDisk() {
+  try {
+    if (fs.existsSync(SERVER_LISTINGS_DB_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SERVER_LISTINGS_DB_FILE, 'utf8'));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const existingIds = new Set(parsed.map((item: any) => String(item?.id || '').trim()).filter(Boolean));
+        const missingSeeds = serverListingsStore.filter(
+          (seed: any) => !existingIds.has(String(seed?.id || '').trim())
+        );
+        serverListingsStore = [...parsed, ...missingSeeds];
+      }
+    }
+  } catch (err) {
+    console.warn('[ServerListings] Failed to load serverListingsStore.json:', err);
+  }
+}
+
+function saveServerListingsToDisk() {
+  try {
+    const dir = path.dirname(SERVER_LISTINGS_DB_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const serialized = JSON.stringify(serverListingsStore, null, 2);
+    atomicWriteTextFileSync(SERVER_LISTINGS_DB_FILE, serialized);
+    if (fs.existsSync(path.join(process.cwd(), 'dist'))) {
+      try {
+        atomicWriteTextFileSync(path.join(process.cwd(), 'dist', 'data', 'serverListingsStore.json'), serialized);
+      } catch {}
+    }
+  } catch (err) {
+    console.warn('[ServerListings] Failed to save serverListingsStore.json:', err);
+  }
+}
+
+loadServerListingsFromDisk();
+
+function buildNormalizedListingRecord(input: any, existing?: any): any {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const rawId = String(input?.id || input?.product_uid || existing?.id || `prod-${nowMs}`).trim();
+  const cleanImgUrl = String(input?.image_url || input?.imageUrl || input?.image || existing?.image_url || '').trim();
+  const galleryImgs = Array.isArray(input?.images) && input.images.length > 0
+    ? input.images.map((u: any) => String(u || '').trim()).filter(Boolean)
+    : cleanImgUrl
+      ? [cleanImgUrl]
+      : (Array.isArray(existing?.images) ? existing.images : []);
+  const primaryImg = galleryImgs[0] || cleanImgUrl || '';
+  const moqVal = Math.max(1, Number(input?.moq ?? input?.minOrderQuantity ?? existing?.moq ?? 1) || 1);
+  const moqUnitVal = String(input?.moq_unit || input?.moqUnit || existing?.moq_unit || 'Pieces').trim() || 'Pieces';
+  const rawPrice = input?.price ?? input?.priceUsd ?? input?.priceTiers?.[0]?.priceUsd ?? existing?.price ?? '100';
+  const priceStr = String(rawPrice ?? '100').trim() || '100';
+  const priceNum = Number(priceStr) > 0 ? Number(priceStr) : 100;
+  const priceTiers = Array.isArray(input?.priceTiers) && input.priceTiers.length > 0
+    ? input.priceTiers
+    : (Array.isArray(existing?.priceTiers) && existing.priceTiers.length > 0
+        ? existing.priceTiers
+        : [{ minUnits: moqVal, priceUsd: priceNum }]);
+  const ownerEmail = String(
+    input?.owner_email || input?.ownerEmail || input?.supplier_email || input?.supplierEmail || existing?.owner_email || existing?.ownerEmail || ''
+  ).toLowerCase().trim();
+  const supplierEmail = String(
+    input?.supplier_email || input?.supplierEmail || ownerEmail || existing?.supplier_email || ''
+  ).toLowerCase().trim();
+  const ownerId = String(input?.owner_id || input?.ownerId || existing?.owner_id || existing?.ownerId || '').trim();
+  let supplierId = String(input?.supplier_id || input?.supplierId || existing?.supplier_id || existing?.supplierId || '').trim();
+  if (!supplierId && ownerId) {
+    supplierId = ownerId.startsWith('comp-') ? ownerId : `comp-${ownerId}`;
+  }
+  if (!supplierId) {
+    supplierId = `supp-${rawId}`;
+  }
+  const supplierName = String(
+    input?.supplier_name || input?.supplierName || existing?.supplier_name || existing?.supplierName || 'Verified Exporter Ltd'
+  ).trim();
+  const supplierCountry = String(
+    input?.supplier_country || input?.supplierCountry || existing?.supplier_country || existing?.supplierCountry || 'Global'
+  ).trim();
+  const supplierTier = String(input?.supplier_tier || input?.supplierTier || existing?.supplier_tier || 'GOLD').trim() || 'GOLD';
+  const supplierTrustScore = Number(input?.supplier_trust_score ?? input?.supplierTrustScore ?? existing?.supplier_trust_score ?? 95) || 95;
+  const location = String(
+    input?.location || input?.portOfDispatch || input?.port || existing?.location || 'International Port'
+  ).trim();
+  const leadTimeDays = Math.max(1, Number(input?.lead_time_days ?? input?.leadTimeDays ?? existing?.lead_time_days ?? 14) || 14);
+  const priceRangeUsd = String(input?.price_range_usd || input?.priceRangeUsd || existing?.price_range_usd || '').trim() || undefined;
+  const supportedIncoterms = Array.isArray(input?.supportedIncoterms) && input.supportedIncoterms.length > 0
+    ? input.supportedIncoterms
+    : (Array.isArray(existing?.supportedIncoterms) && existing.supportedIncoterms.length > 0 ? existing.supportedIncoterms : ['FOB', 'CIF']);
+  const specifications = Array.isArray(input?.specifications) && input.specifications.length > 0
+    ? input.specifications
+    : (Array.isArray(existing?.specifications) && existing.specifications.length > 0
+        ? existing.specifications
+        : [{ name: 'Supplier', value: supplierName }, { name: 'MOQ', value: `${moqVal} ${moqUnitVal}` }]);
+
+  return {
+    ...(existing || {}),
+    id: rawId,
+    product_uid: rawId,
+    title: String(input?.title || existing?.title || 'New Listing Item').trim(),
+    description: String(input?.description ?? existing?.description ?? '').trim(),
+    category: String(input?.category || existing?.category || 'General').trim(),
+    sub_category: String(input?.sub_category || input?.subCategory || existing?.sub_category || input?.category || 'General').trim(),
+    subCategory: String(input?.subCategory || input?.sub_category || existing?.subCategory || input?.category || 'General').trim(),
+    price: priceStr,
+    priceRangeUsd,
+    price_range_usd: priceRangeUsd || '',
+    priceTiers,
+    moq: moqVal,
+    moq_unit: moqUnitVal,
+    moqUnit: moqUnitVal,
+    lead_time_days: leadTimeDays,
+    leadTimeDays,
+    supplier_id: supplierId,
+    supplierId,
+    supplier_name: supplierName,
+    supplierName,
+    supplier_email: supplierEmail,
+    supplierEmail,
+    supplier_country: supplierCountry,
+    supplierCountry,
+    supplier_tier: supplierTier,
+    supplierTier,
+    supplier_trust_score: supplierTrustScore,
+    supplierTrustScore,
+    owner_email: ownerEmail,
+    ownerEmail,
+    owner_id: ownerId,
+    ownerId,
+    location,
+    portOfDispatch: location,
+    supportedIncoterms,
+    specifications,
+    image_url: primaryImg,
+    imageUrl: primaryImg,
+    image: primaryImg,
+    images: galleryImgs,
+    status: String(input?.status || existing?.status || 'ACTIVE'),
+    featured: true,
+    isFeatured: true,
+    created_at: existing?.created_at || input?.created_at || nowIso,
+    createdDate: existing?.createdDate || input?.createdDate || nowIso.split('T')[0],
+    createdAt: typeof existing?.createdAt === 'number' ? existing.createdAt : (typeof input?.createdAt === 'number' ? input.createdAt : nowMs),
+    updatedAt: nowMs,
+    imageUpdatedAt: nowMs
+  };
+}
+
+function upsertServerListingAndProduct(input: any): any {
+  const candidateId = String(input?.id || input?.product_uid || '').trim();
+  const numericCand = candidateId.startsWith('prod-db-') ? candidateId.slice(8) : candidateId;
+  const existingIdx = candidateId
+    ? serverListingsStore.findIndex(
+        l => String(l?.id || '') === candidateId || String(l?.id || '') === numericCand || `prod-db-${l?.id}` === candidateId
+      )
+    : -1;
+  const normalized = buildNormalizedListingRecord(input, existingIdx !== -1 ? serverListingsStore[existingIdx] : undefined);
+
+  if (existingIdx !== -1) {
+    serverListingsStore[existingIdx] = normalized;
+  } else {
+    serverListingsStore.unshift(normalized);
+  }
+  saveServerListingsToDisk();
+
+  if (typeof serverProductsStore !== 'undefined' && Array.isArray(serverProductsStore)) {
+    const pIdx = serverProductsStore.findIndex(
+      p => String(p?.id || '') === normalized.id || String(p?.id || '') === `prod-db-${normalized.id}`
+    );
+    if (pIdx !== -1) {
+      serverProductsStore[pIdx] = { ...serverProductsStore[pIdx], ...normalized };
+    } else {
+      serverProductsStore.unshift(normalized);
+    }
+    try { saveServerProductsToDisk(); } catch {}
+  }
+
+  if (typeof serverDeletedProductIds !== 'undefined' && serverDeletedProductIds.has(normalized.id)) {
+    serverDeletedProductIds.delete(normalized.id);
+    try { saveServerDeletedProductsToDisk(); } catch {}
+  }
+  invalidateUpstreamReadCacheForMutation('submit_listing');
+  return normalized;
+}
+
+
 let serverFaqsStore: any[] = [
   {
     id: 1,
@@ -11201,6 +11386,46 @@ async function forwardApiPhpToLiveUpstream(
       } catch {}
     }
 
+    // Sync local listing/product stores and bust read cache when upstream listing mutations succeed
+    if (
+      upstreamRes.status >= 200 &&
+      upstreamRes.status < 300 &&
+      (action === 'submit_listing' || action === 'create_listing' || action === 'update_listing') &&
+      req.body &&
+      typeof req.body === 'object'
+    ) {
+      try {
+        const mergedPayload = {
+          ...(parsed?.data && typeof parsed.data === 'object' ? parsed.data : {}),
+          ...req.body,
+          id: req.body.id || parsed?.id || parsed?.data?.id
+        };
+        upsertServerListingAndProduct(mergedPayload);
+      } catch {}
+    }
+    if (
+      upstreamRes.status >= 200 &&
+      upstreamRes.status < 300 &&
+      (action === 'delete_listing' || action === 'delete_product')
+    ) {
+      try {
+        const rawDelId = String(req.body?.id || req.body?.listing_id || req.body?.productId || parsed?.deletedId || '').trim();
+        if (rawDelId) {
+          const numDel = rawDelId.startsWith('prod-db-') ? rawDelId.slice(8) : rawDelId;
+          const delSet = new Set([rawDelId, numDel, `prod-db-${numDel}`].filter(Boolean));
+          serverListingsStore = serverListingsStore.filter(
+            l => !delSet.has(String(l?.id || '')) && !delSet.has(`prod-db-${l?.id}`)
+          );
+          serverProductsStore = serverProductsStore.filter(p => !delSet.has(String(p?.id || '')));
+          delSet.forEach(d => serverDeletedProductIds.add(d));
+          saveServerListingsToDisk();
+          saveServerProductsToDisk();
+          saveServerDeletedProductsToDisk();
+        }
+        invalidateUpstreamReadCacheForMutation('delete_listing');
+      } catch {}
+    }
+
     // Sync local Admin site settings, FAQs, and inquiry statuses when upstream mutations are invoked
     if (req.body && typeof req.body === 'object') {
       if ((action === 'update_setting' || action === 'site_settings') && req.body.key) {
@@ -11794,8 +12019,22 @@ app.get('/api.php', async (req, res) => {
   if (action === 'get_listings' || action === 'listings') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     serverProductImageState = loadServerProductImageState(serverProductImageState);
-    const activeListings = serverListingsStore
-      .filter(l => !serverDeletedProductIds.has(String(l.id)) && !serverDeletedProductIds.has(`prod-db-${l.id}`))
+    const mergedById = new Map<string, any>();
+    for (const l of serverListingsStore) {
+      if (!l) continue;
+      const sid = String(l.id || '').trim();
+      if (!sid || serverDeletedProductIds.has(sid) || serverDeletedProductIds.has(`prod-db-${sid}`)) continue;
+      mergedById.set(sid, l);
+    }
+    for (const p of serverProductsStore || []) {
+      if (!p) continue;
+      const pid = String(p.id || '').trim();
+      if (!pid || serverDeletedProductIds.has(pid) || serverDeletedProductIds.has(pid.replace(/^prod-db-/, ''))) continue;
+      if (!mergedById.has(pid)) {
+        mergedById.set(pid, buildNormalizedListingRecord(p));
+      }
+    }
+    const activeListings = Array.from(mergedById.values())
       .map(l => {
         const sid = String(l.id || '').trim();
         const ov = serverProductImageState?.overrides?.[`prod-db-${sid}`] || serverProductImageState?.overrides?.[sid];
@@ -11807,6 +12046,8 @@ app.get('/api.php', async (req, res) => {
           return {
             ...l,
             image_url: cleanPrimary,
+            imageUrl: cleanPrimary,
+            image: cleanPrimary,
             images: cleanGallery.includes(cleanPrimary) ? cleanGallery : [cleanPrimary, ...cleanGallery]
           };
         }
@@ -13325,33 +13566,25 @@ Message: ${formattedInquiry.message}`
   }
 
   if (action === 'submit_listing' || action === 'create_listing' || action === 'listings') {
-    const cleanImgUrl = String(input.image_url || input.imageUrl || '').trim();
+    const cleanTitle = String(input.title || '').trim();
+    if (!cleanTitle) {
+      return res.status(400).json({ success: false, error: 'Product title is required.' });
+    }
+    const cleanImgUrl = String(input.image_url || input.imageUrl || input.image || '').trim();
     const galleryImgs = Array.isArray(input.images)
       ? input.images.map((u: any) => String(u || '').trim()).filter(Boolean)
       : cleanImgUrl
       ? [cleanImgUrl]
       : [];
-    const newListing = {
-      id: Date.now(),
-      title: input.title || 'New Listing Item',
-      description: input.description || '',
-      category: input.category || 'General',
-      sub_category: input.sub_category || '',
-      price: String(input.price || '100'),
-      moq: Number(input.moq || 1),
-      moq_unit: input.moq_unit || 'Pieces',
-      supplier_name: input.supplier_name || 'Verified Exporter Ltd',
-      supplier_country: input.supplier_country || 'Global',
+    const newListing = buildNormalizedListingRecord({
+      ...input,
+      id: input.id || `prod-${Date.now()}`,
+      title: cleanTitle,
       image_url: galleryImgs[0] || cleanImgUrl,
-      images: galleryImgs,
-      owner_email: input.owner_email || '',
-      owner_id: input.owner_id || '',
-      created_at: new Date().toISOString()
-    };
+      images: galleryImgs
+    });
 
-    serverListingsStore.unshift(newListing);
-
-    const listingPid = `prod-db-${newListing.id}`;
+    const listingPid = String(newListing.id).startsWith('prod-') ? String(newListing.id) : `prod-db-${newListing.id}`;
     const existingUsedUrls = collectAllUsedCatalogImageUrls(listingPid);
     const currentListingImg = normalizeServerAssetUrl(String(galleryImgs[0] || cleanImgUrl || '').trim());
     const isExplicitManualListing = Boolean(
@@ -13383,6 +13616,8 @@ Message: ${formattedInquiry.message}`
       });
       if (autoResolved.newImageUrl) {
         newListing.image_url = autoResolved.newImageUrl;
+        newListing.imageUrl = autoResolved.newImageUrl;
+        newListing.image = autoResolved.newImageUrl;
         newListing.images = [autoResolved.newImageUrl];
       }
     } else if (galleryImgs.length > 0) {
@@ -13398,6 +13633,8 @@ Message: ${formattedInquiry.message}`
         });
         if (localUrl) {
           newListing.image_url = localUrl;
+          newListing.imageUrl = localUrl;
+          newListing.image = localUrl;
           newListing.images = [localUrl, ...galleryImgs.slice(1)];
         }
       } else {
@@ -13414,7 +13651,8 @@ Message: ${formattedInquiry.message}`
       }
     }
 
-    return res.json({ success: true, data: newListing });
+    const persistedListing = upsertServerListingAndProduct(newListing);
+    return res.json({ success: true, persisted: true, id: persistedListing.id, data: persistedListing });
   }
 
   if (action === 'update_listing') {
@@ -13429,12 +13667,14 @@ Message: ${formattedInquiry.message}`
       l => String(l.id) === rawId || String(l.id) === numericId || `prod-db-${l.id}` === rawId
     );
     if (listingIdx !== -1) {
-      serverListingsStore[listingIdx] = {
-        ...serverListingsStore[listingIdx],
-        ...input,
-        id: serverListingsStore[listingIdx].id,
-        ...(galleryImgs.length > 0 ? { image_url: galleryImgs[0], images: galleryImgs } : {})
-      };
+      serverListingsStore[listingIdx] = buildNormalizedListingRecord(
+        {
+          ...input,
+          ...(galleryImgs.length > 0 ? { image_url: galleryImgs[0], images: galleryImgs } : {})
+        },
+        serverListingsStore[listingIdx]
+      );
+      saveServerListingsToDisk();
     }
     const prodIdx = serverProductsStore.findIndex(p => String(p.id) === rawId || String(p.id) === `prod-db-${numericId}`);
     if (prodIdx !== -1) {
@@ -13458,15 +13698,13 @@ Message: ${formattedInquiry.message}`
       });
       clearConflictingTitleOverridesForProductId(rawId, galleryImgs[0]);
     }
+    invalidateUpstreamReadCacheForMutation('update_listing');
     return res.json({ success: true, data: listingIdx !== -1 ? serverListingsStore[listingIdx] : input });
   }
 
   if (action === 'delete_listing') {
     const rawDelId = String(input.id || input.listing_id || input.productId || '').trim();
     const numericId = rawDelId.startsWith('prod-db-') ? rawDelId.replace('prod-db-', '') : rawDelId;
-    const targetListing = serverListingsStore.find(
-      l => String(l.id) === rawDelId || String(l.id) === numericId || `prod-db-${l.id}` === rawDelId
-    );
     serverListingsStore = serverListingsStore.filter(
       l => String(l.id) !== rawDelId && String(l.id) !== numericId && `prod-db-${l.id}` !== rawDelId
     );
@@ -13475,8 +13713,10 @@ Message: ${formattedInquiry.message}`
       serverDeletedProductIds.add(delId);
     });
     serverProductsStore = serverProductsStore.filter(p => !idsToMarkDeleted.has(String(p.id)));
+    saveServerListingsToDisk();
     saveServerProductsToDisk();
     saveServerDeletedProductsToDisk();
+    invalidateUpstreamReadCacheForMutation('delete_listing');
 
     const catalogStore = loadCustomCatalogFromDisk();
     const prevCatalogCount = catalogStore.products.length;
@@ -15335,8 +15575,11 @@ app.get('/api/v1/products', (req, res) => {
     const q = keyword.toLowerCase();
     list = list.filter(p => 
       p.title?.toLowerCase().includes(q) || 
-      p.description?.toLowerCase().includes(q) ||
-      p.category?.toLowerCase().includes(q)
+      p.description?.toLowerCase().includes(q) || 
+      p.category?.toLowerCase().includes(q) ||
+      p.supplierName?.toLowerCase().includes(q) ||
+      p.supplier_name?.toLowerCase().includes(q) ||
+      p.supplierId?.toLowerCase().includes(q)
     );
   }
   if (tier && tier !== 'ALL') {
@@ -15353,11 +15596,16 @@ app.get('/api/v1/products', (req, res) => {
 
 app.post('/api/v1/products', async (req, res) => {
   const productData = req.body || {};
+  const cleanTitle = String(productData.title || '').trim();
+  if (!cleanTitle) {
+    return res.status(400).json({ success: false, error: 'Product title is required.' });
+  }
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const newProduct: any = {
     id: productData.id || `prod-${nowMs}`,
     ...productData,
+    title: cleanTitle,
     createdDate: productData.createdDate || nowIso.split('T')[0],
     createdAt: typeof productData.createdAt === 'number' ? productData.createdAt : nowMs,
     updatedAt: nowMs,
@@ -15441,16 +15689,10 @@ app.post('/api/v1/products', async (req, res) => {
   }
 
   recordServerProductActivityTimestamp(String(newProduct.id), nowMs);
-  const existingIdx = serverProductsStore.findIndex(p => p.id === newProduct.id);
-  if (existingIdx !== -1) {
-    serverProductsStore[existingIdx] = { ...serverProductsStore[existingIdx], ...newProduct, updatedAt: nowMs, imageUpdatedAt: nowMs };
-  } else {
-    serverProductsStore.unshift(newProduct);
-  }
-  saveServerProductsToDisk();
+  const persistedProd = upsertServerListingAndProduct(newProduct);
   saveServerProductImageState();
 
-  res.status(201).json({ success: true, data: newProduct, message: 'Product listed successfully' });
+  res.status(201).json({ success: true, persisted: true, data: persistedProd, message: 'Product listed successfully' });
 });
 
 app.put('/api/v1/products/:id', (req, res) => {
@@ -15507,7 +15749,9 @@ app.put('/api/v1/products/:id', (req, res) => {
       id: serverListingsStore[listingIdx].id,
       ...(Array.isArray(imgs) && imgs.length > 0 ? { image_url: imgs[0], images: imgs } : {})
     };
+    saveServerListingsToDisk();
   }
+  invalidateUpstreamReadCacheForMutation('update_listing');
 
   if (Array.isArray(updatedProduct?.images) && updatedProduct.images.length > 0) {
     const primaryUrl = normalizeServerAssetUrl(String(updatedProduct.images[0] || '').trim());
@@ -15555,6 +15799,8 @@ app.delete('/api/v1/products/:id', (req, res) => {
   serverListingsStore = serverListingsStore.filter(
     l => !idsToRemove.has(String(l.id)) && !idsToRemove.has(`prod-db-${l.id}`)
   );
+  saveServerListingsToDisk();
+  invalidateUpstreamReadCacheForMutation('delete_listing');
   idsToRemove.forEach(delId => {
     serverDeletedProductIds.add(delId);
   });

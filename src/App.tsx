@@ -1513,13 +1513,17 @@ const MainApp: React.FC = () => {
   };
 
   // Fetch live Products/Listings non-blocking in background without causing unnecessary full-tree re-renders
-  const fetchProducts = async () => {
+  const fetchProducts = async (forceFresh: boolean = false, preserveProduct?: Product) => {
     try {
-      const prods = await api.getProducts();
+      const prods = await api.getProducts({ forceFresh });
       if (Array.isArray(prods) && prods.length > 0) {
+        const mergedIncoming =
+          preserveProduct && preserveProduct.id && !prods.some(p => p.id === preserveProduct.id)
+            ? [preserveProduct, ...prods]
+            : prods;
         setProducts(prev => {
           const nextList = productImageManagerService.sortProductsLatestUploadedFirst(
-            productImageManagerService.applyOverridesToProductList(prods)
+            productImageManagerService.applyOverridesToProductList(mergedIncoming)
           );
           if (prev.length === nextList.length) {
             let unchanged = true;
@@ -1663,19 +1667,20 @@ const MainApp: React.FC = () => {
         setProducts(prev => prev.filter(p => p.id !== deletedId));
         setSelectedProduct(prev => (prev && prev.id === deletedId ? null : prev));
       }
+      let addedProd: Product | undefined;
       if (detail?.product && detail.product.id) {
-        const addedProd = detail.product as Product;
+        addedProd = detail.product as Product;
         setProducts(prev =>
           productImageManagerService.sortProductsLatestUploadedFirst(
             productImageManagerService.applyOverridesToProductList([
-              addedProd,
-              ...prev.filter(p => p.id !== addedProd.id)
+              addedProd!,
+              ...prev.filter(p => p.id !== addedProd!.id)
             ])
           )
         );
       }
       if (detail?.deletedId || detail?.product || detail?.forceFetch) {
-        fetchProducts();
+        fetchProducts(true, addedProd);
       } else {
         handleProductImagesUpdated();
       }
