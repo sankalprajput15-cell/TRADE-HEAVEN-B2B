@@ -73,6 +73,8 @@ import { CountryFlag } from '../common/CountryFlag';
 import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
 import { isSyntheticFakeRfqRecord, resolveVerifiedDirectContact, TRADE_HEAVEN_HELP_DESK } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
+import { BuyLeadChatTarget } from '../../services/multiIdentityChatService';
 
 interface Props {
   selectedCurrency: Currency;
@@ -188,6 +190,7 @@ export const BuyLeadsView: React.FC<Props> = ({
   const [leadAccessModalRfq, setLeadAccessModalRfq] = useState<RfqRequirement | null>(null);
   const [isLeadAccessModalOpen, setIsLeadAccessModalOpen] = useState(false);
   const [isPdfImporterOpen, setIsPdfImporterOpen] = useState(false);
+  const [activeChatLead, setActiveChatLead] = useState<BuyLeadChatTarget | null>(null);
 
   const rfqsRef = useRef<RfqRequirement[]>(rfqs);
   rfqsRef.current = rfqs;
@@ -1728,24 +1731,76 @@ export const BuyLeadsView: React.FC<Props> = ({
                       </div>
 
                       {canViewDirectContact && verifiedContact.needsHelpDesk && (
-                        <HelpDeskContactFallback
-                          variant="compact"
-                          entityType="rfq"
-                          listingTitle={rfq.productName}
-                          listingId={rfq.id}
-                          partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
-                          className="mt-2.5"
-                        />
+                        <>
+                          <HelpDeskContactFallback
+                            variant="compact"
+                            entityType="rfq"
+                            listingTitle={rfq.productName}
+                            listingId={rfq.id}
+                            partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                            className="mt-2.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveChatLead({
+                                leadId: rfq.id,
+                                buyerName: rfq.buyerName || rfq.buyerCompany || 'Procurement Desk',
+                                companyName: rfq.buyerCompany || rfq.buyerName || 'Verified Importer',
+                                country: rfq.buyerCountry || 'Global',
+                                productInterest: rfq.productName,
+                                quantityLabel: rfq.targetQuantity
+                                  ? `${rfq.targetQuantity.toLocaleString()} ${rfq.quantityUnit || 'Units'}`
+                                  : undefined,
+                                targetPort: rfq.destinationPort,
+                                category: rfq.category,
+                                email: verifiedContact.hasVerifiedEmail ? verifiedContact.email : undefined,
+                                phone: verifiedContact.hasVerifiedPhone ? verifiedContact.phone : undefined,
+                                address: rfq.buyerAddress || undefined
+                              })
+                            }
+                            className="mt-2 w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Chat Directly with Buyer &amp; Share Documents</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
 
                   {/* Clean Action Footer */}
-                  <div className="pt-3.5 mt-3.5 border-t border-slate-100 flex items-center gap-2">
+                  <div className="pt-3.5 mt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveChatLead({
+                          leadId: rfq.id,
+                          buyerName: rfq.buyerName || rfq.buyerCompany || 'Procurement Desk',
+                          companyName: rfq.buyerCompany || rfq.buyerName || 'Verified Importer',
+                          country: rfq.buyerCountry || 'Global',
+                          productInterest: rfq.productName,
+                          quantityLabel: rfq.targetQuantity
+                            ? `${rfq.targetQuantity.toLocaleString()} ${rfq.quantityUnit || 'Units'}`
+                            : undefined,
+                          targetPort: rfq.destinationPort,
+                          category: rfq.category,
+                          email: verifiedContact.hasVerifiedEmail ? verifiedContact.email : undefined,
+                          phone: verifiedContact.hasVerifiedPhone ? verifiedContact.phone : undefined,
+                          address: rfq.buyerAddress || undefined
+                        })
+                      }
+                      className="flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                      title="Open direct portal chat with this buyer and attach PDF, Word, Excel, photos or videos"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Chat with Buyer</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => onSelectRfq(rfq)}
-                      className="flex-1 py-2 px-3.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
                       <span>Send Quote</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1756,7 +1811,7 @@ export const BuyLeadsView: React.FC<Props> = ({
                         href={buyerWhatsappUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                        className="py-2 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0"
                         title={
                           hasDirectBuyerWhatsapp
                             ? 'Chat directly with Buyer on WhatsApp'
@@ -1764,17 +1819,17 @@ export const BuyLeadsView: React.FC<Props> = ({
                         }
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>{hasDirectBuyerWhatsapp ? 'WhatsApp Buyer' : 'Help Desk WhatsApp'}</span>
+                        <span className="hidden sm:inline">{hasDirectBuyerWhatsapp ? 'WhatsApp' : 'Help Desk'}</span>
                       </a>
                     ) : (
                       <button
                         type="button"
                         onClick={handleBlurredContactClick}
-                        className="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                        className="py-2 px-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
                         title="Click to register and view buyer contact or connect via Help Desk"
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>WhatsApp Buyer</span>
+                        <span className="hidden sm:inline">WhatsApp</span>
                       </button>
                     )}
 
@@ -1931,6 +1986,13 @@ export const BuyLeadsView: React.FC<Props> = ({
           }
           void loadLiveRfqs(true);
         }}
+      />
+      {/* Direct Buy Lead Chat & Document Sharing Modal */}
+      <BuyLeadDirectChatModal
+        isOpen={Boolean(activeChatLead)}
+        onClose={() => setActiveChatLead(null)}
+        lead={activeChatLead}
+        currentUser={currentUser || null}
       />
     </div>
   );

@@ -17,6 +17,8 @@ import {
 } from '../../services/rfqMarketDemandService';
 import { resolveVerifiedDirectContact, TRADE_HEAVEN_HELP_DESK } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
+import { BuyLeadChatTarget } from '../../services/multiIdentityChatService';
 import { 
   FileText, 
   ShieldCheck, 
@@ -213,6 +215,7 @@ export const RfqComparisonView: React.FC<Props> = ({
   const [scanningKeyword, setScanningKeyword] = useState('');
   const [marketInsight, setMarketInsight] = useState<MarketDemandInsight | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [activeChatLead, setActiveChatLead] = useState<BuyLeadChatTarget | null>(null);
 
   const localRfqsRef = useRef<RfqRequirement[]>(localRfqs);
   localRfqsRef.current = localRfqs;
@@ -826,13 +829,39 @@ export const RfqComparisonView: React.FC<Props> = ({
                             </button>
                           )}
 
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveChatLead({
+                                leadId: activeRfq.id,
+                                buyerName: activeRfq.buyerName || activeRfq.buyerCompany || 'Procurement Desk',
+                                companyName: activeRfq.buyerCompany || activeRfq.buyerName || 'Verified Importer',
+                                country: activeRfq.buyerCountry || 'Global',
+                                productInterest: activeRfq.productName,
+                                quantityLabel: activeRfq.targetQuantity
+                                  ? `${activeRfq.targetQuantity.toLocaleString()} ${activeRfq.quantityUnit || 'Units'}`
+                                  : undefined,
+                                targetPort: activeRfq.destinationPort,
+                                category: activeRfq.category,
+                                email: verifiedContact.hasVerifiedEmail ? verifiedContact.email : undefined,
+                                phone: verifiedContact.hasVerifiedPhone ? verifiedContact.phone : undefined,
+                                address: activeRfq.buyerAddress || undefined
+                              })
+                            }
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                            title="Chat directly with this buyer and attach PDF, Word, Excel, photos or videos"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Chat with Buyer &amp; Share Docs</span>
+                          </button>
+
                           {onOpenNegotiation && (
                             <button
                               onClick={onOpenNegotiation}
                               className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <MessageCircle className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Direct Trade Chat</span>
+                              <span>Negotiation Room</span>
                             </button>
                           )}
                         </div>
@@ -1002,6 +1031,12 @@ export const RfqComparisonView: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <BuyLeadDirectChatModal
+        isOpen={Boolean(activeChatLead)}
+        onClose={() => setActiveChatLead(null)}
+        lead={activeChatLead}
+        currentUser={currentUser || null}
+      />
     </div>
   );
 };

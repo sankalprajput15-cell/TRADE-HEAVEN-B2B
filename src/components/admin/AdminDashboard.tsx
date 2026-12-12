@@ -46,6 +46,7 @@ import { WholeSiteImageStudio } from './WholeSiteImageStudio';
 import { CountryPortalCmsManager } from './CountryPortalCmsManager';
 import { SiteSpeedOptimizerPanel } from './SiteSpeedOptimizerPanel';
 import { BlogLaunchRecordsAdminModule } from './BlogLaunchRecordsAdminModule';
+import { AdminCategoryTagExplorer } from './AdminCategoryTagExplorer';
 import { useNotifications } from '../../context/NotificationContext';
 import { 
   Layout, 
@@ -85,11 +86,13 @@ import {
   Contrast,
   MessagesSquare,
   Wallet,
-  BookOpen
+  BookOpen,
+  Tag
 } from 'lucide-react';
 
 export type AdminDashboardTabId = 
   | 'ADMIN_MENU_OVERVIEW'
+  | 'CATEGORY_TAG_EXPLORER'
   | 'SITE_SPEED_OPTIMIZER'
   | 'WHOLE_SITE_MANAGER'
   | 'ACTIVE_USERS'
@@ -153,6 +156,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         // Define all valid tabs for strict validation
         const validTabs: string[] = [
           'ADMIN_MENU_OVERVIEW',
+          'CATEGORY_TAG_EXPLORER',
           'SITE_SPEED_OPTIMIZER',
           'WHOLE_SITE_MANAGER',
           'ACTIVE_USERS',
@@ -170,6 +174,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         // Direct match
         if (validTabs.includes(normalized)) {
           return normalized as AdminDashboardTabId;
+        }
+        if (
+          normalized === 'CATEGORIES' ||
+          normalized === 'TAGS' ||
+          normalized === 'FILTERS' ||
+          normalized === 'CATEGORY_FILTERS' ||
+          normalized === 'TAG_FILTERS' ||
+          normalized === 'EXPLORER'
+        ) {
+          return 'CATEGORY_TAG_EXPLORER';
         }
         if (
           normalized === 'SPEED' ||
@@ -281,7 +295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const normalized = tabParam.toUpperCase().replace(/-/g, '_');
         
         const validTabs: string[] = [
-          'ADMIN_MENU_OVERVIEW', 'WHOLE_SITE_MANAGER', 'ACTIVE_USERS', 'BUYER_CHAT_DESK', 'WALLET_MANAGER', 'CLIENT_LISTING_OFFER_STUDIO',
+          'ADMIN_MENU_OVERVIEW', 'CATEGORY_TAG_EXPLORER', 'SITE_SPEED_OPTIMIZER', 'WHOLE_SITE_MANAGER', 'ACTIVE_USERS', 'BUYER_CHAT_DESK', 'WALLET_MANAGER', 'CLIENT_LISTING_OFFER_STUDIO',
           'OFFERS_ANNOUNCEMENTS', 'MASTER_UPLOADS_VAULT', 'CLIENT_UPLOADS', 'AUTOMATED_EMAIL_SUITE',
           'CUSTOM_EMAIL_DISPATCHER', 'RENEWAL_INSIGHTS', 'RENEWAL_EMAIL_HTML_EDITOR',
           'PRODUCT_IMAGE_SYSTEM', 'CMS', 'DATABASE', 'DIAGNOSTICS',
@@ -296,6 +310,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
 
         // Aliases
+        if (
+          normalized === 'CATEGORIES' ||
+          normalized === 'TAGS' ||
+          normalized === 'FILTERS' ||
+          normalized === 'CATEGORY_FILTERS' ||
+          normalized === 'TAG_FILTERS' ||
+          normalized === 'EXPLORER'
+        ) {
+          setActiveTab('CATEGORY_TAG_EXPLORER');
+          return;
+        }
         if (
           normalized === 'WHOLE_SITE' ||
           normalized === 'SITE_PAGES' ||
@@ -684,6 +709,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     icon: any;
   }> = [
     { id: 'ADMIN_MENU_OVERVIEW', label: '🏠 Admin Menu & Live Users', icon: Layout },
+    { id: 'CATEGORY_TAG_EXPLORER', label: '🏷️ Category & Tag Filter Hub', icon: Tag },
     { id: 'SITE_SPEED_OPTIMIZER', label: '⚡ Site Speed & Image Booster', icon: Zap },
     { id: 'WHOLE_SITE_MANAGER', label: '🗺️ Whole Site Page Manager', icon: Globe },
     { id: 'ACTIVE_USERS', label: '🟢 Active Users', icon: Users },
@@ -1168,6 +1194,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* VIEW CONDITIONAL RENDERING */}
         {activeTab === 'ADMIN_MENU_OVERVIEW' && (
           <div className="space-y-6" data-testid="admin-menu-overview">
+            {/* Quick-Launch Category & Tag Filter Hub Banner */}
+            <div className="bg-gradient-to-r from-emerald-900 via-teal-800 to-[#0F294D] rounded-2xl p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm border border-emerald-700/50">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0">
+                  <Tag className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black leading-tight">
+                    Category &amp; Tag Filter Hub — Products, RFQs, Buyers &amp; Contacts
+                  </h3>
+                  <p className="text-xs text-emerald-100 mt-0.5">
+                    Browse and filter every product, RFQ/buy lead, verified buyer contact, supplier, and inquiry by category, tags, country, or direct email/phone — with 1-click CSV export.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectSidebarTab('CATEGORY_TAG_EXPLORER')}
+                className="px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Tag className="w-3.5 h-3.5" />
+                <span>Open Category &amp; Tag Filters</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {/* Quick-Launch 1-Click Site Speed & Image Booster Banner */}
             <div className="bg-gradient-to-r from-[#0F294D] to-[#1D4ED8] rounded-2xl p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm border border-blue-900/50">
               <div className="flex items-start gap-3 min-w-0">
@@ -1277,6 +1329,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               isTogglingAuthAlerts={isTogglingAuthAlerts}
               onRefresh={() => void fetchLiveActiveUsers()}
               onToggleAuthEmailAlerts={() => void handleToggleAuthEmailAlerts()}
+            />
+          </div>
+        )}
+
+        {activeTab === 'CATEGORY_TAG_EXPLORER' && (
+          <div className="space-y-4" data-testid="admin-category-tag-explorer-section">
+            <AdminCategoryTagExplorer
+              currentUser={effectiveAdminUser}
+              selectedCurrency={selectedCurrency}
+              onNavigate={onNavigate}
             />
           </div>
         )}

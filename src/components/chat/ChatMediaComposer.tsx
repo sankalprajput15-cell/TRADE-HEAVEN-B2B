@@ -27,6 +27,7 @@ export interface ChatMediaSendPayload {
 interface ChatMediaComposerProps {
   disabled?: boolean;
   sending?: boolean;
+  maxAttachments?: number;
   placeholder?: string;
   onSend: (payload: ChatMediaSendPayload) => Promise<void>;
 }
@@ -34,7 +35,8 @@ interface ChatMediaComposerProps {
 export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
   disabled = false,
   sending = false,
-  placeholder = 'Type your message, quotation terms, or attach Screenshots, Videos & PDFs...',
+  maxAttachments = 10,
+  placeholder = 'Type your message, quotation terms, or attach Documents (PDF/Word/Excel), Images & Videos...',
   onSend
 }) => {
   const [text, setText] = useState('');
@@ -57,8 +59,12 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
   const processAndUploadFiles = async (rawFiles: File[]) => {
     if (rawFiles.length === 0) return;
 
-    if (attachments.length + rawFiles.length > 10) {
-      setErrorMsg(`Maximum 10 files per message (currently ${attachments.length} attached).`);
+    if (attachments.length + rawFiles.length > maxAttachments) {
+      setErrorMsg(
+        maxAttachments === 1
+          ? 'Free one-time trial allows 1 attached document/image. Upgrade to a Paid Membership to send up to 10 files per message.'
+          : `Maximum ${maxAttachments} files per message (currently ${attachments.length} attached).`
+      );
       return;
     }
 
@@ -196,7 +202,7 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
         ref={pdfInputRef}
         type="file"
         multiple
-        accept=".pdf,application/pdf"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain"
         onChange={handleFileSelect}
         className="hidden"
       />
@@ -204,7 +210,7 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
         ref={anyFileInputRef}
         type="file"
         multiple
-        accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,.pdf"
+        accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
         onChange={handleFileSelect}
         className="hidden"
       />
@@ -243,7 +249,7 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
         <div className="mb-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2 sm:p-2.5">
           <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold text-emerald-900">
             <span>
-              Attached Files ({attachments.length}/10 • Ready to send together):
+              Attached Files ({attachments.length}/{maxAttachments} • Ready to send together):
             </span>
             <button
               type="button"
@@ -326,10 +332,10 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
             disabled={disabled || uploading}
             onClick={() => pdfInputRef.current?.click()}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 cursor-pointer transition-colors"
-            title="Attach PDF specifications or documents (multiple files supported)"
+            title="Attach PDF, Word (.doc/.docx), Excel (.xls/.xlsx), CSV, or TXT trade documents (multiple files supported)"
           >
             <FileText className="h-3.5 w-3.5 text-rose-600" />
-            <span>PDF / PO / LC</span>
+            <span>Docs / PDF / Excel</span>
           </button>
           <button
             type="button"
@@ -342,7 +348,7 @@ export const ChatMediaComposer: React.FC<ChatMediaComposerProps> = ({
           </button>
         </div>
         <span className="text-[10.5px] text-slate-400 hidden sm:inline">
-          Paste screenshot (Ctrl+V) or attach up to 10 files (max 50MB each)
+          Paste screenshot (Ctrl+V) or attach up to {maxAttachments} {maxAttachments === 1 ? 'file' : 'files'} (max 50MB)
         </span>
       </div>
 

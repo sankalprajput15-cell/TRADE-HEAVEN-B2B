@@ -50,6 +50,7 @@ import {
 import { PitchBuyerModal } from './PitchBuyerModal';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
 
 interface Props {
   rfq: RfqRequirement;
@@ -90,6 +91,7 @@ export const RfqDetailModal: React.FC<Props> = ({
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [quoteQuotaError, setQuoteQuotaError] = useState<string | null>(null);
   const [showPitchModal, setShowPitchModal] = useState(false);
+  const [isDirectChatOpen, setIsDirectChatOpen] = useState(false);
   const [freeLeadStatus, setFreeLeadStatus] = useState<FreeLeadState>(getFreeLeadStatus());
   const [dailyQuota, setDailyQuota] = useState<SupplierDailyMessageQuota>(() =>
     getLocalFreeMemberMessageQuota(currentUser)
@@ -999,6 +1001,16 @@ export const RfqDetailModal: React.FC<Props> = ({
               <span>WhatsApp</span>
             </a>
 
+            <button
+              type="button"
+              onClick={() => setIsDirectChatOpen(true)}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+              title="Open direct portal chat with this buyer and attach PDF, Word, Excel, photos or videos"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Chat with Buyer &amp; Share Docs</span>
+            </button>
+
             {onOpenNegotiation && (
               <button
                 onClick={() => {
@@ -1008,7 +1020,7 @@ export const RfqDetailModal: React.FC<Props> = ({
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4 text-blue-400" />
-                <span>Trade Chat</span>
+                <span>Negotiation Room</span>
               </button>
             )}
 
@@ -1081,6 +1093,36 @@ export const RfqDetailModal: React.FC<Props> = ({
           onOpenUpgradeModal={onOpenUpgradeModal}
         />
       )}
+      {/* Direct Buy Lead Chat & Document Sharing Modal */}
+      <BuyLeadDirectChatModal
+        isOpen={isDirectChatOpen}
+        onClose={() => setIsDirectChatOpen(false)}
+        lead={(() => {
+          const vc = resolveVerifiedDirectContact({
+            id: rfq.id,
+            email: rfq.buyerEmail,
+            phone: rfq.buyerPhone,
+            whatsapp: (rfq as any).buyerWhatsapp,
+            country: rfq.buyerCountry
+          });
+          return {
+            leadId: rfq.id,
+            buyerName: rfq.buyerName || rfq.buyerCompany || 'Procurement Desk',
+            companyName: rfq.buyerCompany || rfq.buyerName || 'Verified Importer',
+            country: rfq.buyerCountry || 'Global',
+            productInterest: rfq.productName,
+            quantityLabel: rfq.targetQuantity
+              ? `${rfq.targetQuantity.toLocaleString()} ${rfq.quantityUnit || 'Units'}`
+              : undefined,
+            targetPort: rfq.destinationPort,
+            category: rfq.category,
+            email: vc.hasVerifiedEmail ? vc.email : undefined,
+            phone: vc.hasVerifiedPhone ? vc.phone : undefined,
+            address: rfq.buyerAddress || undefined
+          };
+        })()}
+        currentUser={currentUser || null}
+      />
     </div>
   );
 };

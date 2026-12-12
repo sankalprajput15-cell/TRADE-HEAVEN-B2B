@@ -163,6 +163,8 @@ export const ClientAdminView: React.FC<Props> = ({
 
   // 3. Listings State (Secure Database)
   const [listings, setListings] = useState<DbListing[]>([]);
+  const [listingSearchQuery, setListingSearchQuery] = useState('');
+  const [listingCategoryFilter, setListingCategoryFilter] = useState('ALL');
   const [showAddListingModal, setShowAddListingModal] = useState(false);
   const [listingPendingDelete, setListingPendingDelete] = useState<DbListing | null>(null);
   const [isDeletingListing, setIsDeletingListing] = useState(false);
@@ -2220,6 +2222,52 @@ export const ClientAdminView: React.FC<Props> = ({
               </button>
             </div>
 
+            {/* Category & Tag/Keyword Filter Bar for Database Listings */}
+            {listings.length > 0 && (() => {
+              const listingCategories = Array.from(
+                new Set(listings.map(item => String(item.category || '').trim()).filter(Boolean))
+              ).sort((a, b) => a.localeCompare(b));
+              return (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={listingSearchQuery}
+                      onChange={e => setListingSearchQuery(e.target.value)}
+                      placeholder="Filter listings by product title, supplier, tag, or description..."
+                      className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900"
+                    />
+                  </div>
+                  <select
+                    value={listingCategoryFilter}
+                    onChange={e => setListingCategoryFilter(e.target.value)}
+                    aria-label="Filter listings by category"
+                    className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 cursor-pointer"
+                  >
+                    <option value="ALL">All Categories ({listings.length})</option>
+                    {listingCategories.map(cat => (
+                      <option key={cat} value={cat}>
+                        {cat} ({listings.filter(item => String(item.category || '').trim() === cat).length})
+                      </option>
+                    ))}
+                  </select>
+                  {(listingCategoryFilter !== 'ALL' || listingSearchQuery.trim() !== '') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setListingCategoryFilter('ALL');
+                        setListingSearchQuery('');
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
             {listings.length === 0 ? (
               <div className="p-12 text-center bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                 <Package className="w-8 h-8 text-slate-400 mx-auto" />
@@ -2233,7 +2281,21 @@ export const ClientAdminView: React.FC<Props> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {listings.map((l) => (
+                {listings
+                  .filter(l => {
+                    const matchCat =
+                      listingCategoryFilter === 'ALL' ||
+                      String(l.category || '').trim().toLowerCase() === listingCategoryFilter.toLowerCase();
+                    const q = listingSearchQuery.trim().toLowerCase();
+                    const matchQ =
+                      !q ||
+                      [l.title, l.category, l.description, l.supplier_name, l.supplierName, l.owner_email, l.ownerEmail]
+                        .join(' ')
+                        .toLowerCase()
+                        .includes(q);
+                    return matchCat && matchQ;
+                  })
+                  .map((l) => (
                   <div key={l.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3 relative group">
                     <div className="space-y-2">
                       <div className="w-full h-36 rounded-xl overflow-hidden bg-white border border-slate-200 relative">

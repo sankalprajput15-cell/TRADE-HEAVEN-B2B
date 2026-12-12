@@ -136,7 +136,22 @@ export const ChatMediaBubbleContent: React.FC<ChatMediaBubbleContentProps> = ({
     );
   }
 
-  // PDF Document Card
+  // Document Card (PDF, Word, Excel, CSV, TXT)
+  const docFileName = message.mediaName || 'Trade_Document.pdf';
+  const extMatch = `${docFileName} ${message.mediaUrl || ''}`.toLowerCase().match(/\.(pdf|docx|doc|xlsx|xls|csv|txt)(?:\b|$|\?)/);
+  const docExt = extMatch ? extMatch[1] : 'pdf';
+  const isPdfDoc = docExt === 'pdf';
+  const docTypeLabel =
+    docExt === 'docx' || docExt === 'doc'
+      ? `Word Document (${docExt.toUpperCase()})`
+      : docExt === 'xlsx' || docExt === 'xls'
+        ? `Excel Spreadsheet (${docExt.toUpperCase()})`
+        : docExt === 'csv'
+          ? 'CSV Sheet'
+          : docExt === 'txt'
+            ? 'Text Specification (TXT)'
+            : 'PDF Document';
+
   return (
     <>
       <div
@@ -149,42 +164,52 @@ export const ChatMediaBubbleContent: React.FC<ChatMediaBubbleContentProps> = ({
         <div className="flex items-start gap-2.5">
           <div
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-              isOwnMessage ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-600'
+              isOwnMessage
+                ? 'bg-white/20 text-white'
+                : docExt === 'xlsx' || docExt === 'xls' || docExt === 'csv'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : docExt === 'docx' || docExt === 'doc'
+                    ? 'bg-blue-100 text-blue-700'
+                    : 'bg-rose-100 text-rose-600'
             }`}
           >
             <FileText className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-bold">
-              {message.mediaName || 'Trade_Document.pdf'}
+              {docFileName}
             </p>
             <p className={`text-[11px] ${isOwnMessage ? 'text-white/75' : 'text-slate-500'}`}>
-              PDF Document {message.mediaSize ? `• ${formatChatMediaSize(message.mediaSize)}` : ''}
+              {docTypeLabel} {message.mediaSize ? `• ${formatChatMediaSize(message.mediaSize)}` : ''}
             </p>
           </div>
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPdfPreviewOpen(true)}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
-              isOwnMessage
-                ? 'bg-white text-slate-900 hover:bg-slate-100'
-                : 'bg-blue-600 text-white hover:bg-blue-700'
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" /> Preview PDF
-          </button>
+          {isPdfDoc && (
+            <button
+              type="button"
+              onClick={() => setPdfPreviewOpen(true)}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                isOwnMessage
+                  ? 'bg-white text-slate-900 hover:bg-slate-100'
+                  : 'bg-blue-600 text-white hover:bg-blue-700'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" /> Preview PDF
+            </button>
+          )}
           <a
             href={message.mediaUrl}
-            download={message.mediaName || 'document.pdf'}
+            download={docFileName}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
               isOwnMessage
                 ? 'border-white/30 bg-white/10 text-white hover:bg-white/20'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                : isPdfDoc
+                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
             }`}
           >
-            <Download className="h-3.5 w-3.5" /> Download PDF
+            <Download className="h-3.5 w-3.5" /> {isPdfDoc ? 'Download PDF' : 'Download Document'}
           </a>
         </div>
       </div>

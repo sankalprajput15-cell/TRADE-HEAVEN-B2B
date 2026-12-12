@@ -332,7 +332,7 @@ export const isRfqClaimedFree = (rfqId: string): boolean => {
 };
 
 // ============================================================================
-// FREE TIER DAILY BUYER MESSAGE QUOTA (STRICT 1 MESSAGE / 24 HOURS)
+// FREE TIER ONE-TIME BUYER CHAT ALLOWANCE (PAID MEMBERS: UNLIMITED, FREE: 1 TIME ONLY)
 // ============================================================================
 
 export const FREE_MEMBER_DAILY_MESSAGE_LIMIT = 1;
@@ -344,6 +344,8 @@ export interface SupplierDailyMessageQuota {
   sentToday: number;
   remainingToday: number | null;
   isRestricted: boolean;
+  isOneTimeLimit?: boolean;
+  usedConversationIds?: string[];
   nextResetAt: string | null;
   resetInFormatted: string;
   accountTier: string;
@@ -361,14 +363,6 @@ function getSupplierQuotaKey(user: any): string {
   if (email) return email;
   const id = String(user?.id || '').trim();
   return id || 'anonymous';
-}
-
-function formatQuotaDuration(ms: number): string {
-  if (ms <= 0) return '0m';
-  const totalMin = Math.ceil(ms / 60000);
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
 export function isFreeTierSupplierUser(user: any): boolean {
@@ -402,6 +396,8 @@ export function getLocalFreeMemberMessageQuota(user: any): SupplierDailyMessageQ
       sentToday: 0,
       remainingToday: null,
       isRestricted: false,
+      isOneTimeLimit: false,
+      usedConversationIds: [],
       nextResetAt: null,
       resetInFormatted: '',
       accountTier,
@@ -410,28 +406,30 @@ export function getLocalFreeMemberMessageQuota(user: any): SupplierDailyMessageQ
     };
   }
 
-  const now = Date.now();
-  const cutoff = now - CLAIM_INTERVAL_MS;
   const store = readLocalDailyMessageStore();
   const key = getSupplierQuotaKey(user);
+  // Lifetime one-time count (no 24-hour reset)
   const entries = Array.isArray(store[key])
-    ? store[key].filter(e => e && typeof e.sentAt === 'number' && e.sentAt >= cutoff).sort((a, b) => a.sentAt - b.sentAt)
+    ? store[key].filter(e => e && typeof e.sentAt === 'number').sort((a, b) => a.sentAt - b.sentAt)
     : [];
 
-  const sentToday = entries.length;
-  const remainingToday = Math.max(0, FREE_MEMBER_DAILY_MESSAGE_LIMIT - sentToday);
-  const isRestricted = sentToday >= FREE_MEMBER_DAILY_MESSAGE_LIMIT;
-  const earliest = entries.length > 0 ? entries[0].sentAt : null;
-  const nextResetMs = earliest ? earliest + CLAIM_INTERVAL_MS : null;
+  const sentTotal = entries.length;
+  const remainingTotal = Math.max(0, FREE_MEMBER_DAILY_MESSAGE_LIMIT - sentTotal);
+  const isRestricted = sentTotal >= FREE_MEMBER_DAILY_MESSAGE_LIMIT;
+  const usedConversationIds = Array.from(
+    new Set(entries.map(e => String(e.targetId || '').trim()).filter(Boolean))
+  );
 
   return {
     isFreeMember: true,
     dailyLimit: FREE_MEMBER_DAILY_MESSAGE_LIMIT,
-    sentToday,
-    remainingToday,
+    sentToday: sentTotal,
+    remainingToday: remainingTotal,
     isRestricted,
-    nextResetAt: nextResetMs ? new Date(nextResetMs).toISOString() : null,
-    resetInFormatted: nextResetMs ? formatQuotaDuration(Math.max(0, nextResetMs - now)) : '',
+    isOneTimeLimit: true,
+    usedConversationIds,
+    nextResetAt: null,
+    resetInFormatted: '',
     accountTier,
     supplierEmail,
     supplierId
@@ -444,11 +442,10 @@ export function recordLocalFreeMemberMessageSend(user: any, targetId?: string): 
   }
   try {
     const now = Date.now();
-    const cutoff = now - CLAIM_INTERVAL_MS;
     const store = readLocalDailyMessageStore();
     const key = getSupplierQuotaKey(user);
     const existing = Array.isArray(store[key])
-      ? store[key].filter(e => e && typeof e.sentAt === 'number' && e.sentAt >= cutoff)
+      ? store[key].filter(e => e && typeof e.sentAt === 'number')
       : [];
     existing.push({ sentAt: now, targetId });
     store[key] = existing;
@@ -466,18 +463,26 @@ function mergeQuotaWithLocal(serverQuota: SupplierDailyMessageQuota, localQuota:
   if (!serverQuota.isFreeMember && !localQuota.isFreeMember) {
     return serverQuota;
   }
-  const sentToday = Math.max(Number(serverQuota.sentToday || 0), Number(localQuota.sentToday || 0));
+  const sentTotal = Math.max(Number(serverQuota.sentToday || 0), Number(localQuota.sentToday || 0));
   const dailyLimit = serverQuota.dailyLimit ?? FREE_MEMBER_DAILY_MESSAGE_LIMIT;
-  const remainingToday = Math.max(0, dailyLimit - sentToday);
+  const remainingTotal = Math.max(0, dailyLimit - sentTotal);
+  const usedConvIds = Array.from(
+    new Set([
+      ...(Array.isArray(serverQuota.usedConversationIds) ? serverQuota.usedConversationIds : []),
+      ...(Array.isArray(localQuota.usedConversationIds) ? localQuota.usedConversationIds : [])
+    ])
+  );
   return {
     ...serverQuota,
     isFreeMember: true,
+    isOneTimeLimit: true,
     dailyLimit,
-    sentToday,
-    remainingToday,
-    isRestricted: sentToday >= dailyLimit,
-    nextResetAt: serverQuota.nextResetAt || localQuota.nextResetAt,
-    resetInFormatted: serverQuota.resetInFormatted || localQuota.resetInFormatted
+    sentToday: sentTotal,
+    remainingToday: remainingTotal,
+    isRestricted: sentTotal >= dailyLimit,
+    usedConversationIds: usedConvIds,
+    nextResetAt: null,
+    resetInFormatted: ''
   };
 }
 
@@ -526,7 +531,7 @@ export async function recordServerDailyMessageSend(params: {
     return {
       allowed: false,
       quota: localQuota,
-      message: `Daily limit reached: Free tier members can only send 1 message to buyers per day (${localQuota.sentToday}/${localQuota.dailyLimit} used).`
+      message: `One-time free buyer chat already used (${localQuota.sentToday}/${localQuota.dailyLimit}). Upgrade to a Paid Membership to unlock unlimited buyer chats.`
     };
   }
 
@@ -553,7 +558,12 @@ export async function recordServerDailyMessageSend(params: {
     const json = await res.json().catch(() => ({}));
     const serverQuota = (json?.data || localQuota) as SupplierDailyMessageQuota;
 
-    if (res.status === 429 || json?.code === 'FREE_MEMBER_DAILY_MESSAGE_LIMIT') {
+    if (
+      res.status === 429 ||
+      res.status === 403 ||
+      json?.code === 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT' ||
+      json?.code === 'FREE_MEMBER_DAILY_MESSAGE_LIMIT'
+    ) {
       const merged = mergeQuotaWithLocal(serverQuota, localQuota);
       try {
         window.dispatchEvent(new CustomEvent('tradeheaven_free_message_quota_updated', { detail: merged }));
@@ -561,7 +571,9 @@ export async function recordServerDailyMessageSend(params: {
       return {
         allowed: false,
         quota: merged,
-        message: json?.message || 'Daily limit reached: Free tier members can only send 1 message to buyers per day.'
+        message:
+          json?.message ||
+          'One-time free buyer chat already used. Direct chat with buyers is open exclusively for Paid Members.'
       };
     }
 

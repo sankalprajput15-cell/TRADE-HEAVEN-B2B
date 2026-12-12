@@ -9648,7 +9648,22 @@ function buildConversationView(conv: ServerChatConversationRecord, viewMode: 'ad
   };
 }
 
-const CHAT_ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov', '.pdf']);
+const CHAT_ALLOWED_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.csv',
+  '.txt'
+]);
 
 function detectChatMediaTypeByExt(ext: string): 'image' | 'video' | 'pdf' {
   const lower = ext.toLowerCase();
@@ -9680,7 +9695,7 @@ const chatMediaUpload = multer({
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     if (!CHAT_ALLOWED_EXTENSIONS.has(ext)) {
-      return cb(new Error('Unsupported file type. Allowed: .jpg, .jpeg, .png, .webp, .mp4, .webm, .mov, .pdf'));
+      return cb(new Error('Unsupported file type. Allowed: Images, Videos, PDF, Word (.doc/.docx), Excel (.xls/.xlsx), CSV, TXT'));
     }
     cb(null, true);
   }
@@ -9705,6 +9720,32 @@ function matchesSupplierConversation(
     const normConv = c.supplierId.replace(/^(supp-|user-supplier-)/i, '');
     const normReq = supplierId.replace(/^(supp-|user-supplier-)/i, '');
     if (normConv && normReq && normConv === normReq) return true;
+  }
+  return false;
+}
+
+function matchesBuyerConversation(
+  c: any,
+  buyerEmail: string,
+  buyerCompany: string,
+  buyerId: string
+): boolean {
+  if (!buyerEmail && !buyerCompany && !buyerId) return false;
+  const idn = c?.identity || serverBuyerIdentitiesStore.find(i => i.id === c?.identityId);
+  const idnEmail = normalizeRecipientEmail(String(idn?.email || ''));
+  const reqEmail = normalizeRecipientEmail(String(buyerEmail || ''));
+  if (reqEmail && idnEmail && idnEmail === reqEmail) return true;
+
+  const idnComp = String(idn?.companyName || '').trim().toLowerCase();
+  const reqComp = String(buyerCompany || '').trim().toLowerCase();
+  if (reqComp && reqComp.length >= 3 && idnComp && idnComp === reqComp) return true;
+
+  if (buyerId && c?.identityId) {
+    const cleanBuyerId = buyerId.replace(/^(buyer-|user-|usr-)/i, '').trim();
+    const cleanIdnId = String(c.identityId).replace(/^(lead-buyer-|buyer-|idn-)/i, '').trim();
+    if (c.identityId === buyerId || (cleanBuyerId && cleanIdnId && cleanIdnId === cleanBuyerId)) {
+      return true;
+    }
   }
   return false;
 }
@@ -10698,6 +10739,8 @@ async function getSupplierDailyMessageQuota(params: {
   sentToday: number;
   remainingToday: number | null;
   isRestricted: boolean;
+  isOneTimeLimit: boolean;
+  usedConversationIds: string[];
   nextResetAt: string | null;
   resetInFormatted: string;
   accountTier: string;
@@ -10729,9 +10772,9 @@ async function getSupplierDailyMessageQuota(params: {
     } catch {}
   }
 
-  const isFreeMember = effectiveUser
-    ? isUserRecordFreeTierMember(effectiveUser)
-    : supplierEmail === 'zac@otec.ltd';
+  // Fail-closed: only verified Paid Members and Admins have unlimited buyer chat access.
+  // Any Free Member or unverified non-paid account gets a strict one-time buyer chat allowance.
+  const isFreeMember = effectiveUser ? isUserRecordFreeTierMember(effectiveUser) : true;
 
   const accountTier = String(effectiveUser?.tier || (isFreeMember ? 'Free Member' : 'Paid Member'));
 
@@ -10742,6 +10785,8 @@ async function getSupplierDailyMessageQuota(params: {
       sentToday: 0,
       remainingToday: null,
       isRestricted: false,
+      isOneTimeLimit: false,
+      usedConversationIds: [],
       nextResetAt: null,
       resetInFormatted: '',
       accountTier,
@@ -10750,34 +10795,32 @@ async function getSupplierDailyMessageQuota(params: {
     };
   }
 
-  const nowMs = Date.now();
-  const windowStartMs = nowMs - FREE_MEMBER_DAILY_WINDOW_MS;
+  // Lifetime ONE-TIME buyer chat usage count (does not reset every 24h)
   const activeEvents = new Map<string, number>();
+  const usedConvIds = new Set<string>();
 
-  // 1. Persisted daily quota ledger entries
+  // 1. Persisted quota ledger entries (all-time)
   for (const entry of loadFreeMemberDailyMessages()) {
     const emailMatch = supplierEmail && entry.supplierEmail && entry.supplierEmail === supplierEmail;
     const idMatch = supplierId && entry.supplierId && entry.supplierId === supplierId;
     const convMatch = entry.conversationId && matchingConvIds.has(entry.conversationId);
     if (!emailMatch && !idMatch && !convMatch) continue;
     const ms = parseFlexibleUtcTimestampMs(entry.sentAt);
-    if (ms >= windowStartMs) {
-      const dedupeKey = entry.messageId ? `msg:${entry.messageId}` : entry.id;
-      activeEvents.set(dedupeKey, ms);
-    }
+    const dedupeKey = entry.messageId ? `msg:${entry.messageId}` : entry.id;
+    activeEvents.set(dedupeKey, ms || Date.now());
+    if (entry.conversationId) usedConvIds.add(entry.conversationId);
   }
 
-  // 2. Local chat messages sent by supplier in the last 24h
+  // 2. Local chat messages sent by supplier (all-time)
   for (const m of serverChatMessagesStore) {
     if (m.senderRole !== 'supplier') continue;
     if (!matchingConvIds.has(m.conversationId)) continue;
     const ms = parseFlexibleUtcTimestampMs(m.createdAt);
-    if (ms >= windowStartMs) {
-      activeEvents.set(`msg:${m.id}`, ms);
-    }
+    activeEvents.set(`msg:${m.id}`, ms || Date.now());
+    usedConvIds.add(m.conversationId);
   }
 
-  // 3. Live upstream chat messages sent by supplier in the last 24h (e.g. Zac's messages on 2026-11-15)
+  // 3. Live upstream chat messages sent by supplier (all-time)
   if (LIVE_UPSTREAM_PROXY_ENABLED && matchingConvIds.size > 0) {
     for (const cId of matchingConvIds) {
       try {
@@ -10793,29 +10836,27 @@ async function getSupplierDailyMessageQuota(params: {
         for (const m of msgs) {
           if (String(m?.senderRole || '') !== 'supplier') continue;
           const ms = parseFlexibleUtcTimestampMs(m.createdAt);
-          if (ms >= windowStartMs) {
-            activeEvents.set(`msg:${m.id}`, ms);
-          }
+          activeEvents.set(`msg:${m.id}`, ms || Date.now());
+          usedConvIds.add(cId);
         }
       } catch {}
     }
   }
 
-  const timestamps = Array.from(activeEvents.values()).sort((a, b) => a - b);
-  const sentToday = timestamps.length;
-  const remainingToday = Math.max(0, FREE_MEMBER_DAILY_MESSAGE_LIMIT - sentToday);
-  const isRestricted = sentToday >= FREE_MEMBER_DAILY_MESSAGE_LIMIT;
-  const earliestMs = timestamps.length > 0 ? timestamps[0] : null;
-  const nextResetMs = earliestMs ? earliestMs + FREE_MEMBER_DAILY_WINDOW_MS : null;
+  const sentTotal = activeEvents.size;
+  const remainingTotal = Math.max(0, FREE_MEMBER_DAILY_MESSAGE_LIMIT - sentTotal);
+  const isRestricted = sentTotal >= FREE_MEMBER_DAILY_MESSAGE_LIMIT;
 
   return {
     isFreeMember: true,
     dailyLimit: FREE_MEMBER_DAILY_MESSAGE_LIMIT,
-    sentToday,
-    remainingToday,
+    sentToday: sentTotal,
+    remainingToday: remainingTotal,
     isRestricted,
-    nextResetAt: nextResetMs ? new Date(nextResetMs).toISOString() : null,
-    resetInFormatted: nextResetMs ? formatDurationCompact(Math.max(0, nextResetMs - nowMs)) : '',
+    isOneTimeLimit: true,
+    usedConversationIds: Array.from(usedConvIds),
+    nextResetAt: null,
+    resetInFormatted: '',
     accountTier,
     supplierEmail,
     supplierId
@@ -10939,15 +10980,29 @@ async function forwardApiPhpToLiveUpstream(
       searchParams.set('action', action);
     }
 
-    // Security guard 1: Never return all supplier threads when supplier identity is missing
+    // Security guard 1: Never return all threads when supplier/buyer identity is missing
+    let originalBuyerViewModeRequested = false;
     if (action === 'get_chat_conversations') {
       const viewMode = String(searchParams.get('view_mode') || req.body?.view_mode || 'admin').toLowerCase();
       const sId = String(searchParams.get('supplier_id') || req.body?.supplier_id || '').trim();
       const sEmail = String(searchParams.get('supplier_email') || req.body?.supplier_email || '').trim().toLowerCase();
+      const bId = String(searchParams.get('buyer_id') || req.body?.buyer_id || '').trim();
+      const bEmail = String(searchParams.get('buyer_email') || req.body?.buyer_email || '').trim().toLowerCase();
+      const bComp = String(searchParams.get('buyer_company') || req.body?.buyer_company || '').trim();
       if (viewMode === 'supplier' && !sId && !sEmail) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         res.status(200).json({ status: 'success', success: true, data: [] });
         return true;
+      }
+      if (viewMode === 'buyer') {
+        if (!bId && !bEmail && !bComp) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          res.status(200).json({ status: 'success', success: true, data: [] });
+          return true;
+        }
+        originalBuyerViewModeRequested = true;
+        // Request unmasked buyer identity metadata from upstream, then strictly filter to ONLY this buyer's threads below
+        searchParams.set('view_mode', 'admin');
       }
     }
 
@@ -10987,9 +11042,58 @@ async function forwardApiPhpToLiveUpstream(
       }
     }
 
-    // Security guard 3: Free Tier Members can only send 1 buyer message per day (24h) — enforces restriction for Zac & all Free Members
+    // Security guard 3: Direct buyer chat is unlimited for Paid Members/Admins and ONE-TIME ONLY for Free Members
     let freeSupplierQuotaOnSend: Awaited<ReturnType<typeof getSupplierDailyMessageQuota>> | null = null;
-    if (action === 'send_chat_message' && method === 'POST') {
+    if (action === 'create_chat_conversation' && method === 'POST') {
+      const initiatedBy = String(req.body?.initiatedBy || req.body?.initiated_by || '').trim().toLowerCase();
+      if (initiatedBy === 'supplier') {
+        const reqSupplierId = String(req.body?.supplierId || req.body?.supplier_id || '').trim();
+        const reqSupplierEmail = String(req.body?.supplierEmail || req.body?.supplier_email || '').trim().toLowerCase();
+        const reqIdentityId = String(req.body?.identityId || req.body?.identity_id || '').trim();
+        const quotaCheck = await getSupplierDailyMessageQuota({
+          supplierId: reqSupplierId,
+          supplierEmail: reqSupplierEmail,
+          req
+        });
+        if (quotaCheck.isFreeMember && quotaCheck.isRestricted) {
+          // Allow reopening their already-used conversation so they can view buyer replies; block opening NEW buyer chats
+          let isAlreadyExistingThread = serverChatConversationsStore.some(
+            c =>
+              c.identityId === reqIdentityId &&
+              matchesSupplierConversation(c, reqSupplierId, reqSupplierEmail)
+          );
+          if (!isAlreadyExistingThread && LIVE_UPSTREAM_PROXY_ENABLED && reqIdentityId) {
+            try {
+              const upConvsRes = await executeUpstreamHttpRequest(
+                `${LIVE_TRADEHEAVEN_API_URL}?action=get_chat_conversations&view_mode=admin`,
+                'GET',
+                { Accept: 'application/json', 'User-Agent': 'TradeHeaven-Live-Gateway/1.0' },
+                undefined,
+                6000
+              );
+              const upConvsJson: any = JSON.parse(upConvsRes.body.toString('utf8'));
+              const upList: any[] = Array.isArray(upConvsJson?.data) ? upConvsJson.data : [];
+              isAlreadyExistingThread = upList.some(
+                c =>
+                  String(c?.identityId || '') === reqIdentityId &&
+                  matchesSupplierConversation(c, reqSupplierId, reqSupplierEmail)
+              );
+            } catch {}
+          }
+          if (!isAlreadyExistingThread) {
+            res.status(403).json({
+              status: 'error',
+              success: false,
+              code: 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT',
+              message:
+                'Your one-time free buyer chat has already been used. Upgrade to a Paid Membership to unlock unlimited direct buyer chats.',
+              quota: quotaCheck
+            });
+            return true;
+          }
+        }
+      }
+    } else if (action === 'send_chat_message' && method === 'POST') {
       const reqSenderRole = String(req.body?.senderRole || req.body?.sender_role || '').trim();
       if (reqSenderRole === 'supplier') {
         const convId = String(req.body?.conversationId || req.body?.conversation_id || '').trim();
@@ -11015,8 +11119,8 @@ async function forwardApiPhpToLiveUpstream(
           res.status(429).json({
             status: 'error',
             success: false,
-            code: 'FREE_MEMBER_DAILY_MESSAGE_LIMIT',
-            message: `Daily limit reached: Free tier members can only send 1 message to buyers per day (${freeSupplierQuotaOnSend.sentToday}/${freeSupplierQuotaOnSend.dailyLimit} used). Please pay the $700.00 USD Basic Plan balance to restart services and unlock messaging.`,
+            code: 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT',
+            message: `One-time free buyer chat already used (${freeSupplierQuotaOnSend.sentToday}/${freeSupplierQuotaOnSend.dailyLimit}). Direct chat with buyers is open exclusively for Paid Members — please upgrade your plan to continue messaging buyers.`,
             quota: freeSupplierQuotaOnSend
           });
           return true;
@@ -11040,8 +11144,8 @@ async function forwardApiPhpToLiveUpstream(
             res.status(429).json({
               status: 'error',
               success: false,
-              code: 'FREE_MEMBER_DAILY_MESSAGE_LIMIT',
-              message: `Daily limit reached: Free tier members can only send 1 buyer message or quote per day (${freeSupplierQuotaOnSend.sentToday}/${freeSupplierQuotaOnSend.dailyLimit} used). Please upgrade to send more messages.`,
+              code: 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT',
+              message: `One-time free buyer chat limit reached (${freeSupplierQuotaOnSend.sentToday}/${freeSupplierQuotaOnSend.dailyLimit} used). Please upgrade to a Paid Membership to message more buyers.`,
               quota: freeSupplierQuotaOnSend
             });
             return true;
@@ -11200,17 +11304,35 @@ async function forwardApiPhpToLiveUpstream(
       return false;
     }
 
-    // Strict post-filter & clean masking normalization for supplier conversations
+    // If upstream PHP has not yet deployed office-doc extensions (.doc/.docx/.xls/.xlsx/.csv/.txt),
+    // fall back to local validated storage in /uploads/chat_media so document sharing works seamlessly.
+    if (
+      action === 'upload_chat_media' &&
+      (upstreamRes.status >= 400 || parsed?.success === false) &&
+      (req as any).file
+    ) {
+      return false;
+    }
+
+    // Strict post-filter & clean masking normalization for supplier/buyer conversations
     if (action === 'get_chat_conversations' && Array.isArray(parsed?.data)) {
-      const viewMode = String(searchParams.get('view_mode') || req.body?.view_mode || 'admin').toLowerCase() === 'supplier' ? 'supplier' : 'admin';
+      const rawViewMode = originalBuyerViewModeRequested
+        ? 'buyer'
+        : String(searchParams.get('view_mode') || req.body?.view_mode || 'admin').toLowerCase();
+      const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
       parsed.data = parsed.data.map((c: any) => ({
         ...c,
         supplierEmail: c?.supplierEmail ? normalizeRecipientEmail(String(c.supplierEmail)) : c?.supplierEmail
       }));
-      if (viewMode === 'supplier') {
+      if (rawViewMode === 'supplier') {
         const sId = String(searchParams.get('supplier_id') || req.body?.supplier_id || '').trim();
         const sEmail = normalizeRecipientEmail(String(searchParams.get('supplier_email') || req.body?.supplier_email || ''));
         parsed.data = parsed.data.filter((c: any) => matchesSupplierConversation(c, sId, sEmail));
+      } else if (rawViewMode === 'buyer') {
+        const bId = String(searchParams.get('buyer_id') || req.body?.buyer_id || '').trim();
+        const bEmail = normalizeRecipientEmail(String(searchParams.get('buyer_email') || req.body?.buyer_email || ''));
+        const bComp = String(searchParams.get('buyer_company') || req.body?.buyer_company || '').trim();
+        parsed.data = parsed.data.filter((c: any) => matchesBuyerConversation(c, bEmail, bComp, bId));
       }
       parsed.data = parsed.data.map((c: any) => sanitizeChatConversationForClient(c, viewMode));
     }
@@ -13999,13 +14121,19 @@ Message: ${formattedInquiry.message}`
 
   if (action === 'get_chat_conversations') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const viewMode = String(req.query.view_mode || input.view_mode || 'admin').toLowerCase() === 'supplier' ? 'supplier' : 'admin';
+    const rawViewMode = String(req.query.view_mode || input.view_mode || 'admin').toLowerCase();
+    const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
     const supplierId = String(req.query.supplier_id || input.supplier_id || input.supplierId || '').trim();
     const supplierEmail = String(req.query.supplier_email || input.supplier_email || input.supplierEmail || '').trim().toLowerCase();
+    const buyerId = String(req.query.buyer_id || input.buyer_id || input.buyerId || '').trim();
+    const buyerEmail = String(req.query.buyer_email || input.buyer_email || input.buyerEmail || '').trim().toLowerCase();
+    const buyerCompany = String(req.query.buyer_company || input.buyer_company || input.buyerCompany || '').trim();
 
     let list = [...serverChatConversationsStore];
-    if (viewMode === 'supplier') {
+    if (rawViewMode === 'supplier') {
       list = list.filter(c => matchesSupplierConversation(c, supplierId, supplierEmail));
+    } else if (rawViewMode === 'buyer') {
+      list = list.filter(c => matchesBuyerConversation(c, buyerEmail, buyerCompany, buyerId));
     }
     list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     return res.json({
@@ -14022,6 +14150,9 @@ Message: ${formattedInquiry.message}`
     const supplierEmail = String(input.supplierEmail || input.supplier_email || '').trim();
     const supplierCompany = String(input.supplierCompany || input.supplier_company || supplierName).trim();
     const supplierCountry = String(input.supplierCountry || input.supplier_country || '').trim();
+    const initialShowCompany = Boolean(input.showCompany ?? input.show_company ?? false);
+    const initialShowPhone = Boolean(input.showPhone ?? input.show_phone ?? false);
+    const initialShowEmail = Boolean(input.showEmail ?? input.show_email ?? false);
 
     if (!identityId || !supplierId) {
       return res.status(400).json({ status: 'error', success: false, message: 'identityId and supplierId are required' });
@@ -14030,6 +14161,24 @@ Message: ${formattedInquiry.message}`
     let existing = serverChatConversationsStore.find(
       c => c.identityId === identityId && (c.supplierId === supplierId || (supplierEmail && c.supplierEmail.toLowerCase() === supplierEmail.toLowerCase()))
     );
+    const initiatedBy = String(input.initiatedBy || input.initiated_by || '').trim().toLowerCase();
+    if (!existing && initiatedBy === 'supplier') {
+      const localCreateQuota = await getSupplierDailyMessageQuota({
+        supplierId,
+        supplierEmail: supplierEmail.toLowerCase(),
+        req
+      });
+      if (localCreateQuota.isFreeMember && localCreateQuota.isRestricted) {
+        return res.status(403).json({
+          status: 'error',
+          success: false,
+          code: 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT',
+          message:
+            'Your one-time free buyer chat has already been used. Upgrade to a Paid Membership to unlock unlimited direct buyer chats.',
+          quota: localCreateQuota
+        });
+      }
+    }
     if (!existing) {
       const now = new Date().toISOString();
       existing = {
@@ -14040,9 +14189,9 @@ Message: ${formattedInquiry.message}`
         supplierEmail,
         supplierCompany,
         supplierCountry,
-        showPhone: false,
-        showEmail: false,
-        showCompany: false,
+        showPhone: initialShowPhone,
+        showEmail: initialShowEmail,
+        showCompany: initialShowCompany,
         lastMessage: '',
         updatedAt: now,
         createdAt: now
@@ -14341,8 +14490,8 @@ Message: ${formattedInquiry.message}`
         return res.status(429).json({
           status: 'error',
           success: false,
-          code: 'FREE_MEMBER_DAILY_MESSAGE_LIMIT',
-          message: `Daily limit reached: Free tier members can only send 1 message to buyers per day (${localFreeQuota.sentToday}/${localFreeQuota.dailyLimit} used). Please upgrade or clear your Basic Plan balance to send more messages.`,
+          code: 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT',
+          message: `One-time free buyer chat already used (${localFreeQuota.sentToday}/${localFreeQuota.dailyLimit}). Direct chat with buyers is open exclusively for Paid Members — please upgrade your membership to unlock unlimited buyer chats.`,
           quota: localFreeQuota
         });
       }

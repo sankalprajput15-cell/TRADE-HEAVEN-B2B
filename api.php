@@ -6844,6 +6844,9 @@ switch ($action) {
         $view_mode = strtolower(trim((string)($_GET['view_mode'] ?? $input['view_mode'] ?? 'admin')));
         $supplier_id = trim((string)($_GET['supplier_id'] ?? $input['supplier_id'] ?? ''));
         $supplier_email = strtolower(trim((string)($_GET['supplier_email'] ?? $input['supplier_email'] ?? '')));
+        $buyer_id = trim((string)($_GET['buyer_id'] ?? $input['buyer_id'] ?? ''));
+        $buyer_email = strtolower(trim((string)($_GET['buyer_email'] ?? $input['buyer_email'] ?? '')));
+        $buyer_company = strtolower(trim((string)($_GET['buyer_company'] ?? $input['buyer_company'] ?? '')));
         $conversations = [];
 
         if ($db_connected && $pdo) {
@@ -6861,6 +6864,25 @@ switch ($action) {
                     if ($supplier_email !== '') {
                         $conds[] = "LOWER(c.supplier_email) = ?";
                         $params[] = $supplier_email;
+                    }
+                    if (empty($conds)) {
+                        echo json_encode(["status" => "success", "success" => true, "data" => []]);
+                        break;
+                    }
+                    $sql .= " WHERE (" . implode(" OR ", $conds) . ")";
+                } elseif ($view_mode === 'buyer') {
+                    $conds = [];
+                    if ($buyer_email !== '') {
+                        $conds[] = "LOWER(i.email) = ?";
+                        $params[] = $buyer_email;
+                    }
+                    if ($buyer_company !== '' && strlen($buyer_company) >= 3) {
+                        $conds[] = "LOWER(i.company_name) = ?";
+                        $params[] = $buyer_company;
+                    }
+                    if ($buyer_id !== '') {
+                        $conds[] = "c.identity_id = ?";
+                        $params[] = $buyer_id;
                     }
                     if (empty($conds)) {
                         echo json_encode(["status" => "success", "success" => true, "data" => []]);
@@ -6988,6 +7010,9 @@ switch ($action) {
         $supplier_email = trim((string)($input['supplierEmail'] ?? $input['supplier_email'] ?? ''));
         $supplier_company = trim((string)($input['supplierCompany'] ?? $input['supplier_company'] ?? $supplier_name));
         $supplier_country = trim((string)($input['supplierCountry'] ?? $input['supplier_country'] ?? ''));
+        $init_show_phone = !empty($input['showPhone'] ?? $input['show_phone'] ?? false) ? 1 : 0;
+        $init_show_email = !empty($input['showEmail'] ?? $input['show_email'] ?? false) ? 1 : 0;
+        $init_show_company = !empty($input['showCompany'] ?? $input['show_company'] ?? false) ? 1 : 0;
 
         if ($identity_id === '' || $supplier_id === '') {
             http_response_code(400);
@@ -7006,8 +7031,8 @@ switch ($action) {
                 } else {
                     $new_id = 'conv-' . round(microtime(true) * 1000) . '-' . substr(md5(uniqid('', true)), 0, 5);
                     $now = gmdate('Y-m-d H:i:s');
-                    $ins = $pdo->prepare("INSERT INTO chat_conversations (id, identity_id, supplier_id, supplier_name, supplier_email, supplier_company, supplier_country, show_phone, show_email, show_company, last_message, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, '', ?, ?)");
-                    $ins->execute([$new_id, $identity_id, $supplier_id, $supplier_name, $supplier_email, $supplier_company, $supplier_country, $now, $now]);
+                    $ins = $pdo->prepare("INSERT INTO chat_conversations (id, identity_id, supplier_id, supplier_name, supplier_email, supplier_company, supplier_country, show_phone, show_email, show_company, last_message, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)");
+                    $ins->execute([$new_id, $identity_id, $supplier_id, $supplier_name, $supplier_email, $supplier_company, $supplier_country, $init_show_phone, $init_show_email, $init_show_company, $now, $now]);
                     $conv_row = [
                         'id' => $new_id,
                         'identity_id' => $identity_id,
@@ -7016,9 +7041,9 @@ switch ($action) {
                         'supplier_email' => $supplier_email,
                         'supplier_company' => $supplier_company,
                         'supplier_country' => $supplier_country,
-                        'show_phone' => 0,
-                        'show_email' => 0,
-                        'show_company' => 0,
+                        'show_phone' => $init_show_phone,
+                        'show_email' => $init_show_email,
+                        'show_company' => $init_show_company,
                         'last_message' => '',
                         'updated_at' => $now,
                         'created_at' => $now
@@ -7480,7 +7505,7 @@ switch ($action) {
         if (!is_dir($chat_media_dir)) {
             @mkdir($chat_media_dir, 0775, true);
         }
-        $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm', 'mov', 'pdf'];
+        $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm', 'mov', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'];
         $max_bytes = 50 * 1024 * 1024; // 50MB
 
         $final_name = '';
@@ -7501,7 +7526,7 @@ switch ($action) {
             }
             if (!in_array($ext, $allowed_extensions, true)) {
                 http_response_code(400);
-                echo json_encode(["status" => "error", "success" => false, "message" => "Unsupported file format. Allowed: jpg, jpeg, png, webp, mp4, webm, mov, pdf."]);
+                echo json_encode(["status" => "error", "success" => false, "message" => "Unsupported file format. Allowed: Images, Videos, PDF, Word, Excel, CSV, TXT."]);
                 break;
             }
             $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : false;
@@ -7549,7 +7574,7 @@ switch ($action) {
         $resolved_media_type = 'image';
         if (in_array($ext, ['mp4', 'webm', 'mov'], true)) {
             $resolved_media_type = 'video';
-        } elseif ($ext === 'pdf') {
+        } elseif (in_array($ext, ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'], true)) {
             $resolved_media_type = 'pdf';
         }
         $public_url = '/uploads/chat_media/' . $final_name;

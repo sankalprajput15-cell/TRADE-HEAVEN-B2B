@@ -17,7 +17,13 @@ export const ALLOWED_CHAT_MEDIA_EXTENSIONS = [
   '.mp4',
   '.webm',
   '.mov',
-  '.pdf'
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.csv',
+  '.txt'
 ];
 
 export const MAX_CHAT_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
@@ -38,7 +44,7 @@ export function validateChatMediaFile(file: File): { valid: boolean; error?: str
   if (!extMatch) {
     return {
       valid: false,
-      error: 'Unsupported format. Allowed: Images (.jpg, .png, .webp), Videos (.mp4, .webm, .mov), PDF (.pdf).'
+      error: 'Unsupported format. Allowed: Images (.jpg, .png, .webp), Videos (.mp4, .webm, .mov), Documents (.pdf, .doc, .docx, .xls, .xlsx, .csv, .txt).'
     };
   }
   if (file.size > MAX_CHAT_MEDIA_SIZE_BYTES) {
@@ -50,7 +56,7 @@ export function validateChatMediaFile(file: File): { valid: boolean; error?: str
   let mediaType: ChatMediaType = 'image';
   if (['.mp4', '.webm', '.mov'].includes(extMatch)) {
     mediaType = 'video';
-  } else if (extMatch === '.pdf') {
+  } else if (['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.csv', '.txt'].includes(extMatch)) {
     mediaType = 'pdf';
   }
   return { valid: true, mediaType };
@@ -91,7 +97,10 @@ async function postChatAction<T = any>(
     err.status = res.status;
     err.code = data?.code;
     err.quota = data?.quota || data?.data;
-    if (data?.code === 'FREE_MEMBER_DAILY_MESSAGE_LIMIT' && typeof window !== 'undefined') {
+    if (
+      (data?.code === 'FREE_MEMBER_ONE_TIME_CHAT_LIMIT' || data?.code === 'FREE_MEMBER_DAILY_MESSAGE_LIMIT') &&
+      typeof window !== 'undefined'
+    ) {
       try {
         window.dispatchEvent(new CustomEvent('tradeheaven_free_message_quota_updated', { detail: err.quota }));
       } catch {}
@@ -186,7 +195,7 @@ function normalizeCleanMaskedEmail(email?: string): string {
 
 export function sanitizeConversationForDisplay(
   conv: ChatConversation,
-  viewMode: 'admin' | 'supplier' = 'supplier'
+  viewMode: 'admin' | 'supplier' | 'buyer' = 'supplier'
 ): ChatConversation {
   if (!conv || !conv.identity) return conv;
   const idn = conv.identity;
@@ -218,9 +227,12 @@ export function sanitizeConversationForDisplay(
 }
 
 export async function fetchChatConversations(options: {
-  viewMode: 'admin' | 'supplier';
+  viewMode: 'admin' | 'supplier' | 'buyer';
   supplierId?: string;
   supplierEmail?: string;
+  buyerId?: string;
+  buyerEmail?: string;
+  buyerCompany?: string;
 }): Promise<ChatConversation[]> {
   const params = new URLSearchParams({
     action: 'get_chat_conversations',
@@ -229,7 +241,10 @@ export async function fetchChatConversations(options: {
   });
   if (options.supplierId) params.set('supplier_id', options.supplierId);
   if (options.supplierEmail) params.set('supplier_email', options.supplierEmail);
-  const cacheKey = `${options.viewMode}:${options.supplierId || ''}:${options.supplierEmail || ''}`;
+  if (options.buyerId) params.set('buyer_id', options.buyerId);
+  if (options.buyerEmail) params.set('buyer_email', options.buyerEmail);
+  if (options.buyerCompany) params.set('buyer_company', options.buyerCompany);
+  const cacheKey = `${options.viewMode}:${options.supplierId || ''}:${options.supplierEmail || ''}:${options.buyerId || ''}:${options.buyerEmail || ''}:${options.buyerCompany || ''}`;
 
   try {
     const json = await fetchJsonWithRetry(`${API_BASE}?${params.toString()}`, {
@@ -254,6 +269,10 @@ export async function createOrGetChatConversation(payload: {
   supplierEmail?: string;
   supplierCompany?: string;
   supplierCountry?: string;
+  showPhone?: boolean;
+  showEmail?: boolean;
+  showCompany?: boolean;
+  initiatedBy?: 'supplier' | 'admin';
 }): Promise<ChatConversation> {
   const json = await postChatAction<{ data: ChatConversation }>('create_chat_conversation', payload);
   emitLocalChatBroadcast('chat:conversation_created', {
@@ -262,6 +281,145 @@ export async function createOrGetChatConversation(payload: {
     identityId: payload.identityId
   });
   return json.data;
+}
+
+export interface BuyLeadChatTarget {
+  leadId?: string;
+  buyerName: string;
+  companyName?: string;
+  country: string;
+  city?: string;
+  productInterest: string;
+  quantityLabel?: string;
+  targetPort?: string;
+  category?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+}
+
+function cleanRealContactEmail(raw?: string): string {
+  const cleaned = stripLegacyProtectionTags(raw).trim();
+  if (!cleaned || !cleaned.includes('@')) return '';
+  const lower = cleaned.toLowerCase();
+  if (
+    lower.includes('help@tradeheaven.net') ||
+    lower.includes('support@tradeheaven.net') ||
+    lower.includes('not verified') ||
+    lower.includes('not provided') ||
+    lower.includes('••') ||
+    lower.includes('***')
+  ) {
+    return '';
+  }
+  return cleaned;
+}
+
+function cleanRealContactPhone(raw?: string): string {
+  const cleaned = stripLegacyProtectionTags(raw).trim();
+  if (!cleaned) return '';
+  const lower = cleaned.toLowerCase();
+  if (
+    lower.includes('not verified') ||
+    lower.includes('not provided') ||
+    lower.includes('help desk') ||
+    lower.includes('••') ||
+    lower.includes('***')
+  ) {
+    return '';
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  return cleaned;
+}
+
+export async function openBuyLeadChat(
+  lead: BuyLeadChatTarget,
+  supplierUser: {
+    id: string;
+    name?: string;
+    email?: string;
+    companyName?: string;
+    country?: string;
+  }
+): Promise<ChatConversation> {
+  const cleanBuyerName = stripLegacyProtectionTags(lead.buyerName || '').trim() || 'Procurement Desk';
+  const cleanCompany = stripLegacyProtectionTags(lead.companyName || '').trim() || cleanBuyerName;
+  const cleanCountry = stripLegacyProtectionTags(lead.country || '').trim() || 'Global';
+  const cleanCity = stripLegacyProtectionTags(lead.city || '').trim();
+  const cleanProduct = (lead.productInterest || '').trim() || 'Bulk Sourcing Requirement';
+  const cleanEmail = cleanRealContactEmail(lead.email);
+  const cleanPhone = cleanRealContactPhone(lead.phone);
+  const cleanAddress = stripLegacyProtectionTags(lead.address || '').trim() || (cleanCity ? `${cleanCity}, ${cleanCountry}` : cleanCountry);
+  const productSummary = [
+    cleanProduct,
+    lead.quantityLabel ? `(${lead.quantityLabel})` : '',
+    lead.targetPort ? `• Port: ${lead.targetPort}` : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 180);
+
+  const identities = await fetchBuyerIdentities();
+  const normEmail = cleanEmail.toLowerCase();
+  const normCompany = cleanCompany.toLowerCase();
+  const normBuyer = cleanBuyerName.toLowerCase();
+  const normProduct = cleanProduct.toLowerCase().slice(0, 50);
+
+  let matchedIdentity = identities.find(idn => {
+    if (normEmail && String(idn.email || '').trim().toLowerCase() === normEmail) {
+      const idnProd = String(idn.productInterest || '').trim().toLowerCase();
+      const idnComp = String(idn.companyName || '').trim().toLowerCase();
+      if (!idnProd || idnProd.includes(normProduct) || idnComp === normCompany) {
+        return true;
+      }
+    }
+    const idnComp = String(idn.companyName || '').trim().toLowerCase();
+    const idnName = String(idn.buyerName || '').trim().toLowerCase();
+    const idnProd = String(idn.productInterest || '').trim().toLowerCase();
+    if (normCompany.length >= 3 && idnComp === normCompany && idnName === normBuyer && idnProd.includes(normProduct)) {
+      return true;
+    }
+    return false;
+  });
+
+  if (!matchedIdentity) {
+    matchedIdentity = await createBuyerIdentity({
+      buyerName: cleanBuyerName,
+      companyName: cleanCompany,
+      country: cleanCountry,
+      city: cleanCity,
+      address: cleanAddress,
+      phone: cleanPhone,
+      email: cleanEmail,
+      productInterest: productSummary,
+      verifiedBuyer: true
+    });
+  }
+
+  const conv = await createOrGetChatConversation({
+    identityId: matchedIdentity.id,
+    supplierId: supplierUser.id || `supp-${(supplierUser.email || 'user').toLowerCase()}`,
+    supplierName: supplierUser.name || supplierUser.companyName || 'Verified Supplier',
+    supplierEmail: supplierUser.email || '',
+    supplierCompany: supplierUser.companyName || supplierUser.name || '',
+    supplierCountry: supplierUser.country || 'India',
+    showCompany: true,
+    showPhone: false,
+    showEmail: false,
+    initiatedBy: 'supplier'
+  });
+
+  if (conv && !conv.showCompany) {
+    try {
+      await toggleChatVisibility({ conversationId: conv.id, showCompany: true });
+      conv.showCompany = true;
+    } catch {
+      // Keep conversation usable even if visibility toggle fails transiently
+    }
+  }
+
+  return sanitizeConversationForDisplay(conv, 'supplier');
 }
 
 export async function toggleChatVisibility(payload: {

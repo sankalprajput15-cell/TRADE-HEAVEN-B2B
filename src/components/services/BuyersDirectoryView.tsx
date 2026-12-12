@@ -14,6 +14,8 @@ import { WORLD_COUNTRIES_LIST } from '../../data/worldCountriesAndBuyOrders';
 import { isGenericOrPlaceholderImageUrl } from '../../utils/imageUrlUtils';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
+import { BuyLeadChatTarget } from '../../services/multiIdentityChatService';
 import {
   resolveVerifiedBuyerBanner,
   resolveBuyerAnnualPurchasing,
@@ -115,6 +117,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
   });
   const [selectedTier, setSelectedTier] = useState('ALL');
   const [selectedCountry, setSelectedCountry] = useState('ALL');
+  const [activeChatLead, setActiveChatLead] = useState<BuyLeadChatTarget | null>(null);
   const [buyers, setBuyers] = useState<DetailedBuyerProfile[]>(() => {
     const savedLive = api.getSavedLiveBuyersSync(currentUser);
     const byId = new Map<string, DetailedBuyerProfile>();
@@ -794,12 +797,40 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="p-5 pt-0 flex items-center gap-2">
+              <div className="p-5 pt-0 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const vc = resolveVerifiedDirectContact({
+                      id: buyer.id,
+                      email: buyer.contactEmail,
+                      phone: buyer.contactPhone,
+                      whatsapp: (buyer as any).whatsapp,
+                      country: buyer.country
+                    });
+                    setActiveChatLead({
+                      leadId: `buyer-${buyer.id}`,
+                      buyerName: buyer.contactPerson || buyer.companyName,
+                      companyName: buyer.companyName,
+                      country: buyer.country || 'Global',
+                      city: buyer.city,
+                      productInterest: resolvedCategories.slice(0, 2).join(', ') || buyer.businessType || 'Bulk Import Sourcing',
+                      email: vc.hasVerifiedEmail ? vc.email : undefined,
+                      phone: vc.hasVerifiedPhone ? vc.phone : undefined,
+                      address: [buyer.address, buyer.city, buyer.country].filter(Boolean).join(', ')
+                    });
+                  }}
+                  className="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                  title={`Chat directly with ${buyer.companyName} and share trade documents`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Chat with Buyer</span>
+                </button>
                 <button 
                   onClick={() => onOpenBuyerProfile(buyer.id)}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-800 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <span>View Buyer Profile &amp; Demands</span>
+                  <span>Profile</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
@@ -883,6 +914,12 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         />
       </div>
       )}
+      <BuyLeadDirectChatModal
+        isOpen={Boolean(activeChatLead)}
+        onClose={() => setActiveChatLead(null)}
+        lead={activeChatLead}
+        currentUser={currentUser || null}
+      />
     </div>
   );
 };

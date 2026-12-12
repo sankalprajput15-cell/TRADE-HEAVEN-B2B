@@ -16,6 +16,7 @@ import { isPaidEntity } from '../../services/freeLeadService';
 import { pickVerifiedSectorImage, isGenuineUploadedSupplierImage } from '../../utils/supplierProductImage';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
+import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
 import {
   resolveVerifiedBuyerBanner,
   resolveBuyerAnnualPurchasing,
@@ -111,6 +112,7 @@ export const BuyerProfilePage: React.FC<Props> = ({
   const [editFormData, setEditFormData] = useState<Partial<DetailedBuyerProfile>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [isDirectChatOpen, setIsDirectChatOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -332,8 +334,16 @@ export const BuyerProfilePage: React.FC<Props> = ({
                 <span>Share Buyer Profile</span>
               </button>
               <button
+                type="button"
+                onClick={() => setIsDirectChatOpen(true)}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Chat with Buyer</span>
+              </button>
+              <button
                 onClick={() => onNavigate ? onNavigate('NEGOTIATION_ROOM') : null}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Send Sourcing Proposal</span>
@@ -597,11 +607,12 @@ export const BuyerProfilePage: React.FC<Props> = ({
             })()}
 
               <button
-                onClick={() => onNavigate ? onNavigate('NEGOTIATION_ROOM') : null}
-                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                type="button"
+                onClick={() => setIsDirectChatOpen(true)}
+                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
               >
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Start Direct Chat</span>
+                <MessageCircle className="w-3.5 h-3.5 text-white" />
+                <span>Start Direct Chat &amp; Share Docs</span>
               </button>
             </div>
 
@@ -1029,6 +1040,41 @@ export const BuyerProfilePage: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <BuyLeadDirectChatModal
+        isOpen={isDirectChatOpen}
+        onClose={() => setIsDirectChatOpen(false)}
+        lead={{
+          leadId: `buyer-${profile.id}`,
+          buyerName: profile.contactPerson || profile.companyName,
+          companyName: profile.companyName,
+          country: profile.country || 'Global',
+          city: profile.city,
+          productInterest:
+            resolveBuyerSourcingCategories(profile).slice(0, 2).join(', ') ||
+            profile.businessType ||
+            'Bulk Sourcing Requirement',
+          email: resolveVerifiedDirectContact({
+            id: profile.id,
+            email: profile.contactEmail,
+            phone: profile.contactPhone,
+            whatsapp: (profile as any).whatsapp,
+            country: profile.country
+          }).hasVerifiedEmail
+            ? profile.contactEmail
+            : undefined,
+          phone: resolveVerifiedDirectContact({
+            id: profile.id,
+            email: profile.contactEmail,
+            phone: profile.contactPhone,
+            whatsapp: (profile as any).whatsapp,
+            country: profile.country
+          }).hasVerifiedPhone
+            ? profile.contactPhone
+            : undefined,
+          address: [profile.address, profile.city, profile.country].filter(Boolean).join(', ')
+        }}
+        currentUser={currentUser || null}
+      />
     </div>
   );
 };

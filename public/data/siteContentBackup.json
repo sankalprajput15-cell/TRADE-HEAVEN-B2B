@@ -11,7 +11,7 @@
     "officeAddress": "Trade Heaven Global HQ, 140 Fenchurch St, London EC3M 6BL, UK & Operations Hub in Mumbai, India",
     "escrowBadgeNotice": "100% trade protection & Trade Assurance Protected",
     "countriesNotice": "180+ Countries Sourcing",
-    "logoUrl": "/assets/aistudio/tradeheaven_317b5f4c.webp"
+    "logoUrl": "/assets/uploads/trade-heaven-header-footer-brand-logo-1796720448887.jpg"
   },
   "homepage": {
     "announcementTicker": "Exclusive Deal: 2026 Global Sourcing Expo online passes now active • 0% Trade Protection fee for first $50,000 container orders",
@@ -512,7 +512,7 @@
       }
     }
   },
-  "siteContentUpdatedAt": 1796712901362,
+  "siteContentUpdatedAt": 1796720737324,
   "escrow": {
     "bannerImage": "/assets/uploads/category-automotive-ev.jpg"
   },
@@ -529,9 +529,12 @@
     "bannerImage": "/assets/uploads/category-renewable-solar.jpg"
   },
   "postSellOffer": {
-    "bannerImage": "/assets/uploads/category-chemicals-polymers.jpg"
+    "bannerImage": "/assets/uploads/trade-heaven-post-sell-offer-banner-1796720736845.jpg"
   },
   "membership": {
     "bannerImage": "/assets/uploads/category-textiles-garments.jpg"
+  },
+  "branding": {
+    "logoUrl": "/assets/uploads/trade-heaven-header-footer-brand-logo-1796720448887.jpg"
   }
 }
