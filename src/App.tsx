@@ -181,6 +181,8 @@ const BackendDataManagementModal = lazyWithRetry(() => import('./components/moda
 const CustomShareModal = lazyWithRetry(() => import('./components/modals/CustomShareModal'), 'CustomShareModal');
 const MembershipUpgradeModal = lazyWithRetry(() => import('./components/modals/MembershipUpgradeModal'), 'MembershipUpgradeModal');
 const VipWithdrawalRequiredModal = lazyWithRetry(() => import('./components/modals/VipWithdrawalRequiredModal'), 'VipWithdrawalRequiredModal');
+const ContactBuyerModal = lazyWithRetry(() => import('./components/marketplace/ContactBuyerModal'), 'ContactBuyerModal');
+const BuyLeadDirectChatModal = lazyWithRetry(() => import('./components/chat/BuyLeadDirectChatModal'), 'BuyLeadDirectChatModal');
 const NotFoundView = lazyWithRetry(() => import('./components/common/NotFoundView'), 'NotFoundView');
 const TradeHeavenLiveChatWidget = lazyWithRetry(() => import('./components/common/TradeHeavenLiveChatWidget'), 'TradeHeavenLiveChatWidget');
 const GlobalBackgroundAutoFixIndicator = lazyWithRetry(() => import('./components/common/GlobalBackgroundAutoFixIndicator'), 'GlobalBackgroundAutoFixIndicator');
@@ -1371,6 +1373,8 @@ const MainApp: React.FC = () => {
   });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'LOGIN' | 'REGISTER' | 'WORK_WITH_US'>('LOGIN');
+  const [contactBuyerModalRfq, setContactBuyerModalRfq] = useState<RfqRequirement | null>(null);
+  const [directChatTarget, setDirectChatTarget] = useState<any>(null);
   const [isDbModalOpen, setIsDbModalOpen] = useState(false);
   const [checkoutData, setCheckoutData] = useState<PaymentCheckoutData | null>(null);
   const [renewalSuccessToast, setRenewalSuccessToast] = useState<{
@@ -1443,6 +1447,29 @@ const MainApp: React.FC = () => {
       const customEvent = e as CustomEvent<{ rfq?: RfqRequirement }>;
       handleOpenMembershipUpgradeModal(customEvent?.detail?.rfq || undefined);
     };
+    const handleOpenContactBuyerEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{ rfq?: RfqRequirement }>;
+      if (customEvent?.detail?.rfq) {
+        setContactBuyerModalRfq(customEvent.detail.rfq);
+      }
+    };
+    const handleOpenAdminBuyerDeskEvent = () => {
+      const isCurrAdmin = Boolean(
+        currentUser && (String(currentUser.role || '').toUpperCase() === 'ADMIN' || currentUser.isVerifiedAdmin === true)
+      );
+      if (isCurrAdmin) {
+        setSelectedRfqForModal(null);
+        setContactBuyerModalRfq(null);
+        setActiveView('SUPPLIER_MESSAGES');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+    const handleOpenInboxConversationEvent = () => {
+      setSelectedRfqForModal(null);
+      setContactBuyerModalRfq(null);
+      setActiveView('SUPPLIER_MESSAGES');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     window.addEventListener('tradeheaven_open_register', handleRegisterEvent);
     window.addEventListener('tradeheaven_open_login', handleLoginEvent);
     window.addEventListener('tradeheaven_open_auth', handleOpenAuthEvent);
@@ -1450,6 +1477,9 @@ const MainApp: React.FC = () => {
     window.addEventListener('tradeheaven_search_rfq_leads', handleSearchRfqLeads);
     window.addEventListener('tradeheaven_open_vip_withdrawal_modal', handleVipWithdrawalEvent);
     window.addEventListener('tradeheaven_open_membership_upgrade_modal', handleMembershipUpgradeEvent);
+    window.addEventListener('tradeheaven_open_contact_buyer', handleOpenContactBuyerEvent);
+    window.addEventListener('tradeheaven_open_admin_buyer_desk', handleOpenAdminBuyerDeskEvent);
+    window.addEventListener('tradeheaven_open_inbox_conversation', handleOpenInboxConversationEvent);
     return () => {
       window.removeEventListener('tradeheaven_open_register', handleRegisterEvent);
       window.removeEventListener('tradeheaven_open_login', handleLoginEvent);
@@ -1458,6 +1488,9 @@ const MainApp: React.FC = () => {
       window.removeEventListener('tradeheaven_search_rfq_leads', handleSearchRfqLeads);
       window.removeEventListener('tradeheaven_open_vip_withdrawal_modal', handleVipWithdrawalEvent);
       window.removeEventListener('tradeheaven_open_membership_upgrade_modal', handleMembershipUpgradeEvent);
+      window.removeEventListener('tradeheaven_open_contact_buyer', handleOpenContactBuyerEvent);
+      window.removeEventListener('tradeheaven_open_admin_buyer_desk', handleOpenAdminBuyerDeskEvent);
+      window.removeEventListener('tradeheaven_open_inbox_conversation', handleOpenInboxConversationEvent);
     };
   }, [currentUser]);
 
@@ -4242,6 +4275,35 @@ const MainApp: React.FC = () => {
             isOpen={shareModalConfig.isOpen}
             onClose={() => setShareModalConfig(prev => ({ ...prev, isOpen: false }))}
             target={shareModalConfig.target}
+          />
+        )}
+
+        {contactBuyerModalRfq && (
+          <ContactBuyerModal
+            isOpen={Boolean(contactBuyerModalRfq)}
+            onClose={() => setContactBuyerModalRfq(null)}
+            rfq={contactBuyerModalRfq}
+            currentUser={currentUser}
+            onOpenChat={(target) => setDirectChatTarget(target)}
+            onOpenUpgradeModal={handleOpenMembershipUpgradeModal}
+            onOpenRegisterFree={handleOpenRegisterFree}
+            onOpenLogin={() => {
+              setAuthModalMode('LOGIN');
+              setIsAuthModalOpen(true);
+            }}
+            onViewRfqDetails={(rfq) => {
+              setSelectedRfqId(rfq.id);
+              setSelectedRfqForModal(rfq);
+            }}
+          />
+        )}
+
+        {directChatTarget && (
+          <BuyLeadDirectChatModal
+            isOpen={Boolean(directChatTarget)}
+            onClose={() => setDirectChatTarget(null)}
+            lead={directChatTarget}
+            currentUser={currentUser}
           />
         )}
 

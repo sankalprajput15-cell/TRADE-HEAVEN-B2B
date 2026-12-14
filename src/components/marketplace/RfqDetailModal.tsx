@@ -32,6 +32,7 @@ import {
   Check,
   Zap,
   UserPlus,
+  UserCheck,
   Share2
 } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ import { PitchBuyerModal } from './PitchBuyerModal';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
+import { openAdminBuyerDeskForLead } from '../../services/multiIdentityChatService';
 
 interface Props {
   rfq: RfqRequirement;
@@ -97,10 +99,37 @@ export const RfqDetailModal: React.FC<Props> = ({
     getLocalFreeMemberMessageQuota(currentUser)
   );
   const isPaidLead = isPaidEntity(rfq);
+  const isAdminUser = Boolean(
+    currentUser && (String(currentUser.role || '').toUpperCase() === 'ADMIN' || currentUser.isVerifiedAdmin === true)
+  );
   const isCallerPaid = isPaidMemberUser(currentUser);
   const isFreeMember = isFreeTierSupplierUser(currentUser);
   const isDailyMessageRestricted = Boolean(isFreeMember && dailyQuota?.isRestricted);
   const isClaimed = Boolean(currentUser) && isRfqClaimedFree(rfq.id);
+
+  const handleOpenAsAdminBuyer = async () => {
+    const vc = resolveVerifiedDirectContact({
+      id: rfq.id,
+      email: rfq.buyerEmail,
+      phone: rfq.buyerPhone,
+      whatsapp: (rfq as any).buyerWhatsapp,
+      country: rfq.buyerCountry
+    });
+    await openAdminBuyerDeskForLead({
+      leadId: rfq.id,
+      buyerName: rfq.buyerName || rfq.buyerCompany || 'Procurement Desk',
+      companyName: rfq.buyerCompany || rfq.buyerName || 'Verified Importer',
+      country: rfq.buyerCountry || 'Global',
+      productInterest: rfq.productName,
+      quantityLabel: rfq.targetQuantity ? `${rfq.targetQuantity.toLocaleString()} ${rfq.quantityUnit || 'Units'}` : undefined,
+      targetPort: rfq.destinationPort,
+      category: rfq.category,
+      email: vc.hasVerifiedEmail ? vc.email : undefined,
+      phone: vc.hasVerifiedPhone ? vc.phone : undefined,
+      address: rfq.buyerAddress || undefined
+    });
+    onClose();
+  };
 
   // Sync activeTab to URL rfqTab parameter
   useEffect(() => {
@@ -570,13 +599,23 @@ export const RfqDetailModal: React.FC<Props> = ({
                             )}
                           </div>
                           {verifiedContact.needsHelpDesk && (
-                            <HelpDeskContactFallback
-                              variant="compact"
-                              entityType="rfq"
-                              listingTitle={rfq.productName}
-                              listingId={rfq.id}
-                              partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
-                            />
+                            <div className="space-y-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setIsDirectChatOpen(true)}
+                                className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>Chat Directly with Buyer &amp; Share Docs</span>
+                              </button>
+                              <HelpDeskContactFallback
+                                variant="compact"
+                                entityType="rfq"
+                                listingTitle={rfq.productName}
+                                listingId={rfq.id}
+                                partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                              />
+                            </div>
                           )}
                         </div>
                       );
@@ -648,13 +687,43 @@ export const RfqDetailModal: React.FC<Props> = ({
                                   )}
                                 </div>
                                 {verifiedContact.needsHelpDesk && (
-                                  <HelpDeskContactFallback
-                                    variant="compact"
-                                    entityType="rfq"
-                                    listingTitle={rfq.productName}
-                                    listingId={rfq.id}
-                                    partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
-                                  />
+                                  <div className="space-y-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsDirectChatOpen(true)}
+                                      className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                      <span>Chat Directly with Buyer &amp; Share Docs</span>
+                                    </button>
+                                    {isAdminUser && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleOpenAsAdminBuyer()}
+                                        className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                                      >
+                                        <UserCheck className="w-3.5 h-3.5" />
+                                        <span>Act as Buyer &amp; Reply to Supplier Inquiries</span>
+                                      </button>
+                                    )}
+                                    <HelpDeskContactFallback
+                                      variant="compact"
+                                      entityType="rfq"
+                                      listingTitle={rfq.productName}
+                                      listingId={rfq.id}
+                                      partialContactAvailable={verifiedContact.hasAnyVerifiedContact}
+                                    />
+                                  </div>
+                                )}
+                                {!verifiedContact.needsHelpDesk && isAdminUser && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenAsAdminBuyer()}
+                                    className="w-full mt-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                                  >
+                                    <UserCheck className="w-3.5 h-3.5" />
+                                    <span>Act as Buyer &amp; Reply to Supplier Inquiries</span>
+                                  </button>
                                 )}
                               </div>
                             );

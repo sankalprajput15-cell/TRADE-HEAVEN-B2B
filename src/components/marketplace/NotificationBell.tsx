@@ -10,7 +10,7 @@ interface NotificationBellProps {
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
   const { currentUser } = useAuth();
-  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = useNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, openNotificationTarget } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -30,8 +30,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }
   }, []);
 
   const handleNotificationClick = (notif: any) => {
-    markAsRead(notif.id);
     setIsOpen(false);
+    if (notif.conversationId) {
+      openNotificationTarget(notif);
+      return;
+    }
+    markAsRead(notif.id);
     if (notif.linkView) {
       onNavigate(notif.linkView);
     }

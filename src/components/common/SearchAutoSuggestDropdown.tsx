@@ -1474,7 +1474,11 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                                   ? (e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      triggerRegistrationModal();
+                                      if (typeof window !== 'undefined') {
+                                        window.dispatchEvent(
+                                          new CustomEvent('tradeheaven_open_contact_buyer', { detail: { rfq } })
+                                        );
+                                      }
                                     }
                                   : undefined
                               }
@@ -1498,17 +1502,23 @@ export const SearchAutoSuggestDropdown: React.FC<DropdownProps> = ({
                                 return `${rfq.buyerName || 'Procurement Director'} · ${rfq.buyerCompany} · ${
                                   verifiedContact.hasVerifiedPhone
                                     ? verifiedContact.phone
-                                    : 'Connect via Trade Heaven Help Desk'
+                                    : verifiedContact.hasVerifiedEmail
+                                      ? verifiedContact.email
+                                      : 'Chat directly on portal'
                                 }`;
                               })()
-                                : 'Protected Buyer Contact · Sign in to view'}
+                                : 'Protected Buyer Contact · Click to view options'}
                             </span>
                             <button
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                triggerRegistrationModal();
+                                if (typeof window !== 'undefined') {
+                                  window.dispatchEvent(
+                                    new CustomEvent('tradeheaven_open_contact_buyer', { detail: { rfq } })
+                                  );
+                                }
                               }}
                               className="px-2.5 py-0.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] inline-flex items-center gap-1 shrink-0 shadow-2xs cursor-pointer transition-colors"
                               title="Contact Buyer"

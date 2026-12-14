@@ -59,16 +59,53 @@ const ALL_CURATED_VERIFIED_IMAGES_SET = new Set<string>(
 
 const ALL_CURATED_VERIFIED_IMAGES_LIST = Array.from(ALL_CURATED_VERIFIED_IMAGES_SET);
 
+function extractBannerFingerprint(url: string): string {
+  const clean = String(url || '').split('?')[0].trim().toLowerCase();
+  const suffixMatch = clean.match(/-([a-f0-9]{10,16})(?:-\d+)?\.(?:jpg|jpeg|png|webp)$/i);
+  return suffixMatch ? `hash:${suffixMatch[1]}` : `url:${clean}`;
+}
+
+function isBannerUsed(usedSet: Set<string>, candidate: string): boolean {
+  const clean = String(candidate || '').split('?')[0].trim();
+  if (!clean) return true;
+  return usedSet.has(clean) || usedSet.has(extractBannerFingerprint(clean));
+}
+
+function markBannerUsed(usedSet: Set<string>, candidate: string): void {
+  const clean = String(candidate || '').split('?')[0].trim();
+  if (!clean) return;
+  usedSet.add(clean);
+  usedSet.add(extractBannerFingerprint(clean));
+}
+
 export function isCleanVerifiedBuyerBannerUrl(url: string | undefined | null): boolean {
   const clean = String(url || '').split('?')[0].trim();
   if (!clean) return false;
   if (isGenericOrPlaceholderImageUrl(clean)) return false;
   if (REJECTED_BUYER_BANNER_PATTERNS.some(rx => rx.test(clean))) return false;
-  if (clean.startsWith('/assets/uploads/th-live-buyer-')) return true;
-  if (clean.startsWith('/assets/uploads/trade-heaven-')) return true;
-  if (clean.startsWith('/assets/uploads/cat-')) return true;
+  // Strictly require membership in our verified on-disk, non-deleted, perceptually deduplicated pool
+  // so stale/missing th-live-buyer-* or duplicate cat-* URLs can never trigger server fallback collapse.
   return ALL_CURATED_VERIFIED_IMAGES_SET.has(clean);
 }
+
+const RELATED_BUYER_SECTORS: Record<BuyerVisualSector, readonly BuyerVisualSector[]> = {
+  en590_diesel: ['aviation_fuel', 'petroleum_crude', 'machinery_industrial'],
+  aviation_fuel: ['en590_diesel', 'petroleum_crude', 'machinery_industrial'],
+  petroleum_crude: ['en590_diesel', 'aviation_fuel', 'chemicals_polymers'],
+  coal: ['copper_metal', 'petroleum_crude', 'machinery_industrial'],
+  solar_renewable: ['electronics_tech', 'machinery_industrial', 'construction_building'],
+  copper_metal: ['machinery_industrial', 'construction_building', 'automotive_ev'],
+  machinery_industrial: ['construction_building', 'copper_metal', 'automotive_ev'],
+  automotive_ev: ['machinery_industrial', 'copper_metal', 'electronics_tech'],
+  construction_building: ['machinery_industrial', 'copper_metal', 'general_trade'],
+  chemicals_polymers: ['petroleum_crude', 'machinery_industrial', 'general_trade'],
+  electronics_tech: ['solar_renewable', 'machinery_industrial', 'automotive_ev'],
+  medical_pharma: ['chemicals_polymers', 'electronics_tech', 'general_trade'],
+  textiles_leather_apparel: ['general_trade', 'agro_food'],
+  agro_food: ['jam_spreads', 'general_trade'],
+  jam_spreads: ['agro_food', 'general_trade'],
+  general_trade: ['machinery_industrial', 'construction_building', 'copper_metal']
+};
 
 export function detectBuyerVisualSector(buyer: Partial<DetailedBuyerProfile>): BuyerVisualSector {
   const ctx = [
@@ -134,7 +171,7 @@ export function detectBuyerVisualSector(buyer: Partial<DetailedBuyerProfile>): B
 }
 
 /**
- * Deterministically picks a 100% visually-verified, sector-matched photo for a buyer card.
+ * Deterministically picks a 100% visually-verified, on-disk, sector-matched photo for a buyer card.
  * Guarantees zero duplicate images across buyer cards both on the current page AND across previous pages.
  */
 export function resolveVerifiedBuyerBanner(
@@ -144,9 +181,9 @@ export function resolveVerifiedBuyerBanner(
   const existing = String(buyer.bannerUrl || '').split('?')[0].trim();
   if (
     isCleanVerifiedBuyerBannerUrl(existing) &&
-    (!usedBannersAcrossPages || !usedBannersAcrossPages.has(existing))
+    (!usedBannersAcrossPages || !isBannerUsed(usedBannersAcrossPages, existing))
   ) {
-    if (usedBannersAcrossPages) usedBannersAcrossPages.add(existing);
+    if (usedBannersAcrossPages) markBannerUsed(usedBannersAcrossPages, existing);
     return existing;
   }
 
@@ -155,44 +192,65 @@ export function resolveVerifiedBuyerBanner(
   const seed = hashBuyerVisualSeed(`${buyer.id || ''}:${buyer.companyName || ''}:${buyer.description || ''}`);
 
   if (usedBannersAcrossPages) {
-    // 1. First try to pick an unused photo from the exact sector pool
+    // 1. First pick an unused photo from the exact sector pool
     for (let i = 0; i < primaryPool.length; i++) {
       const candidate = primaryPool[(seed + i) % primaryPool.length];
-      if (!usedBannersAcrossPages.has(candidate)) {
-        usedBannersAcrossPages.add(candidate);
+      if (!isBannerUsed(usedBannersAcrossPages, candidate)) {
+        markBannerUsed(usedBannersAcrossPages, candidate);
         return candidate;
       }
     }
-    // 2. For fuel sectors, allow cross-sharing between verified EN590 / petroleum / aviation fuel pools before repeating
-    if (sector === 'en590_diesel' || sector === 'aviation_fuel' || sector === 'petroleum_crude') {
-      const combinedFuelPool = Array.from(
-        new Set([
-          ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.en590_diesel,
-          ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.aviation_fuel,
-          ...VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.petroleum_crude
-        ])
-      );
-      for (let i = 0; i < combinedFuelPool.length; i++) {
-        const candidate = combinedFuelPool[(seed + i) % combinedFuelPool.length];
-        if (!usedBannersAcrossPages.has(candidate)) {
-          usedBannersAcrossPages.add(candidate);
+    // 2. Next expand to closely related sector pools before falling back globally
+    const relatedSectors = RELATED_BUYER_SECTORS[sector] || [];
+    for (const relSec of relatedSectors) {
+      const relPool = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[relSec];
+      for (let i = 0; i < relPool.length; i++) {
+        const candidate = relPool[(seed + i) % relPool.length];
+        if (!isBannerUsed(usedBannersAcrossPages, candidate)) {
+          markBannerUsed(usedBannersAcrossPages, candidate);
           return candidate;
         }
       }
     }
-    // 3. If the sector pool is completely exhausted across many pages, pick any unused verified photo across all pools
+    // 3. Pick any unused verified on-disk photo across all 650+ unique images
     for (let i = 0; i < ALL_CURATED_VERIFIED_IMAGES_LIST.length; i++) {
       const candidate = ALL_CURATED_VERIFIED_IMAGES_LIST[(seed + i) % ALL_CURATED_VERIFIED_IMAGES_LIST.length];
-      if (!usedBannersAcrossPages.has(candidate)) {
-        usedBannersAcrossPages.add(candidate);
+      if (!isBannerUsed(usedBannersAcrossPages, candidate)) {
+        markBannerUsed(usedBannersAcrossPages, candidate);
         return candidate;
       }
     }
   }
 
-  const chosen = primaryPool[seed % primaryPool.length];
-  if (usedBannersAcrossPages) usedBannersAcrossPages.add(chosen);
+  const chosen = primaryPool[seed % primaryPool.length] || ALL_CURATED_VERIFIED_IMAGES_LIST[seed % ALL_CURATED_VERIFIED_IMAGES_LIST.length];
+  if (usedBannersAcrossPages) markBannerUsed(usedBannersAcrossPages, chosen);
   return chosen;
+}
+
+/**
+ * Picks a distinct secondary on-disk verified fallback photo for a buyer card so even on a transient load failure,
+ * multiple cards never collapse onto the same shared generic category image.
+ */
+export function resolveVerifiedBuyerFallbackBanner(
+  buyer: Partial<DetailedBuyerProfile>,
+  primaryBanner: string
+): string {
+  const sector = detectBuyerVisualSector(buyer);
+  const primaryPool: readonly string[] = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[sector];
+  const primaryClean = String(primaryBanner || '').split('?')[0].trim();
+  const seed = hashBuyerVisualSeed(`fb:${buyer.id || ''}:${buyer.companyName || ''}`);
+
+  for (let i = 0; i < primaryPool.length; i++) {
+    const cand = primaryPool[(seed + i) % primaryPool.length];
+    if (cand && cand !== primaryClean) return cand;
+  }
+  const relSectors = RELATED_BUYER_SECTORS[sector] || [];
+  for (const rel of relSectors) {
+    const relPool = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[rel];
+    const cand = relPool[seed % relPool.length];
+    if (cand && cand !== primaryClean) return cand;
+  }
+  return ALL_CURATED_VERIFIED_IMAGES_LIST[(seed + 7) % ALL_CURATED_VERIFIED_IMAGES_LIST.length];
 }
 
 /**
@@ -221,12 +279,12 @@ export function resolveUniquePageAwareProductImage(
 
   for (const cand of candidates) {
     if (
-      cand.startsWith('/assets/uploads/') &&
+      ALL_CURATED_VERIFIED_IMAGES_SET.has(cand) &&
       !isGenericOrPlaceholderImageUrl(cand) &&
       !REJECTED_BUYER_BANNER_PATTERNS.some(rx => rx.test(cand)) &&
-      !usedImagesAcrossPages.has(cand)
+      !isBannerUsed(usedImagesAcrossPages, cand)
     ) {
-      usedImagesAcrossPages.add(cand);
+      markBannerUsed(usedImagesAcrossPages, cand);
       return cand;
     }
   }

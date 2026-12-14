@@ -838,7 +838,13 @@ const GUARANTEED_LOCAL_FALLBACK_BUCKETS: Record<string, string[]> = {
     'trade-heaven-premium-export-grade-light-sweet-cru-c5a34feaae80.webp',
     'auto-aviation-turbine-fuel-jet-2dbb1d699a1f-1795597229347.webp'
   ],
-  coal: ['trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp'],
+  coal: [
+    'trade-heaven-bulk-coking-coal-metallurgical-russi-9014a78c7e75.webp',
+    'auto-coal-direct-factory-label-supply-1503299386a0.jpg',
+    'auto-coking-coal-metallurgical-indonesia-2e18196eb-1795596866653.webp',
+    'auto-coking-coal-metallurgical-australia-2c90c8e9d-1795436166621.webp',
+    'auto-rice-husk-briquettes-at-best-price-i-7adc22a5f71f.jpg'
+  ],
   metal: [
     'trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp',
     'trade-heaven-bulk-copper-wire-scrap-millberry-ger-5f8c7e9b9fd8.webp',
@@ -881,19 +887,41 @@ const GUARANTEED_LOCAL_FALLBACK_BUCKETS: Record<string, string[]> = {
     'trade-heaven-commercial-rice-milling-machine-paddy-plan-205fcf87c665.jpg',
     'cat-boton-publicly-listed-ultra-high-str-0bbc29831586.webp'
   ],
-  automotive: ['category-automotive-ev.jpg'],
+  automotive: [
+    'category-automotive-ev.jpg',
+    'trade-heaven-radial-truck-bus-tires-tbr-315-80r22-ee74410f8c91.webp',
+    'trade-heaven-radial-truck-bus-tires-tbr-315-80r22-1dc6249c74fc.webp',
+    'trade-heaven-radial-truck-bus-tires-tbr-315-80r22-8f6521b8e29b.webp',
+    'auto-tpu-automotive-color-change-film-wra-27a4032f157f.jpg'
+  ],
   electronics: [
     'category-electronics-semiconductors.jpg',
-    'auto-custom-flexible-rigid-pcb-manufactur-1c8d5d08f584.jpg'
+    'auto-custom-flexible-rigid-pcb-manufactur-1c8d5d08f584.jpg',
+    'auto-custom-flexible-rigid-pcb-manufactur-3f7a53a1ddd2.jpg',
+    'auto-advanced-smd-microcontrollers-32-bit-70402738-1795597243932.webp',
+    'auto-compact-inverter-water-cooled-0e3a5d6aa4fe-1795348768099.webp'
   ],
-  chemicals: ['category-chemicals-polymers.jpg'],
+  chemicals: [
+    'category-chemicals-polymers.jpg',
+    'auto-fertilizer-19acb2de6762.jpg',
+    'trade-heaven-virgin-hdpe-lldpe-film-grade-plastic-102899e38c21.webp',
+    'trade-heaven-urea-46-prilled-granular-agricultura-2d1c2b80f34e.webp',
+    'auto-chemicals-raw-polymers-8669959d2a5f.jpg',
+    'auto-chemicals-raw-polymers-e970a702e467.jpg'
+  ],
   textiles: [
     'category-textiles-garments.jpg',
     'auto-high-quality-vintage-denim-bales-jap-b2f1389225aa.jpg',
     'trade-heaven-high-precision-3d-puff-embroidery-fi-1ea901318f82.webp',
     'trade-heaven-custom-private-label-full-grain-cowh-a43b7b7269e6.webp'
   ],
-  solar: ['category-renewable-solar.jpg'],
+  solar: [
+    'category-renewable-solar.jpg',
+    'auto-renewable-energy-solar-eee659d6f297-1795348872051.webp',
+    'th-live-buyer-semi-solid-state-lifepo4-battery-pac-5b19bb7b0d5a.webp',
+    'th-live-buyer-solar-857588497122.webp',
+    'th-live-buyer-solar-panel-0fa7e338eec3.webp'
+  ],
   medical: [
     'category-medical-diagnostics.jpg',
     'auto-medical-healthcare-export-0dc171fabf9f.jpg',
@@ -901,7 +929,10 @@ const GUARANTEED_LOCAL_FALLBACK_BUCKETS: Record<string, string[]> = {
   ],
   building: [
     'category-building-construction.jpg',
-    'trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp'
+    'trade-heaven-infinity-edge-custom-swimming-pool-d-54d4f0f56654.webp',
+    'auto-building-1dd1b2883276.jpg',
+    'auto-building-d63b2b7b85b3.jpg',
+    'auto-construction-building-e985a72efc13.jpg'
   ]
 };
 
@@ -9348,6 +9379,9 @@ loadAdminSiteStateFromDisk();
 // MULTI-IDENTITY ADMIN BUYER CHAT & RICH MEDIA STORE + WEBSOCKET
 // =============================================================
 const chatSystemStorePath = path.join(chatMediaDir, 'chat-system-store.json');
+const chatSystemBackupPath = path.join(chatMediaDir, 'chat-system-store.backup.json');
+const chatNotificationsStorePath = path.join(chatMediaDir, 'chat-notifications-store.json');
+const chatNotificationsBackupPath = path.join(chatMediaDir, 'chat-notifications-store.backup.json');
 
 interface ServerBuyerIdentityRecord {
   id: string;
@@ -9382,6 +9416,7 @@ interface ServerChatConversationRecord {
 
 interface ServerChatMessageRecord {
   id: string;
+  clientMessageId?: string;
   conversationId: string;
   senderRole: 'buyer_identity' | 'supplier';
   messageText: string;
@@ -9394,6 +9429,32 @@ interface ServerChatMessageRecord {
   emailAlertSent?: boolean;
   emailAlertSentAt?: string;
   createdAt: string;
+}
+
+interface ServerChatNotificationRecord {
+  id: string;
+  messageId: string;
+  conversationId: string;
+  identityId: string;
+  targetRole: 'BUYER' | 'SUPPLIER' | 'ADMIN';
+  targetUserId?: string;
+  targetEmail?: string;
+  targetCompany?: string;
+  senderRole: 'buyer_identity' | 'supplier';
+  senderName: string;
+  buyerName: string;
+  buyerCompany: string;
+  supplierName: string;
+  supplierCompany: string;
+  productInterest: string;
+  title: string;
+  message: string;
+  preview: string;
+  linkView: 'SUPPLIER_MESSAGES' | 'CLIENT_ADMIN';
+  isRead: boolean;
+  readAt?: string;
+  createdAt: string;
+  timestamp: number;
 }
 
 const DEFAULT_BUYER_IDENTITIES: ServerBuyerIdentityRecord[] = [
@@ -9430,11 +9491,49 @@ const DEFAULT_BUYER_IDENTITIES: ServerBuyerIdentityRecord[] = [
 let serverBuyerIdentitiesStore: ServerBuyerIdentityRecord[] = [...DEFAULT_BUYER_IDENTITIES];
 let serverChatConversationsStore: ServerChatConversationRecord[] = [];
 let serverChatMessagesStore: ServerChatMessageRecord[] = [];
+let serverChatNotificationsStore: ServerChatNotificationRecord[] = [];
+
+function writeJsonFileAtomically(targetPath: string, backupPath: string, data: unknown) {
+  const resolvedBase = path.resolve(chatMediaDir);
+  const resolvedTarget = path.resolve(targetPath);
+  const resolvedBackup = path.resolve(backupPath);
+  if (
+    !resolvedTarget.startsWith(resolvedBase + path.sep) ||
+    !resolvedBackup.startsWith(resolvedBase + path.sep)
+  ) {
+    throw new Error('Refused to write chat store outside designated storage directory');
+  }
+  fs.mkdirSync(resolvedBase, { recursive: true });
+  const serialized = JSON.stringify(data, null, 2);
+  const tmpPath = `${resolvedTarget}.tmp.${process.pid}.${Date.now()}.${crypto.randomBytes(3).toString('hex')}`;
+  fs.writeFileSync(tmpPath, serialized, 'utf8');
+  fs.renameSync(tmpPath, resolvedTarget);
+  // Maintain a durable rolling backup snapshot so recovery is always possible
+  const tmpBackup = `${resolvedBackup}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpBackup, serialized, 'utf8');
+  fs.renameSync(tmpBackup, resolvedBackup);
+}
+
+function readJsonFileWithBackupRecovery(primaryPath: string, backupPath: string): any | null {
+  for (const candidate of [primaryPath, backupPath]) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn(`[Chat Store] Failed to parse ${path.basename(candidate)}, trying fallback:`, err);
+    }
+  }
+  return null;
+}
 
 function loadChatSystemStore() {
   try {
-    if (fs.existsSync(chatSystemStorePath)) {
-      const raw = JSON.parse(fs.readFileSync(chatSystemStorePath, 'utf8'));
+    const raw = readJsonFileWithBackupRecovery(chatSystemStorePath, chatSystemBackupPath);
+    if (raw) {
       if (Array.isArray(raw.identities) && raw.identities.length > 0) {
         serverBuyerIdentitiesStore = raw.identities;
       }
@@ -9454,26 +9553,508 @@ function loadChatSystemStore() {
 
 function persistChatSystemStore() {
   try {
-    fs.mkdirSync(chatMediaDir, { recursive: true });
-    fs.writeFileSync(
-      chatSystemStorePath,
-      JSON.stringify(
-        {
-          identities: serverBuyerIdentitiesStore,
-          conversations: serverChatConversationsStore,
-          messages: serverChatMessagesStore
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
+    writeJsonFileAtomically(chatSystemStorePath, chatSystemBackupPath, {
+      version: 2,
+      savedAt: new Date().toISOString(),
+      identities: serverBuyerIdentitiesStore,
+      conversations: serverChatConversationsStore,
+      messages: serverChatMessagesStore
+    });
   } catch (err) {
     console.warn('[Chat Store] Failed to persist disk store:', err);
   }
 }
 
+function loadChatNotificationsStore() {
+  try {
+    const raw = readJsonFileWithBackupRecovery(chatNotificationsStorePath, chatNotificationsBackupPath);
+    if (raw && Array.isArray(raw.notifications)) {
+      serverChatNotificationsStore = raw.notifications;
+    } else {
+      persistChatNotificationsStore();
+    }
+  } catch (err) {
+    console.warn('[Chat Notifications] Failed to load disk store:', err);
+  }
+}
+
+function persistChatNotificationsStore() {
+  try {
+    // Keep the most recent 2,500 notifications durably persisted on disk
+    if (serverChatNotificationsStore.length > 2500) {
+      serverChatNotificationsStore = serverChatNotificationsStore.slice(0, 2500);
+    }
+    writeJsonFileAtomically(chatNotificationsStorePath, chatNotificationsBackupPath, {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      notifications: serverChatNotificationsStore
+    });
+  } catch (err) {
+    console.warn('[Chat Notifications] Failed to persist disk store:', err);
+  }
+}
+
+function isCleanDeliverableEmail(raw?: string | null): boolean {
+  const clean = normalizeRecipientEmail(String(raw || ''));
+  if (!clean || !clean.includes('@')) return false;
+  if (
+    clean.includes('•') ||
+    clean.includes('*') ||
+    clean.includes('not verified') ||
+    clean.includes('not provided') ||
+    clean.includes('example.com') ||
+    clean === 'help@tradeheaven.net' ||
+    clean === 'support@tradeheaven.net'
+  ) {
+    return false;
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean);
+}
+
+function upsertLocalBuyerIdentity(raw: any, persist = true): ServerBuyerIdentityRecord | null {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const id = String(raw.id).trim();
+  if (!id) return null;
+  const existingIdx = serverBuyerIdentitiesStore.findIndex(i => i.id === id);
+  const existing = existingIdx >= 0 ? serverBuyerIdentitiesStore[existingIdx] : null;
+  const rawEmail = String(raw.email ?? existing?.email ?? '').trim();
+  const rawPhone = String(raw.phone ?? existing?.phone ?? '').trim();
+  const safeEmail =
+    rawEmail && !rawEmail.includes('•') && !rawEmail.includes('*')
+      ? rawEmail
+      : existing?.email || rawEmail;
+  const safePhone =
+    rawPhone && !rawPhone.includes('•') && !rawPhone.includes('*')
+      ? rawPhone
+      : existing?.phone || rawPhone;
+
+  const record: ServerBuyerIdentityRecord = {
+    id,
+    buyerName: String(raw.buyerName || raw.buyer_name || existing?.buyerName || 'Verified Buyer').trim(),
+    companyName: String(raw.companyName || raw.company_name || existing?.companyName || '').trim(),
+    country: String(raw.country || existing?.country || 'Global').trim(),
+    city: String(raw.city ?? existing?.city ?? '').trim(),
+    phone: safePhone,
+    email: safeEmail,
+    productInterest: String(raw.productInterest || raw.product_interest || existing?.productInterest || '').trim(),
+    address: String(raw.address ?? existing?.address ?? '').trim(),
+    avatarUrl: String(raw.avatarUrl || raw.avatar_url || existing?.avatarUrl || '').trim(),
+    verifiedBuyer: raw.verifiedBuyer !== undefined ? Boolean(raw.verifiedBuyer) : existing?.verifiedBuyer ?? true,
+    createdAt: String(raw.createdAt || raw.created_at || existing?.createdAt || new Date().toISOString())
+  };
+
+  if (existingIdx >= 0) {
+    serverBuyerIdentitiesStore[existingIdx] = record;
+  } else {
+    serverBuyerIdentitiesStore.unshift(record);
+  }
+  if (persist) persistChatSystemStore();
+  return record;
+}
+
+function upsertLocalChatConversation(raw: any, persist = true): ServerChatConversationRecord | null {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const id = String(raw.id).trim();
+  if (!id) return null;
+  if (raw.identity && raw.identity.id) {
+    upsertLocalBuyerIdentity(raw.identity, false);
+  }
+  const existingIdx = serverChatConversationsStore.findIndex(c => c.id === id);
+  const existing = existingIdx >= 0 ? serverChatConversationsStore[existingIdx] : null;
+  const rawUpdated = String(raw.updatedAt || raw.updated_at || existing?.updatedAt || new Date().toISOString());
+  const existingUpdatedMs = existing?.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+  const incomingUpdatedMs = new Date(rawUpdated).getTime();
+  const bestUpdatedAt =
+    Number.isFinite(incomingUpdatedMs) && incomingUpdatedMs >= existingUpdatedMs
+      ? rawUpdated
+      : existing?.updatedAt || rawUpdated;
+  const bestLastMessage =
+    Number.isFinite(incomingUpdatedMs) && incomingUpdatedMs >= existingUpdatedMs
+      ? String(raw.lastMessage ?? raw.last_message ?? existing?.lastMessage ?? '')
+      : existing?.lastMessage || String(raw.lastMessage ?? raw.last_message ?? '');
+
+  const record: ServerChatConversationRecord = {
+    id,
+    identityId: String(raw.identityId || raw.identity_id || existing?.identityId || '').trim(),
+    supplierId: String(raw.supplierId || raw.supplier_id || existing?.supplierId || '').trim(),
+    supplierName: String(raw.supplierName || raw.supplier_name || existing?.supplierName || 'Verified Supplier').trim(),
+    supplierEmail: normalizeRecipientEmail(String(raw.supplierEmail || raw.supplier_email || existing?.supplierEmail || '')),
+    supplierCompany: String(raw.supplierCompany || raw.supplier_company || existing?.supplierCompany || '').trim(),
+    supplierCountry: String(raw.supplierCountry || raw.supplier_country || existing?.supplierCountry || '').trim(),
+    showPhone: raw.showPhone !== undefined ? Boolean(raw.showPhone) : existing?.showPhone ?? false,
+    showEmail: raw.showEmail !== undefined ? Boolean(raw.showEmail) : existing?.showEmail ?? false,
+    showCompany: raw.showCompany !== undefined ? Boolean(raw.showCompany) : existing?.showCompany ?? false,
+    lastMessage: bestLastMessage,
+    updatedAt: bestUpdatedAt,
+    createdAt: String(raw.createdAt || raw.created_at || existing?.createdAt || bestUpdatedAt)
+  };
+
+  if (existingIdx >= 0) {
+    serverChatConversationsStore[existingIdx] = record;
+  } else {
+    serverChatConversationsStore.unshift(record);
+  }
+  if (persist) persistChatSystemStore();
+  return record;
+}
+
+function upsertLocalChatMessage(raw: any, persist = true): ServerChatMessageRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const convId = String(raw.conversationId || raw.conversation_id || '').trim();
+  const id = String(raw.id || '').trim();
+  const clientMsgId = String(raw.clientMessageId || raw.client_message_id || '').trim() || undefined;
+  if (!convId || !id) return null;
+
+  const existingIdx = serverChatMessagesStore.findIndex(
+    m => m.id === id || (clientMsgId && m.clientMessageId && m.clientMessageId === clientMsgId && m.conversationId === convId)
+  );
+  const existing = existingIdx >= 0 ? serverChatMessagesStore[existingIdx] : null;
+  const rawMediaType = String(raw.mediaType || raw.media_type || existing?.mediaType || 'none');
+  const mediaType: 'none' | 'image' | 'video' | 'pdf' = ['none', 'image', 'video', 'pdf'].includes(rawMediaType)
+    ? (rawMediaType as 'none' | 'image' | 'video' | 'pdf')
+    : 'none';
+  const senderRole: 'buyer_identity' | 'supplier' =
+    (raw.senderRole || raw.sender_role || existing?.senderRole) === 'supplier' ? 'supplier' : 'buyer_identity';
+
+  const record: ServerChatMessageRecord = {
+    id: existing?.id || id,
+    clientMessageId: clientMsgId || existing?.clientMessageId,
+    conversationId: convId,
+    senderRole,
+    messageText: String(raw.messageText ?? raw.message_text ?? existing?.messageText ?? ''),
+    mediaType: (raw.mediaUrl || raw.media_url || existing?.mediaUrl) ? mediaType : 'none',
+    mediaUrl: String(raw.mediaUrl ?? raw.media_url ?? existing?.mediaUrl ?? ''),
+    mediaName: String(raw.mediaName ?? raw.media_name ?? existing?.mediaName ?? ''),
+    mediaSize: Number(raw.mediaSize ?? raw.media_size ?? existing?.mediaSize ?? 0) || 0,
+    isRead: Boolean(raw.isRead || raw.is_read || existing?.isRead),
+    readAt: raw.readAt || raw.read_at || existing?.readAt,
+    emailAlertSent: Boolean(raw.emailAlertSent || raw.email_alert_sent || existing?.emailAlertSent),
+    emailAlertSentAt: raw.emailAlertSentAt || raw.email_alert_sent_at || existing?.emailAlertSentAt,
+    createdAt: String(raw.createdAt || raw.created_at || existing?.createdAt || new Date().toISOString())
+  };
+
+  if (existingIdx >= 0) {
+    serverChatMessagesStore[existingIdx] = record;
+  } else {
+    serverChatMessagesStore.push(record);
+  }
+
+  const conv = serverChatConversationsStore.find(c => c.id === convId);
+  if (conv) {
+    const convUpdatedMs = new Date(conv.updatedAt || 0).getTime();
+    const msgCreatedMs = new Date(record.createdAt || 0).getTime();
+    if (!Number.isFinite(convUpdatedMs) || msgCreatedMs >= convUpdatedMs) {
+      conv.lastMessage =
+        record.messageText ||
+        (record.mediaType === 'image' ? '[Image]' : record.mediaType === 'video' ? '[Video]' : '[Document]');
+      conv.updatedAt = record.createdAt;
+    }
+  }
+
+  if (persist) persistChatSystemStore();
+  return record;
+}
+
+function mergeBuyerIdentitiesWithLocal(upstreamList: any[]): any[] {
+  const byId = new Map<string, any>();
+  for (const local of serverBuyerIdentitiesStore) {
+    if (local?.id) byId.set(String(local.id), local);
+  }
+  let changed = false;
+  for (const item of upstreamList) {
+    if (!item?.id) continue;
+    const saved = upsertLocalBuyerIdentity(item, false);
+    if (saved) {
+      byId.set(saved.id, { ...item, ...saved });
+      changed = true;
+    }
+  }
+  if (changed) persistChatSystemStore();
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+}
+
+function mergeChatConversationsWithLocal(
+  upstreamList: any[],
+  rawViewMode: string,
+  filters: { supplierId?: string; supplierEmail?: string; buyerId?: string; buyerEmail?: string; buyerCompany?: string }
+): any[] {
+  const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
+  const byId = new Map<string, any>();
+  let mirroredAny = false;
+
+  for (const item of upstreamList) {
+    if (!item?.id) continue;
+    const cid = String(item.id);
+    upsertLocalChatConversation(item, false);
+    mirroredAny = true;
+    byId.set(cid, {
+      ...item,
+      supplierEmail: item?.supplierEmail ? normalizeRecipientEmail(String(item.supplierEmail)) : item?.supplierEmail
+    });
+  }
+
+  // Union with local durable conversations so threads saved locally during any upstream hiccup are NEVER lost
+  for (const localConv of serverChatConversationsStore) {
+    if (!byId.has(localConv.id)) {
+      byId.set(localConv.id, buildConversationView(localConv, viewMode));
+    } else {
+      // Reconcile latest message timestamp if local store has a newer message than upstream
+      const up = byId.get(localConv.id);
+      const localView = buildConversationView(localConv, viewMode);
+      const upMs = new Date(up.updatedAt || 0).getTime();
+      const locMs = new Date(localView.updatedAt || 0).getTime();
+      if (Number.isFinite(locMs) && (!Number.isFinite(upMs) || locMs > upMs)) {
+        byId.set(localConv.id, {
+          ...up,
+          lastMessage: localView.lastMessage || up.lastMessage,
+          lastMessageIsRead: localView.lastMessageIsRead,
+          lastMessageSenderRole: localView.lastMessageSenderRole,
+          updatedAt: localView.updatedAt,
+          unreadForAdmin: Math.max(Number(up.unreadForAdmin || 0), Number(localView.unreadForAdmin || 0)),
+          unreadForSupplier: Math.max(Number(up.unreadForSupplier || 0), Number(localView.unreadForSupplier || 0))
+        });
+      }
+    }
+  }
+  if (mirroredAny) persistChatSystemStore();
+
+  let list = Array.from(byId.values());
+  if (rawViewMode === 'supplier') {
+    list = list.filter(c => matchesSupplierConversation(c, filters.supplierId || '', filters.supplierEmail || ''));
+  } else if (rawViewMode === 'buyer') {
+    list = list.filter(c =>
+      matchesBuyerConversation(c, filters.buyerEmail || '', filters.buyerCompany || '', filters.buyerId || '')
+    );
+  }
+  list.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+  return list.map(c => sanitizeChatConversationForClient(c, viewMode));
+}
+
+function mergeChatMessagesWithLocal(convId: string, upstreamList: any[]): any[] {
+  const byId = new Map<string, any>();
+  let mirroredAny = false;
+
+  for (const localMsg of serverChatMessagesStore) {
+    if (localMsg.conversationId === convId) {
+      byId.set(localMsg.id, { ...localMsg });
+    }
+  }
+  for (const upMsg of upstreamList) {
+    if (!upMsg?.id) continue;
+    const saved = upsertLocalChatMessage({ ...upMsg, conversationId: upMsg.conversationId || convId }, false);
+    if (saved) {
+      byId.set(saved.id, { ...upMsg, ...saved });
+      mirroredAny = true;
+    }
+  }
+  if (mirroredAny) persistChatSystemStore();
+
+  return Array.from(byId.values()).sort(
+    (a, b) => parseChatTimestampMs(a.createdAt) - parseChatTimestampMs(b.createdAt)
+  );
+}
+
+function resolveConversationParticipantMetadata(convId: string, convHint?: any) {
+  const localConv = serverChatConversationsStore.find(c => c.id === convId);
+  const conv = localConv || convHint || null;
+  const identityId = String(conv?.identityId || convHint?.identityId || '').trim();
+  const identity =
+    serverBuyerIdentitiesStore.find(i => i.id === identityId) || convHint?.identity || null;
+
+  const supplierId = String(conv?.supplierId || convHint?.supplierId || '').trim();
+  let supplierEmail = normalizeRecipientEmail(String(conv?.supplierEmail || convHint?.supplierEmail || ''));
+  let supplierName = String(conv?.supplierName || convHint?.supplierName || '').trim();
+  let supplierCompany = String(conv?.supplierCompany || convHint?.supplierCompany || '').trim();
+
+  if ((!supplierEmail || !supplierName) && supplierId) {
+    const u = serverUsersStore.find(x => x.id === supplierId);
+    if (u) {
+      if (!supplierEmail && u.email) supplierEmail = normalizeRecipientEmail(u.email);
+      if (!supplierName && u.name) supplierName = u.name;
+      if (!supplierCompany && u.companyName) supplierCompany = u.companyName;
+    }
+  }
+
+  const buyerName = String(identity?.buyerName || 'Verified Buyer').trim();
+  const buyerCompany = String(identity?.companyName || '').trim();
+  const buyerEmail = normalizeRecipientEmail(String(identity?.email || ''));
+  const productInterest = String(identity?.productInterest || '').trim();
+
+  return {
+    identityId,
+    buyerName,
+    buyerCompany,
+    buyerEmail,
+    supplierId,
+    supplierEmail,
+    supplierName: supplierName || supplierCompany || 'Verified Supplier',
+    supplierCompany: supplierCompany || supplierName || 'Verified Supplier',
+    productInterest
+  };
+}
+
+function createAndBroadcastChatNotificationsForMessage(
+  msg: ServerChatMessageRecord,
+  convHint?: any
+): ServerChatNotificationRecord[] {
+  if (!msg || !msg.id || !msg.conversationId) return [];
+
+  const meta = resolveConversationParticipantMetadata(msg.conversationId, convHint);
+  const preview =
+    (msg.messageText || '').trim() ||
+    (msg.mediaType === 'image'
+      ? `[Image: ${msg.mediaName || 'Photo'}]`
+      : msg.mediaType === 'video'
+        ? `[Video: ${msg.mediaName || 'Video'}]`
+        : `[Document: ${msg.mediaName || 'Attachment'}]`);
+  const clippedPreview = preview.length > 160 ? `${preview.slice(0, 157)}...` : preview;
+  const nowIso = msg.createdAt || new Date().toISOString();
+  const nowTs = Date.parse(nowIso) || Date.now();
+  const buyerLabel = meta.buyerCompany && meta.buyerCompany !== meta.buyerName
+    ? `${meta.buyerName} (${meta.buyerCompany})`
+    : meta.buyerName;
+  const supplierLabel = meta.supplierCompany && meta.supplierCompany !== meta.supplierName
+    ? `${meta.supplierCompany} (${meta.supplierName})`
+    : meta.supplierName;
+  const senderName = msg.senderRole === 'supplier' ? supplierLabel : buyerLabel;
+  const productSuffix = meta.productInterest ? ` • Lead: ${meta.productInterest.slice(0, 60)}` : '';
+
+  const candidates: Array<{
+    targetRole: 'ADMIN' | 'BUYER' | 'SUPPLIER';
+    targetUserId?: string;
+    targetEmail?: string;
+    targetCompany?: string;
+    title: string;
+    message: string;
+    linkView: 'SUPPLIER_MESSAGES' | 'CLIENT_ADMIN';
+  }> = [
+    {
+      targetRole: 'ADMIN',
+      title:
+        msg.senderRole === 'supplier'
+          ? `New Supplier Message: ${supplierLabel} → ${buyerLabel}`
+          : `Buyer Reply Sent: ${buyerLabel} → ${supplierLabel}`,
+      message: `${clippedPreview}${productSuffix}`,
+      linkView: 'SUPPLIER_MESSAGES'
+    },
+    {
+      targetRole: 'BUYER',
+      targetUserId: meta.identityId || undefined,
+      targetEmail: meta.buyerEmail || undefined,
+      targetCompany: meta.buyerCompany || undefined,
+      title:
+        msg.senderRole === 'supplier'
+          ? `New Message from ${supplierLabel}`
+          : `Reply Logged on Your Buy Lead (${buyerLabel})`,
+      message: `${clippedPreview}${productSuffix}`,
+      linkView: 'SUPPLIER_MESSAGES'
+    },
+    {
+      targetRole: 'SUPPLIER',
+      targetUserId: meta.supplierId || undefined,
+      targetEmail: meta.supplierEmail || undefined,
+      targetCompany: meta.supplierCompany || undefined,
+      title:
+        msg.senderRole === 'buyer_identity'
+          ? `New Reply from ${buyerLabel}`
+          : `Message Delivered to ${buyerLabel}`,
+      message: `${clippedPreview}${productSuffix}`,
+      linkView: 'SUPPLIER_MESSAGES'
+    }
+  ];
+
+  const created: ServerChatNotificationRecord[] = [];
+  for (const item of candidates) {
+    const deterministicId = `chatnotif-${item.targetRole.toLowerCase()}-${msg.id}`;
+    const existing = serverChatNotificationsStore.find(n => n.id === deterministicId);
+    if (existing) {
+      created.push(existing);
+      continue;
+    }
+    const notif: ServerChatNotificationRecord = {
+      id: deterministicId,
+      messageId: msg.id,
+      conversationId: msg.conversationId,
+      identityId: meta.identityId,
+      targetRole: item.targetRole,
+      targetUserId: item.targetUserId,
+      targetEmail: item.targetEmail,
+      targetCompany: item.targetCompany,
+      senderRole: msg.senderRole,
+      senderName,
+      buyerName: meta.buyerName,
+      buyerCompany: meta.buyerCompany,
+      supplierName: meta.supplierName,
+      supplierCompany: meta.supplierCompany,
+      productInterest: meta.productInterest,
+      title: item.title,
+      message: item.message,
+      preview: clippedPreview,
+      linkView: item.linkView,
+      isRead: false,
+      createdAt: nowIso,
+      timestamp: nowTs
+    };
+    serverChatNotificationsStore.unshift(notif);
+    created.push(notif);
+  }
+
+  if (created.length > 0) {
+    persistChatNotificationsStore();
+    broadcastChatEvent('chat:notifications_created', {
+      conversationId: msg.conversationId,
+      messageId: msg.id,
+      notifications: created
+    });
+  }
+  return created;
+}
+
+function matchesChatNotificationForActor(
+  notif: ServerChatNotificationRecord,
+  actor: { role: string; userId?: string; email?: string; companyName?: string }
+): boolean {
+  const roleUpper = String(actor.role || '').toUpperCase();
+  const reqEmail = normalizeRecipientEmail(String(actor.email || ''));
+  const reqUserId = String(actor.userId || '').trim();
+  const reqCompany = String(actor.companyName || '').trim().toLowerCase();
+
+  if (roleUpper === 'ADMIN') {
+    return notif.targetRole === 'ADMIN';
+  }
+
+  if (notif.targetRole === 'SUPPLIER') {
+    const nEmail = normalizeRecipientEmail(String(notif.targetEmail || ''));
+    if (reqEmail && nEmail && reqEmail === nEmail) return true;
+    if (reqUserId && notif.targetUserId) {
+      if (notif.targetUserId === reqUserId) return true;
+      const normA = notif.targetUserId.replace(/^(supp-|user-supplier-)/i, '');
+      const normB = reqUserId.replace(/^(supp-|user-supplier-)/i, '');
+      if (normA && normB && normA === normB) return true;
+    }
+    return false;
+  }
+
+  if (notif.targetRole === 'BUYER') {
+    const nEmail = normalizeRecipientEmail(String(notif.targetEmail || ''));
+    if (reqEmail && nEmail && reqEmail === nEmail) return true;
+    const nComp = String(notif.targetCompany || notif.buyerCompany || '').trim().toLowerCase();
+    if (reqCompany.length >= 3 && nComp && nComp === reqCompany) return true;
+    if (reqUserId && notif.targetUserId) {
+      const cleanA = reqUserId.replace(/^(buyer-|user-|usr-)/i, '').trim();
+      const cleanB = notif.targetUserId.replace(/^(lead-buyer-|buyer-|idn-)/i, '').trim();
+      if (notif.targetUserId === reqUserId || (cleanA && cleanB && cleanA === cleanB)) return true;
+    }
+    return false;
+  }
+
+  return false;
+}
+
 loadChatSystemStore();
+loadChatNotificationsStore();
 
 function stripLegacyProtectionTags(value: string): string {
   return String(value || '')
@@ -10277,21 +10858,22 @@ async function processUnseenChatAlerts(
         });
       }
 
-      // C. Unread supplier replies (>60s) -> Admin Alert
+      // C. Unread supplier replies -> Notify BOTH Admin AND the real Buyer (if deliverable email exists)
       if (dueSupplierMsgs.length > 0) {
         dueSupplierMsgs.sort((a, b) => parseChatTimestampMs(a.createdAt) - parseChatTimestampMs(b.createdAt));
         const snippets = buildSnippets(dueSupplierMsgs);
         const supCompany = conv.supplierCompany || conv.supplierName || 'Verified Supplier';
         const subject = `Urgent Supplier Reply: Unread message from ${supCompany} to ${buyerName} on Trade Heaven`;
         const adminLink = `${basePortalUrl}/?view=CLIENT_ADMIN&tab=BUYER_CHAT_DESK`;
+        const buyerPortalLink = `${basePortalUrl}/?view=SUPPLIER_MESSAGES`;
         const html = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px;margin:0;">
           <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
             <div style="background:#0f172a;padding:20px 24px;color:#ffffff;">
               <h2 style="margin:0;font-size:18px;color:#f59e0b;">Admin Alert: Unread Supplier Reply (&gt;1 Min)</h2>
-              <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">${escapeChatHtml(supCompany)} replied to buyer persona ${escapeChatHtml(buyerName)}</p>
+              <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">${escapeChatHtml(supCompany)} replied to buyer ${escapeChatHtml(buyerName)}</p>
             </div>
             <div style="padding:24px;">
-              <p style="margin:0 0 14px;font-size:14px;color:#334155;">A supplier sent ${dueSupplierMsgs.length} message(s) that remain unread in the Admin Multi-Identity Chat Desk after 60 seconds.</p>
+              <p style="margin:0 0 14px;font-size:14px;color:#334155;">A supplier sent ${dueSupplierMsgs.length} message(s) awaiting review in the Buyer Chat Desk.</p>
               <div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;margin-bottom:20px;">
                 <p style="margin:0 0 6px;font-size:12px;font-weight:bold;color:#92400e;">Supplier Message Preview:</p>
                 <ul style="margin:0;padding-left:18px;font-size:13px;">${snippets.html}</ul>
@@ -10303,8 +10885,10 @@ async function processUnseenChatAlerts(
         const text = `Urgent Supplier Reply: Unread message from ${supCompany} to ${buyerName} on Trade Heaven\n\nMessages:\n${snippets.text}\n\nOpen Admin Chat Desk: ${adminLink}`;
 
         let adminAccepted = false;
+        let buyerAccepted = false;
         let lastMode: 'LIVE_SMTP' | 'PHP_MAIL_RELAY' | 'UNCONFIGURED' = smtpVerified ? 'LIVE_SMTP' : 'UNCONFIGURED';
         let lastErr: string | undefined;
+
         for (const adminEmail of adminRecipients) {
           const r = await dispatchVerifiedChatAlertEmail({
             toEmail: adminEmail,
@@ -10319,9 +10903,42 @@ async function processUnseenChatAlerts(
           else if (r.error && !lastErr) lastErr = r.error;
         }
 
+        // Also notify the real Buyer via email whenever a valid buyer email is on file
+        const cleanBuyerEmail = normalizeRecipientEmail(rawEmail);
+        if (isCleanDeliverableEmail(cleanBuyerEmail) && !adminRecipients.includes(cleanBuyerEmail)) {
+          const buyerSubject = `New Supplier Quote/Message from ${supCompany} on Trade Heaven`;
+          const buyerHtml = `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px;margin:0;">
+            <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+              <div style="background:#0f172a;padding:20px 24px;color:#ffffff;">
+                <h2 style="margin:0;font-size:18px;color:#38bdf8;">New Supplier Message on Your Buy Lead</h2>
+                <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">${escapeChatHtml(supCompany)} sent ${dueSupplierMsgs.length} message(s) regarding ${escapeChatHtml(buyerInterest || 'your sourcing requirement')}</p>
+              </div>
+              <div style="padding:24px;">
+                <div style="background:#eff6ff;border-left:4px solid #2563eb;padding:12px 16px;margin-bottom:20px;">
+                  <p style="margin:0 0 6px;font-size:12px;font-weight:bold;color:#1e40af;">Message Preview:</p>
+                  <ul style="margin:0;padding-left:18px;font-size:13px;">${snippets.html}</ul>
+                </div>
+                <a href="${buyerPortalLink}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">Open Trade Heaven Inbox to Reply &rarr;</a>
+              </div>
+            </div>
+          </body></html>`;
+          const buyerText = `New Supplier Message from ${supCompany} on Trade Heaven\n\nMessages:\n${snippets.text}\n\nOpen Inbox to Reply: ${buyerPortalLink}`;
+          const bRes = await dispatchVerifiedChatAlertEmail({
+            toEmail: cleanBuyerEmail,
+            subject: buyerSubject,
+            text: buyerText,
+            html: buyerHtml,
+            recipientName: buyerName,
+            companyName: rawCompany || 'Verified Buyer',
+            category: 'BUYER_INQUIRY',
+            summaryText: `SUPPLIER MESSAGE ALERT SENT TO BUYER ${cleanBuyerEmail}: ${dueSupplierMsgs.length} message(s) from ${supCompany}.`
+          });
+          if (bRes.accepted) buyerAccepted = true;
+        }
+
         for (const m of dueSupplierMsgs) {
           const localMsg = serverChatMessagesStore.find(x => x.id === m.id);
-          if (localMsg && adminAccepted) {
+          if (localMsg && (adminAccepted || buyerAccepted)) {
             localMsg.emailAlertSent = true;
             localMsg.emailAlertSentAt = nowIso;
           }
@@ -10331,7 +10948,7 @@ async function processUnseenChatAlerts(
             supplierEmail: targetSupplierEmail,
             supplierMailAccepted: true,
             adminCopyRecipients: adminRecipients,
-            adminCopyAccepted: adminAccepted,
+            adminCopyAccepted: adminAccepted || buyerAccepted,
             deliveryMode: lastMode,
             sentAt: nowIso,
             error: lastErr
@@ -10340,7 +10957,7 @@ async function processUnseenChatAlerts(
           processedCount += 1;
         }
 
-        if (adminAccepted) {
+        if (adminAccepted || buyerAccepted) {
           alertsSent += 1;
           adminAlerts += 1;
         } else {
@@ -10349,7 +10966,7 @@ async function processUnseenChatAlerts(
         details.push({
           conversationId: convId,
           targetRole: 'admin',
-          recipient: adminRecipients.join(', '),
+          recipient: [adminRecipients.join(', '), buyerAccepted ? cleanBuyerEmail : ''].filter(Boolean).join(' | '),
           subject,
           messageCount: dueSupplierMsgs.length,
           adminCopyAccepted: adminAccepted,
@@ -10438,12 +11055,20 @@ const LIVE_UPSTREAM_PROXY_ACTIONS = new Set<string>([
 function emitLocalChatEventFromUpstream(action: string, parsed: any, input: Record<string, any>) {
   if (!parsed || typeof parsed !== 'object' || parsed.status === 'error' || parsed.success === false) return;
   if (action === 'create_buyer_identity' || action === 'update_buyer_identity') {
-    if (parsed.data) broadcastChatEvent('chat:identity_updated', { identity: parsed.data });
+    if (parsed.data) {
+      upsertLocalBuyerIdentity(parsed.data, true);
+      broadcastChatEvent('chat:identity_updated', { identity: parsed.data });
+    }
   } else if (action === 'delete_buyer_identity') {
     const id = String(parsed.deletedId || input.id || '').trim();
-    if (id) broadcastChatEvent('chat:identity_deleted', { id });
+    if (id) {
+      serverBuyerIdentitiesStore = serverBuyerIdentitiesStore.filter(i => i.id !== id);
+      persistChatSystemStore();
+      broadcastChatEvent('chat:identity_deleted', { id });
+    }
   } else if (action === 'create_chat_conversation') {
     if (parsed.data?.id) {
+      upsertLocalChatConversation(parsed.data, true);
       broadcastChatEvent('chat:conversation_created', {
         conversationId: parsed.data.id,
         supplierId: input.supplierId || input.supplier_id || parsed.data.supplierId,
@@ -10453,6 +11078,13 @@ function emitLocalChatEventFromUpstream(action: string, parsed: any, input: Reco
   } else if (action === 'toggle_chat_visibility') {
     const convId = String(parsed.data?.conversationId || input.conversationId || input.conversation_id || input.id || '').trim();
     if (convId) {
+      const localConv = serverChatConversationsStore.find(c => c.id === convId);
+      if (localConv) {
+        if (parsed.data?.showPhone !== undefined) localConv.showPhone = Boolean(parsed.data.showPhone);
+        if (parsed.data?.showEmail !== undefined) localConv.showEmail = Boolean(parsed.data.showEmail);
+        if (parsed.data?.showCompany !== undefined) localConv.showCompany = Boolean(parsed.data.showCompany);
+        persistChatSystemStore();
+      }
       broadcastChatEvent('chat:visibility_updated', {
         conversationId: convId,
         showPhone: parsed.data?.showPhone,
@@ -10464,17 +11096,43 @@ function emitLocalChatEventFromUpstream(action: string, parsed: any, input: Reco
     const convId = String(parsed.data?.conversationId || input.conversationId || input.conversation_id || '').trim();
     const readerRole = String(input.readerRole || input.reader_role || parsed.data?.readerRole || '').trim();
     if (convId) {
-      broadcastChatEvent('chat:messages_read', {
-        conversationId: convId,
-        readerRole,
-        messageIds: parsed.data?.updatedIds || [],
-        readAt: parsed.data?.readAt || new Date().toISOString()
-      });
+      if (readerRole === 'buyer_identity' || readerRole === 'supplier') {
+        markConversationMessagesRead(convId, readerRole);
+      } else {
+        broadcastChatEvent('chat:messages_read', {
+          conversationId: convId,
+          readerRole,
+          messageIds: parsed.data?.updatedIds || [],
+          readAt: parsed.data?.readAt || new Date().toISOString()
+        });
+      }
     }
   } else if (action === 'send_chat_message') {
     const convId = String(parsed.data?.conversationId || input.conversationId || input.conversation_id || '').trim();
     if (convId && parsed.data) {
-      broadcastChatEvent('chat:new_message', { conversationId: convId, message: parsed.data });
+      const savedMsg = upsertLocalChatMessage(
+        {
+          ...parsed.data,
+          conversationId: convId,
+          clientMessageId: input.clientMessageId || input.client_message_id
+        },
+        true
+      );
+      const participantMeta = resolveConversationParticipantMetadata(convId, {
+        supplierId: input.supplierId || input.supplier_id,
+        supplierEmail: input.supplierEmail || input.supplier_email
+      });
+      broadcastChatEvent('chat:new_message', {
+        conversationId: convId,
+        message: savedMsg || parsed.data,
+        participants: participantMeta
+      });
+      if (savedMsg) {
+        createAndBroadcastChatNotificationsForMessage(savedMsg, {
+          supplierId: input.supplierId || input.supplier_id,
+          supplierEmail: input.supplierEmail || input.supplier_email
+        });
+      }
     }
   }
 }
@@ -11314,27 +11972,23 @@ async function forwardApiPhpToLiveUpstream(
       return false;
     }
 
-    // Strict post-filter & clean masking normalization for supplier/buyer conversations
+    // Zero-data-loss merge of upstream buyer identities & conversations with durable local disk archive
+    if (action === 'get_buyer_identities' && Array.isArray(parsed?.data)) {
+      parsed.data = mergeBuyerIdentitiesWithLocal(parsed.data);
+    }
+
+    // Strict post-filter, zero-loss local archive merge, & clean masking normalization for supplier/buyer conversations
     if (action === 'get_chat_conversations' && Array.isArray(parsed?.data)) {
       const rawViewMode = originalBuyerViewModeRequested
         ? 'buyer'
         : String(searchParams.get('view_mode') || req.body?.view_mode || 'admin').toLowerCase();
-      const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
-      parsed.data = parsed.data.map((c: any) => ({
-        ...c,
-        supplierEmail: c?.supplierEmail ? normalizeRecipientEmail(String(c.supplierEmail)) : c?.supplierEmail
-      }));
-      if (rawViewMode === 'supplier') {
-        const sId = String(searchParams.get('supplier_id') || req.body?.supplier_id || '').trim();
-        const sEmail = normalizeRecipientEmail(String(searchParams.get('supplier_email') || req.body?.supplier_email || ''));
-        parsed.data = parsed.data.filter((c: any) => matchesSupplierConversation(c, sId, sEmail));
-      } else if (rawViewMode === 'buyer') {
-        const bId = String(searchParams.get('buyer_id') || req.body?.buyer_id || '').trim();
-        const bEmail = normalizeRecipientEmail(String(searchParams.get('buyer_email') || req.body?.buyer_email || ''));
-        const bComp = String(searchParams.get('buyer_company') || req.body?.buyer_company || '').trim();
-        parsed.data = parsed.data.filter((c: any) => matchesBuyerConversation(c, bEmail, bComp, bId));
-      }
-      parsed.data = parsed.data.map((c: any) => sanitizeChatConversationForClient(c, viewMode));
+      parsed.data = mergeChatConversationsWithLocal(parsed.data, rawViewMode, {
+        supplierId: String(searchParams.get('supplier_id') || req.body?.supplier_id || '').trim(),
+        supplierEmail: normalizeRecipientEmail(String(searchParams.get('supplier_email') || req.body?.supplier_email || '')),
+        buyerId: String(searchParams.get('buyer_id') || req.body?.buyer_id || '').trim(),
+        buyerEmail: normalizeRecipientEmail(String(searchParams.get('buyer_email') || req.body?.buyer_email || '')),
+        buyerCompany: String(searchParams.get('buyer_company') || req.body?.buyer_company || '').trim()
+      });
     }
 
     // Overlay authoritative local serverUsersStore tier/membership/verification state on upstream get_users
@@ -11658,6 +12312,12 @@ async function forwardApiPhpToLiveUpstream(
       }
 
       if (action === 'get_chat_messages' && Array.isArray(parsed?.data)) {
+        const convIdForMerge = String(
+          searchParams.get('conversation_id') || searchParams.get('conversationId') || req.body?.conversationId || ''
+        ).trim();
+        if (convIdForMerge) {
+          parsed.data = mergeChatMessagesWithLocal(convIdForMerge, parsed.data);
+        }
         parsed.data = parsed.data.map((m: any) => {
           const rec = m?.id ? serverVerifiedEmailAlertsByMsgId[String(m.id)] : undefined;
           if (rec && (rec.supplierMailAccepted || rec.adminCopyAccepted)) {
@@ -11750,7 +12410,7 @@ async function forwardApiPhpToLiveUpstream(
 
       if (method === 'POST') {
         emitLocalChatEventFromUpstream(action, parsed, (req.body || {}) as Record<string, any>);
-        if (action === 'send_chat_message' && parsed?.data?.senderRole === 'buyer_identity' && parsed?.data?.conversationId) {
+        if (action === 'send_chat_message' && parsed?.data?.conversationId) {
           const scheduledConvId = String(parsed.data.conversationId);
           setTimeout(() => {
             void processUnseenChatAlerts(0, { conversationId: scheduledConvId });
@@ -12368,13 +13028,26 @@ app.get('/api.php', async (req, res) => {
 
   if (action === 'get_chat_conversations') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const viewMode = String(req.query.view_mode || 'admin').toLowerCase() === 'supplier' ? 'supplier' : 'admin';
+    const rawViewMode = String(req.query.view_mode || 'admin').toLowerCase();
+    const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
     const supplierId = String(req.query.supplier_id || '').trim();
     const supplierEmail = String(req.query.supplier_email || '').trim().toLowerCase();
+    const buyerId = String(req.query.buyer_id || '').trim();
+    const buyerEmail = String(req.query.buyer_email || '').trim().toLowerCase();
+    const buyerCompany = String(req.query.buyer_company || '').trim();
+
+    if (rawViewMode === 'supplier' && !supplierId && !supplierEmail) {
+      return res.json({ status: 'success', success: true, data: [] });
+    }
+    if (rawViewMode === 'buyer' && !buyerId && !buyerEmail && !buyerCompany) {
+      return res.json({ status: 'success', success: true, data: [] });
+    }
 
     let list = [...serverChatConversationsStore];
-    if (viewMode === 'supplier') {
+    if (rawViewMode === 'supplier') {
       list = list.filter(c => matchesSupplierConversation(c, supplierId, supplierEmail));
+    } else if (rawViewMode === 'buyer') {
+      list = list.filter(c => matchesBuyerConversation(c, buyerEmail, buyerCompany, buyerId));
     }
     list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     return res.json({
@@ -14463,6 +15136,7 @@ Message: ${formattedInquiry.message}`
 
   if (action === 'send_chat_message') {
     const convId = String(input.conversationId || input.conversation_id || '').trim();
+    const clientMessageId = String(input.clientMessageId || input.client_message_id || '').trim() || undefined;
     const senderRole: 'buyer_identity' | 'supplier' =
       (input.senderRole || input.sender_role) === 'supplier' ? 'supplier' : 'buyer_identity';
     const messageText = String(input.messageText || input.message_text || '').trim();
@@ -14476,6 +15150,16 @@ Message: ${formattedInquiry.message}`
 
     if (!convId || (!messageText && !mediaUrl)) {
       return res.status(400).json({ status: 'error', success: false, message: 'conversationId and messageText or mediaUrl are required' });
+    }
+
+    // Idempotent deduplication by clientMessageId so retries never duplicate saved messages
+    if (clientMessageId) {
+      const existingDup = serverChatMessagesStore.find(
+        m => m.conversationId === convId && m.clientMessageId === clientMessageId
+      );
+      if (existingDup) {
+        return res.json({ status: 'success', success: true, data: existingDup, deduplicated: true });
+      }
     }
 
     let localFreeQuota: Awaited<ReturnType<typeof getSupplierDailyMessageQuota>> | null = null;
@@ -14499,6 +15183,7 @@ Message: ${formattedInquiry.message}`
 
     const msg: ServerChatMessageRecord = {
       id: `msg-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      clientMessageId,
       conversationId: convId,
       senderRole,
       messageText,
@@ -14527,15 +15212,26 @@ Message: ${formattedInquiry.message}`
       });
     }
     persistChatSystemStore();
-    broadcastChatEvent('chat:new_message', { conversationId: convId, message: msg });
-    if (senderRole === 'buyer_identity') {
-      setTimeout(() => {
-        void processUnseenChatAlerts(0, { conversationId: convId });
-      }, 5000);
-      setTimeout(() => {
-        void processUnseenChatAlerts(60, { conversationId: convId });
-      }, 62000);
-    }
+    const participantMeta = resolveConversationParticipantMetadata(convId, {
+      supplierId: input.supplierId || input.supplier_id,
+      supplierEmail: input.supplierEmail || input.supplier_email
+    });
+    broadcastChatEvent('chat:new_message', {
+      conversationId: convId,
+      message: msg,
+      participants: participantMeta
+    });
+    createAndBroadcastChatNotificationsForMessage(msg, {
+      supplierId: input.supplierId || input.supplier_id,
+      supplierEmail: input.supplierEmail || input.supplier_email
+    });
+    // Schedule unseen email alerts for BOTH buyer_identity and supplier messages (notifying Supplier, Buyer, and Admin)
+    setTimeout(() => {
+      void processUnseenChatAlerts(0, { conversationId: convId });
+    }, 5000);
+    setTimeout(() => {
+      void processUnseenChatAlerts(60, { conversationId: convId });
+    }, 62000);
     return res.json({ status: 'success', success: true, data: msg });
   }
 
@@ -14636,12 +15332,26 @@ app.get('/api/v1/chat/conversations', async (req, res) => {
     return;
   }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const viewMode = String(req.query.view_mode || 'admin').toLowerCase() === 'supplier' ? 'supplier' : 'admin';
+  const rawViewMode = String(req.query.view_mode || 'admin').toLowerCase();
+  const viewMode: 'admin' | 'supplier' = rawViewMode === 'supplier' ? 'supplier' : 'admin';
   const supplierId = String(req.query.supplier_id || '').trim();
   const supplierEmail = String(req.query.supplier_email || '').trim().toLowerCase();
+  const buyerId = String(req.query.buyer_id || '').trim();
+  const buyerEmail = String(req.query.buyer_email || '').trim().toLowerCase();
+  const buyerCompany = String(req.query.buyer_company || '').trim();
+
+  if (rawViewMode === 'supplier' && !supplierId && !supplierEmail) {
+    return res.json({ status: 'success', success: true, data: [] });
+  }
+  if (rawViewMode === 'buyer' && !buyerId && !buyerEmail && !buyerCompany) {
+    return res.json({ status: 'success', success: true, data: [] });
+  }
+
   let list = [...serverChatConversationsStore];
-  if (viewMode === 'supplier') {
+  if (rawViewMode === 'supplier') {
     list = list.filter(c => matchesSupplierConversation(c, supplierId, supplierEmail));
+  } else if (rawViewMode === 'buyer') {
+    list = list.filter(c => matchesBuyerConversation(c, buyerEmail, buyerCompany, buyerId));
   }
   list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   res.json({ status: 'success', success: true, data: list.map(c => buildConversationView(c, viewMode)) });
@@ -14665,8 +15375,215 @@ app.get('/api/v1/chat/messages', async (req, res) => {
   }
   const msgs = serverChatMessagesStore
     .filter(m => m.conversationId === convId)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    .sort((a, b) => parseChatTimestampMs(a.createdAt) - parseChatTimestampMs(b.createdAt));
   res.json({ status: 'success', success: true, data: msgs });
+});
+
+// Persistent Multi-Role Chat Notifications Retrieval (Buyers, Suppliers, and Admin)
+app.get('/api/v1/chat/notifications', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  let role = String(req.query.role || '').trim().toUpperCase();
+  let userId = String(req.query.user_id || req.query.userId || '').trim();
+  let email = normalizeRecipientEmail(String(req.query.email || ''));
+  let companyName = String(req.query.company || req.query.companyName || '').trim();
+
+  // Prefer verified JWT identity when Authorization header is provided
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const payload = verifyServerJwt(authHeader.slice(7).trim());
+    if (payload) {
+      const jwtEmail = normalizeRecipientEmail(String(payload.email || ''));
+      const jwtRole = String(payload.role || '').toUpperCase();
+      if (jwtRole === 'ADMIN' || AUTHORIZED_ROOT_ADMIN_EMAILS.has(jwtEmail)) {
+        role = 'ADMIN';
+      } else if (jwtRole) {
+        role = jwtRole;
+      }
+      if (jwtEmail) email = jwtEmail;
+      if (payload.uid) userId = String(payload.uid);
+    }
+  }
+
+  // Strictly block anonymous unscoped reads
+  if (role !== 'ADMIN' && !email && !userId && !companyName) {
+    return res.json({ status: 'success', success: true, data: [], unreadCount: 0 });
+  }
+  if (role === 'ADMIN') {
+    // Allow admin read only when verified JWT or recognized admin email
+    const hasAdminProof =
+      (authHeader.toLowerCase().startsWith('bearer ') &&
+        (() => {
+          const p = verifyServerJwt(authHeader.slice(7).trim());
+          return Boolean(p && (String(p.role || '').toUpperCase() === 'ADMIN' || AUTHORIZED_ROOT_ADMIN_EMAILS.has(normalizeRecipientEmail(String(p.email || '')))));
+        })()) ||
+      AUTHORIZED_ROOT_ADMIN_EMAILS.has(email) ||
+      serverUsersStore.some(u => u.role === 'ADMIN' && (u.id === userId || (email && normalizeRecipientEmail(u.email) === email)));
+    if (!hasAdminProof) {
+      return res.status(403).json({ status: 'error', success: false, message: 'Admin authorization required' });
+    }
+  }
+
+  const limit = Math.min(200, Math.max(10, Number(req.query.limit || 80) || 80));
+  const matched = serverChatNotificationsStore
+    .filter(n => matchesChatNotificationForActor(n, { role, userId, email, companyName }))
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+    .slice(0, limit);
+
+  const unreadCount = matched.filter(n => !n.isRead).length;
+  return res.json({
+    status: 'success',
+    success: true,
+    data: matched,
+    unreadCount
+  });
+});
+
+app.post('/api/v1/chat/notifications/read', (req, res) => {
+  const body = req.body || {};
+  const ids: string[] = Array.isArray(body.ids) ? body.ids.map((x: any) => String(x).trim()).filter(Boolean) : [];
+  const conversationId = String(body.conversationId || body.conversation_id || '').trim();
+  const markAll = Boolean(body.markAll);
+  let role = String(body.role || '').trim().toUpperCase();
+  let userId = String(body.userId || body.user_id || '').trim();
+  let email = normalizeRecipientEmail(String(body.email || ''));
+  let companyName = String(body.companyName || body.company || '').trim();
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const payload = verifyServerJwt(authHeader.slice(7).trim());
+    if (payload) {
+      const jwtEmail = normalizeRecipientEmail(String(payload.email || ''));
+      const jwtRole = String(payload.role || '').toUpperCase();
+      if (jwtRole === 'ADMIN' || AUTHORIZED_ROOT_ADMIN_EMAILS.has(jwtEmail)) role = 'ADMIN';
+      else if (jwtRole) role = jwtRole;
+      if (jwtEmail) email = jwtEmail;
+      if (payload.uid) userId = String(payload.uid);
+    }
+  }
+
+  if (role !== 'ADMIN' && !email && !userId && !companyName) {
+    return res.status(400).json({ status: 'error', success: false, message: 'User context required' });
+  }
+
+  const readAt = new Date().toISOString();
+  let updatedCount = 0;
+  for (const notif of serverChatNotificationsStore) {
+    if (!matchesChatNotificationForActor(notif, { role, userId, email, companyName })) continue;
+    const shouldMark =
+      markAll ||
+      (conversationId && notif.conversationId === conversationId) ||
+      (ids.length > 0 && ids.includes(notif.id));
+    if (shouldMark && !notif.isRead) {
+      notif.isRead = true;
+      notif.readAt = readAt;
+      updatedCount += 1;
+    }
+  }
+
+  if (updatedCount > 0) {
+    persistChatNotificationsStore();
+  }
+  return res.json({ status: 'success', success: true, updatedCount, readAt });
+});
+
+// Zero-Data-Loss Message Retrieval & Recovery Endpoint (merges durable disk archive + live upstream)
+app.get('/api/v1/chat/retrieve', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const conversationId = String(req.query.conversation_id || req.query.conversationId || '').trim();
+  let role = String(req.query.role || '').trim().toUpperCase();
+  let userId = String(req.query.user_id || req.query.userId || '').trim();
+  let email = normalizeRecipientEmail(String(req.query.email || ''));
+  const companyName = String(req.query.company || req.query.companyName || '').trim();
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const payload = verifyServerJwt(authHeader.slice(7).trim());
+    if (payload) {
+      const jwtEmail = normalizeRecipientEmail(String(payload.email || ''));
+      const jwtRole = String(payload.role || '').toUpperCase();
+      if (jwtRole === 'ADMIN' || AUTHORIZED_ROOT_ADMIN_EMAILS.has(jwtEmail)) role = 'ADMIN';
+      else if (jwtRole) role = jwtRole;
+      if (jwtEmail) email = jwtEmail;
+      if (payload.uid) userId = String(payload.uid);
+    }
+  }
+
+  if (conversationId) {
+    let upstreamMsgs: any[] = [];
+    if (LIVE_UPSTREAM_PROXY_ENABLED) {
+      const up = await fetchLiveUpstreamJson('get_chat_messages', { conversation_id: conversationId });
+      if (Array.isArray(up?.data)) upstreamMsgs = up.data;
+    }
+    const mergedMsgs = mergeChatMessagesWithLocal(conversationId, upstreamMsgs);
+    return res.json({
+      status: 'success',
+      success: true,
+      conversationId,
+      messageCount: mergedMsgs.length,
+      data: mergedMsgs
+    });
+  }
+
+  if (role !== 'ADMIN' && !userId && !email && !companyName) {
+    return res.json({ status: 'success', success: true, conversations: [], messagesByConversation: {} });
+  }
+
+  if (role === 'ADMIN') {
+    const hasAdminProof =
+      (authHeader.toLowerCase().startsWith('bearer ') &&
+        (() => {
+          const p = verifyServerJwt(authHeader.slice(7).trim());
+          return Boolean(p && (String(p.role || '').toUpperCase() === 'ADMIN' || AUTHORIZED_ROOT_ADMIN_EMAILS.has(normalizeRecipientEmail(String(p.email || '')))));
+        })()) ||
+      AUTHORIZED_ROOT_ADMIN_EMAILS.has(email) ||
+      serverUsersStore.some(u => u.role === 'ADMIN' && (u.id === userId || (email && normalizeRecipientEmail(u.email) === email)));
+    if (!hasAdminProof) {
+      return res.status(403).json({ status: 'error', success: false, message: 'Admin authorization required' });
+    }
+  }
+
+  let upstreamConvs: any[] = [];
+  if (LIVE_UPSTREAM_PROXY_ENABLED) {
+    const up = await fetchLiveUpstreamJson('get_chat_conversations', { view_mode: 'admin' });
+    if (Array.isArray(up?.data)) upstreamConvs = up.data;
+  }
+
+  let mergedConvs: any[] = [];
+  if (role === 'ADMIN') {
+    mergedConvs = mergeChatConversationsWithLocal(upstreamConvs, 'admin', {});
+  } else {
+    const supConvs = mergeChatConversationsWithLocal(upstreamConvs, 'supplier', {
+      supplierId: userId,
+      supplierEmail: email
+    });
+    const buyConvs = mergeChatConversationsWithLocal(upstreamConvs, 'buyer', {
+      buyerId: userId,
+      buyerEmail: email,
+      buyerCompany: companyName
+    });
+    const dedup = new Map<string, any>();
+    for (const c of [...supConvs, ...buyConvs]) {
+      if (c?.id) dedup.set(c.id, c);
+    }
+    mergedConvs = Array.from(dedup.values()).sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+    );
+  }
+
+  const messagesByConversation: Record<string, any[]> = {};
+  for (const c of mergedConvs) {
+    messagesByConversation[c.id] = serverChatMessagesStore
+      .filter(m => m.conversationId === c.id)
+      .sort((a, b) => parseChatTimestampMs(a.createdAt) - parseChatTimestampMs(b.createdAt));
+  }
+
+  return res.json({
+    status: 'success',
+    success: true,
+    conversationCount: mergedConvs.length,
+    conversations: mergedConvs,
+    messagesByConversation
+  });
 });
 
 app.get('/api/v1/chat/supplier-message-quota', async (req, res) => {

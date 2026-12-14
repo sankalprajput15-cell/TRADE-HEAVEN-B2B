@@ -7,6 +7,7 @@ import {
 } from '../../types';
 import {
   ChatThreadInsight,
+  consumeAdminBuyerDeskFocus,
   createBuyerIdentity,
   createOrGetChatConversation,
   deleteBuyerIdentity,
@@ -15,6 +16,7 @@ import {
   fetchChatMessages,
   fetchChatThreadInsight,
   markChatMessagesRead,
+  mergeMessagesChronologically,
   processUnseenChatAlerts,
   reverifyChatEmailAlert,
   sendChatMessage,
@@ -207,17 +209,18 @@ export const AdminBuyerChatDeskModule: React.FC = () => {
     try {
       const list = await fetchChatMessages(convId, 'buyer_identity');
       setMessages(prev => {
+        const merged = mergeMessagesChronologically(prev, list);
         if (
-          prev.length === list.length &&
+          prev.length === merged.length &&
           prev.every((m, idx) =>
-            m.id === list[idx]?.id &&
-            m.isRead === list[idx]?.isRead &&
-            m.emailAlertSent === list[idx]?.emailAlertSent
+            m.id === merged[idx]?.id &&
+            m.isRead === merged[idx]?.isRead &&
+            m.emailAlertSent === merged[idx]?.emailAlertSent
           )
         ) {
           return prev;
         }
-        return list;
+        return merged;
       });
       // Clear local unread badge immediately after mark-read fetch
       setConversations(prev =>
@@ -263,6 +266,47 @@ export const AdminBuyerChatDeskModule: React.FC = () => {
       setIdentities(idList);
       setConversations(convList);
       conversationsRef.current = convList;
+
+      const pendingFocus = consumeAdminBuyerDeskFocus();
+      if (pendingFocus) {
+        const matchedIdentity = pendingFocus.identityId
+          ? idList.find(i => i.id === pendingFocus.identityId)
+          : undefined;
+        const targetIdentityId = matchedIdentity?.id || pendingFocus.identityId || '';
+
+        if (targetIdentityId) {
+          setSwitcherIdentityId(targetIdentityId);
+          setFilterIdentityId(targetIdentityId);
+        } else if (idList.length > 0) {
+          setSwitcherIdentityId(prev => (prev && idList.some(i => i.id === prev) ? prev : idList[0].id));
+        }
+
+        const focusedConv =
+          (pendingFocus.conversationId && convList.find(c => c.id === pendingFocus.conversationId)) ||
+          (targetIdentityId && convList.find(c => c.identityId === targetIdentityId)) ||
+          null;
+
+        if (!targetIdentityId && focusedConv?.identityId) {
+          setSwitcherIdentityId(focusedConv.identityId);
+          setFilterIdentityId(focusedConv.identityId);
+        }
+
+        if (focusedConv) {
+          setSelectedConvId(focusedConv.id);
+          void loadThreadInsight(focusedConv);
+          setAlertStatusBanner(
+            `Acting as ${focusedConv.identity?.buyerName || pendingFocus.buyerName || 'Buyer'} (${focusedConv.identity?.companyName || pendingFocus.companyName || ''}) — ready to reply to ${focusedConv.supplierCompany || focusedConv.supplierName}.`
+          );
+        } else {
+          setSelectedConvId('');
+          setThreadInsight(null);
+          setAlertStatusBanner(
+            `Acting as ${pendingFocus.buyerName || 'Buyer'}${pendingFocus.companyName ? ` (${pendingFocus.companyName})` : ''}. No supplier messages yet — choose any Registered Supplier above and click "Open Chat" to start messaging as this buyer.`
+          );
+        }
+        return;
+      }
+
       if (idList.length > 0) {
         setSwitcherIdentityId(prev => (prev && idList.some(i => i.id === prev) ? prev : idList[0].id));
       }
@@ -284,6 +328,13 @@ export const AdminBuyerChatDeskModule: React.FC = () => {
   useEffect(() => {
     void refreshDeskData();
     void loadSuppliers();
+    const onDeskFocus = () => {
+      void refreshDeskData();
+    };
+    window.addEventListener('tradeheaven_open_admin_buyer_desk', onDeskFocus);
+    return () => {
+      window.removeEventListener('tradeheaven_open_admin_buyer_desk', onDeskFocus);
+    };
   }, [refreshDeskData, loadSuppliers]);
 
   useEffect(() => {

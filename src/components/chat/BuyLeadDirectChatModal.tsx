@@ -13,6 +13,7 @@ import {
   Package,
   RefreshCw,
   ShieldCheck,
+  UserCheck,
   X
 } from 'lucide-react';
 import { AuthUser, ChatConversation, MultiChatMessage } from '../../types';
@@ -20,6 +21,8 @@ import {
   BuyLeadChatTarget,
   fetchChatMessages,
   markChatMessagesRead,
+  mergeMessagesChronologically,
+  openAdminBuyerDeskForLead,
   openBuyLeadChat,
   sendChatMessage,
   subscribeMultiIdentityChatEvents
@@ -105,13 +108,14 @@ export const BuyLeadDirectChatModal: React.FC<BuyLeadDirectChatModalProps> = ({
       try {
         const list = await fetchChatMessages(convId, authToken ? 'supplier' : undefined, authToken);
         setMessages(prev => {
+          const merged = mergeMessagesChronologically(prev, list);
           if (
-            prev.length === list.length &&
-            prev.every((m, idx) => m.id === list[idx]?.id && m.isRead === list[idx]?.isRead)
+            prev.length === merged.length &&
+            prev.every((m, idx) => m.id === merged[idx]?.id && m.isRead === merged[idx]?.isRead)
           ) {
             return prev;
           }
-          return list;
+          return merged;
         });
       } catch {
         // Keep current messages on transient error
@@ -524,9 +528,24 @@ export const BuyLeadDirectChatModal: React.FC<BuyLeadDirectChatModalProps> = ({
               Direct Portal Messaging — your quotation, PDF, Word, Excel, photos &amp; videos are delivered straight to the buyer&apos;s inbox.
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 font-bold text-emerald-700 shrink-0">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Replies arrive live here &amp; in Messages
-          </span>
+          {isAdminUser ? (
+            <button
+              type="button"
+              onClick={() => {
+                void openAdminBuyerDeskForLead(lead, conversation?.id).then(() => {
+                  onClose();
+                });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1 text-[11px] font-bold text-white shadow-2xs shrink-0 cursor-pointer"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>Act as Buyer &amp; Reply to Suppliers</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1 font-bold text-emerald-700 shrink-0">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Replies arrive live here &amp; in Messages
+            </span>
+          )}
         </div>
 
         {/* Body */}

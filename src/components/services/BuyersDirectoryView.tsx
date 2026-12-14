@@ -18,6 +18,7 @@ import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
 import { BuyLeadChatTarget } from '../../services/multiIdentityChatService';
 import {
   resolveVerifiedBuyerBanner,
+  resolveVerifiedBuyerFallbackBanner,
   resolveBuyerAnnualPurchasing,
   formatBuyerTradeProtection,
   resolveBuyerSourcingCategories,
@@ -627,12 +628,17 @@ export const BuyersDirectoryView: React.FC<Props> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {(() => {
               const usedBannersAcrossPages = new Set<string>();
-              const priorBuyers = filtered.slice(0, pageStart);
+              const effectivePriorCount =
+                filtered.length > 0 && pageStart >= filtered.length
+                  ? pageStart % filtered.length
+                  : Math.min(pageStart, filtered.length);
+              const priorBuyers = filtered.slice(0, effectivePriorCount);
               for (const prevBuyer of priorBuyers) {
                 resolveVerifiedBuyerBanner(prevBuyer, usedBannersAcrossPages);
               }
               return paginatedBuyers.map(buyer => {
                 const resolvedBanner = resolveVerifiedBuyerBanner(buyer, usedBannersAcrossPages);
+                const resolvedFallbackBanner = resolveVerifiedBuyerFallbackBanner(buyer, resolvedBanner);
                 const resolvedAnnualVol = resolveBuyerAnnualPurchasing(buyer);
                 const resolvedProtection = formatBuyerTradeProtection(buyer);
                 const resolvedCategories = resolveBuyerSourcingCategories(buyer);
@@ -651,38 +657,38 @@ export const BuyersDirectoryView: React.FC<Props> = ({
               className="bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-blue-500 hover:shadow-lg transition-all flex flex-col justify-between shadow-sm"
             >
               <div>
-                {/* Banner */}
+                {/* Header Badge Strip (No Images - Pure RFQ Tender Style like Go4WorldBusiness) */}
                 <div 
                   onClick={() => onOpenBuyerProfile(buyer.id)}
-                  className="relative h-36 w-full bg-slate-100 overflow-hidden cursor-pointer group"
+                  className="p-5 pb-4 bg-slate-50/80 border-b border-slate-100 cursor-pointer group"
                 >
-                  <SafeImage
-                    src={resolvedBanner}
-                    alt={buyer.companyName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute top-3 left-3 flex gap-1.5">
-                    <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-sm ${
-                      buyer.tier === 'VIP' 
-                        ? 'bg-slate-900 text-amber-300 border border-amber-400/40' 
-                        : buyer.tier === 'GOLD'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-slate-800 text-white'
-                    }`}>
-                      {buyer.tier} BUYER
-                    </span>
-                    {buyer.isVerifiedKYC && (
-                      <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500 text-white shadow-sm flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>KYC AUDITED</span>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-2xs ${
+                        buyer.tier === 'VIP' 
+                          ? 'bg-slate-900 text-amber-300 border border-amber-400/40' 
+                          : buyer.tier === 'GOLD'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-800 text-white'
+                      }`}>
+                        {buyer.tier} BUYER RFQ
                       </span>
-                    )}
+                      {buyer.isVerifiedKYC && (
+                        <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500 text-white shadow-2xs flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>KYC VERIFIED</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-2.5 py-1 rounded-full bg-white border border-slate-200 shadow-2xs flex items-center gap-1.5">
+                      <CountryFlag country={buyer.country} size="sm" />
+                      <span className="text-[10px] font-extrabold text-slate-900 truncate max-w-[110px]">
+                        {buyer.country}
+                      </span>
+                    </div>
                   </div>
-                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-slate-200 shadow-sm flex items-center gap-1.5">
-                    <CountryFlag country={buyer.country} size="sm" />
-                    <span className="text-[10px] font-extrabold text-slate-900 truncate max-w-[110px]">
-                      {buyer.country}
-                    </span>
+                  <div className="text-xs font-mono text-slate-500">
+                    Active Tender Ref: <span className="font-bold text-slate-800">RFQ-{buyer.id.slice(0, 8).toUpperCase()}</span>
                   </div>
                 </div>
 

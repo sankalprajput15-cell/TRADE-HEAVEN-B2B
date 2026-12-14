@@ -1,7 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import { AppNotification, DeliveryQueueHealthStatus } from '../types';
-import { Upload, Edit, Trash2, CheckCircle2, X, ArrowRight } from 'lucide-react';
+import { Upload, Edit, Trash2, CheckCircle2, MessageSquare, X, ArrowRight } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import {
+  fetchPersistentChatNotifications,
+  flushPendingChatOutbox,
+  markPersistentChatNotificationsRead,
+  ServerChatNotification,
+  setPendingAdminBuyerDeskFocus,
+  setPendingInboxConversationFocus,
+  subscribeMultiIdentityChatEvents
+} from '../services/multiIdentityChatService';
 
 const DEFAULT_QUEUE_STATUS: DeliveryQueueHealthStatus = {
   minDelayMs: 2000,
@@ -27,6 +36,7 @@ interface NotificationContextProps {
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   clearAll: () => void;
+  openNotificationTarget: (notif: AppNotification) => void;
   refreshDeliveryQueueStatus: () => Promise<DeliveryQueueHealthStatus | null>;
   resetDeliveryQueueAlert: () => Promise<void>;
   simulateDeliveryQueueFailures: (count?: number) => Promise<void>;
@@ -34,33 +44,97 @@ interface NotificationContextProps {
 
 const NotificationContext = createContext<NotificationContextProps | undefined>(undefined);
 
+function getScopedNotificationStorageKey(user: { id?: string; email?: string; role?: string } | null): string {
+  const idPart = String(user?.email || user?.id || 'guest')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._@-]+/g, '_');
+  const rolePart = String(user?.role || 'guest').trim().toUpperCase();
+  return `tradeheaven_notifications_${rolePart}_${idPart}`;
+}
+
+function filterLegacyNoiseNotifications(list: AppNotification[]): AppNotification[] {
+  return list.filter(
+    (n) =>
+      n &&
+      n.id &&
+      !n.id.includes('notif-mark-johnson') &&
+      !n.id.includes('notif-randy') &&
+      !n.title?.toLowerCase().includes('message to mark johnson') &&
+      !n.title?.toLowerCase().includes('message to mr. randy')
+  );
+}
+
+function mapServerChatNotificationToApp(item: ServerChatNotification): AppNotification {
+  return {
+    id: item.id,
+    type: 'MESSAGE',
+    title: item.title,
+    message: item.message,
+    timestamp: item.timestamp || Date.parse(item.createdAt) || Date.now(),
+    isRead: Boolean(item.isRead),
+    linkView: item.linkView || 'SUPPLIER_MESSAGES',
+    conversationId: item.conversationId,
+    identityId: item.identityId,
+    messageId: item.messageId,
+    targetRole: item.targetRole,
+    senderRole: item.senderRole
+  };
+}
+
+function doesServerNotifMatchCurrentUser(
+  notif: ServerChatNotification,
+  user: { id?: string; email?: string; role?: string; companyName?: string; isVerifiedAdmin?: boolean } | null
+): boolean {
+  if (!user || !notif) return false;
+  const roleUpper = String(user.role || '').toUpperCase();
+  const isAdmin = roleUpper === 'ADMIN' || user.isVerifiedAdmin === true;
+  if (isAdmin) {
+    return notif.targetRole === 'ADMIN';
+  }
+
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const userId = String(user.id || '').trim();
+  const userCompany = String(user.companyName || '').trim().toLowerCase();
+
+  if (notif.targetRole === 'SUPPLIER') {
+    const nEmail = String(notif.targetEmail || '').trim().toLowerCase();
+    if (userEmail && nEmail && userEmail === nEmail) return true;
+    if (userId && notif.targetUserId) {
+      if (notif.targetUserId === userId) return true;
+      const normA = notif.targetUserId.replace(/^(supp-|user-supplier-)/i, '');
+      const normB = userId.replace(/^(supp-|user-supplier-)/i, '');
+      if (normA && normB && normA === normB) return true;
+    }
+    return false;
+  }
+
+  if (notif.targetRole === 'BUYER') {
+    const nEmail = String(notif.targetEmail || '').trim().toLowerCase();
+    if (userEmail && nEmail && userEmail === nEmail) return true;
+    const nComp = String(notif.targetCompany || notif.buyerCompany || '').trim().toLowerCase();
+    if (userCompany.length >= 3 && nComp && nComp === userCompany) return true;
+    if (userId && notif.targetUserId) {
+      const cleanA = userId.replace(/^(buyer-|user-|usr-)/i, '').trim();
+      const cleanB = notif.targetUserId.replace(/^(lead-buyer-|buyer-|idn-)/i, '').trim();
+      if (notif.targetUserId === userId || (cleanA && cleanB && cleanA === cleanB)) return true;
+    }
+    return false;
+  }
+
+  return false;
+}
+
 export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { currentUser, isAuthenticated } = useAuth();
   const isUserAuthenticated = Boolean(currentUser && isAuthenticated);
+  const isAdminUser = Boolean(
+    isUserAuthenticated &&
+      (String(currentUser?.role || '').toUpperCase() === 'ADMIN' || currentUser?.isVerifiedAdmin === true)
+  );
+  const storageKey = isUserAuthenticated ? getScopedNotificationStorageKey(currentUser) : '';
 
-  const [notifications, setNotifications] = useState<AppNotification[]>(() => {
-    try {
-      const saved = localStorage.getItem('tradeheaven_notifications');
-      if (saved) {
-        const parsed: AppNotification[] = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (n) =>
-              n &&
-              n.id &&
-              !n.id.includes('notif-mark-johnson') &&
-              !n.id.includes('notif-randy') &&
-              !n.title?.toLowerCase().includes('message to mark johnson') &&
-              !n.title?.toLowerCase().includes('message to mr. randy')
-          );
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [deliveryQueueStatus, setDeliveryQueueStatus] = useState<DeliveryQueueHealthStatus>(DEFAULT_QUEUE_STATUS);
   const lastNotifiedAlertIdRef = useRef<string | null>(
     (() => {
@@ -72,25 +146,55 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     })()
   );
 
+  // Load user-scoped notifications whenever the authenticated user changes
   useEffect(() => {
+    if (!isUserAuthenticated || !storageKey) {
+      setNotifications([]);
+      return;
+    }
     try {
-      const cleaned = notifications.filter(
-        (n) =>
-          n &&
-          n.id &&
-          !n.id.includes('notif-mark-johnson') &&
-          !n.id.includes('notif-randy') &&
-          !n.title?.toLowerCase().includes('message to mark johnson') &&
-          !n.title?.toLowerCase().includes('message to mr. randy')
-      );
-      localStorage.setItem('tradeheaven_notifications', JSON.stringify(cleaned));
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setNotifications(filterLegacyNoiseNotifications(parsed));
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setNotifications([]);
+  }, [isUserAuthenticated, storageKey]);
+
+  // Persist user-scoped notifications locally
+  useEffect(() => {
+    if (!isUserAuthenticated || !storageKey) return;
+    try {
+      const cleaned = filterLegacyNoiseNotifications(notifications).slice(0, 200);
+      localStorage.setItem(storageKey, JSON.stringify(cleaned));
     } catch {
       // ignore storage errors
     }
-  }, [notifications]);
+  }, [notifications, isUserAuthenticated, storageKey]);
 
   const [activeToast, setActiveToast] = useState<AppNotification | null>(null);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastedIdsRef = useRef<Set<string>>(new Set());
+
+  const showToastNotification = useCallback((notif: AppNotification) => {
+    if (toastedIdsRef.current.has(notif.id)) return;
+    toastedIdsRef.current.add(notif.id);
+    if (toastedIdsRef.current.size > 200) {
+      const first = toastedIdsRef.current.values().next().value;
+      if (first) toastedIdsRef.current.delete(first);
+    }
+    setActiveToast(notif);
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    toastTimeoutRef.current = setTimeout(() => {
+      setActiveToast(null);
+    }, 5500);
+  }, []);
 
   // Instantly clear and suppress any active toast if user is unauthenticated or in guest mode
   useEffect(() => {
@@ -104,8 +208,6 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   }, [isUserAuthenticated]);
 
   const addNotification = useCallback((notif: Omit<AppNotification, 'id' | 'timestamp' | 'isRead'>) => {
-    // Strictly verify user authentication status before emitting any toast notifications or pop-up alerts
-    // to ensure guest users are never interrupted by account-related messages.
     if (!currentUser || !isAuthenticated) {
       return;
     }
@@ -116,20 +218,138 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
       timestamp: Date.now(),
       isRead: false,
     };
-    setNotifications((prev) => [newNotif, ...prev]);
+    setNotifications((prev) => [newNotif, ...prev].slice(0, 200));
+    showToastNotification(newNotif);
+  }, [currentUser, isAuthenticated, showToastNotification]);
 
-    // Show instant floating on-screen toast strictly for verified authenticated users
-    setActiveToast(newNotif);
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    toastTimeoutRef.current = setTimeout(() => {
-      setActiveToast(null);
-    }, 4500);
-  }, [currentUser, isAuthenticated]);
+  // Merge server-persisted chat notifications idempotently
+  const mergeServerChatNotifications = useCallback(
+    (items: ServerChatNotification[], showToastForNew = false) => {
+      if (!items || items.length === 0) return;
+      const mapped = items.map(mapServerChatNotificationToApp);
+      let newestToToast: AppNotification | null = null;
+
+      setNotifications((prev) => {
+        const byId = new Map<string, AppNotification>();
+        for (const existing of prev) {
+          if (existing?.id) byId.set(existing.id, existing);
+        }
+        for (const incoming of mapped) {
+          const existing = byId.get(incoming.id);
+          if (!existing) {
+            byId.set(incoming.id, incoming);
+            if (showToastForNew && !incoming.isRead) {
+              if (!newestToToast || incoming.timestamp > newestToToast.timestamp) {
+                newestToToast = incoming;
+              }
+            }
+          } else {
+            byId.set(incoming.id, {
+              ...existing,
+              ...incoming,
+              isRead: Boolean(existing.isRead || incoming.isRead)
+            });
+          }
+        }
+        return Array.from(byId.values())
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+          .slice(0, 200);
+      });
+
+      if (newestToToast) {
+        showToastNotification(newestToToast);
+      }
+    },
+    [showToastNotification]
+  );
+
+  // Sync persistent chat notifications from server for Buyers, Suppliers, AND Admin
+  const syncPersistentChatNotifications = useCallback(
+    async (showToastForFresh = false) => {
+      if (!currentUser || !isAuthenticated) return;
+      const role = isAdminUser ? 'ADMIN' : String(currentUser.role || 'SUPPLIER').toUpperCase();
+      const list = await fetchPersistentChatNotifications({
+        role,
+        userId: currentUser.id,
+        email: currentUser.email,
+        companyName: currentUser.companyName,
+        authToken: currentUser.token,
+        limit: 100
+      });
+      if (list.length > 0) {
+        mergeServerChatNotifications(list, showToastForFresh);
+      }
+    },
+    [currentUser, isAuthenticated, isAdminUser, mergeServerChatNotifications]
+  );
+
+  // Subscribe to real-time WS + SSE + BroadcastChannel chat events for ALL authenticated roles (Buyers, Suppliers, Admin)
+  useEffect(() => {
+    if (!isUserAuthenticated || !currentUser) return;
+
+    // Initial pull from durable server store (no toast flood on initial mount) + flush any queued offline messages
+    void syncPersistentChatNotifications(false);
+    void flushPendingChatOutbox(currentUser.token);
+
+    const unsub = subscribeMultiIdentityChatEvents((evt) => {
+      if (evt.type === 'chat:connected') {
+        void flushPendingChatOutbox(currentUser.token);
+        void syncPersistentChatNotifications(false);
+      } else if (evt.type === 'chat:notifications_created') {
+        const incomingList: ServerChatNotification[] = Array.isArray(evt.payload?.notifications)
+          ? evt.payload.notifications
+          : [];
+        const matched = incomingList.filter((n) => doesServerNotifMatchCurrentUser(n, currentUser));
+        if (matched.length > 0) {
+          mergeServerChatNotifications(matched, true);
+        }
+      } else if (evt.type === 'chat:new_message') {
+        // Fallback reconciliation if a broadcast came from another tab before server notification event
+        void syncPersistentChatNotifications(true);
+      } else if (evt.type === 'chat:messages_read') {
+        const convId = String(evt.payload?.conversationId || '');
+        const readerRole = String(evt.payload?.readerRole || '');
+        if (!convId) return;
+        const readByMe =
+          (isAdminUser && readerRole === 'buyer_identity') ||
+          (!isAdminUser && readerRole === 'supplier') ||
+          (!isAdminUser && String(currentUser.role || '').toUpperCase() === 'BUYER' && readerRole === 'buyer_identity');
+        if (readByMe) {
+          setNotifications((prev) =>
+            prev.map((n) => (n.conversationId === convId && !n.isRead ? { ...n, isRead: true } : n))
+          );
+        }
+      }
+    });
+
+    const onOnlineOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void flushPendingChatOutbox(currentUser.token);
+        void syncPersistentChatNotifications(true);
+      }
+    };
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncPersistentChatNotifications(true);
+      }
+    }, 15000);
+
+    window.addEventListener('online', onOnlineOrFocus);
+    window.addEventListener('focus', onOnlineOrFocus);
+    document.addEventListener('visibilitychange', onOnlineOrFocus);
+
+    return () => {
+      unsub();
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', onOnlineOrFocus);
+      window.removeEventListener('focus', onOnlineOrFocus);
+      document.removeEventListener('visibilitychange', onOnlineOrFocus);
+    };
+  }, [isUserAuthenticated, currentUser, isAdminUser, syncPersistentChatNotifications, mergeServerChatNotifications]);
 
   // Global listener for cross-app notifications (delete, edit, upload, system)
   useEffect(() => {
     const handleCustomNotify = (e: Event) => {
-      // Guard at event entry point: guest users never process or emit notifications
       if (!currentUser || !isAuthenticated) {
         return;
       }
@@ -144,7 +364,6 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const evaluateQueueHealthAndNotify = useCallback(
     (queue: DeliveryQueueHealthStatus) => {
-      // System queue alerts are strictly for authenticated administrators
       if (!currentUser || !isAuthenticated || currentUser.role !== 'ADMIN') {
         return;
       }
@@ -180,7 +399,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
 
           addNotification({
             type: 'SYSTEM',
-            title: `🚨 Delivery Queue Alert: ${queue.consecutiveFailures} Consecutive Failures`,
+            title: `Delivery Queue Alert: ${queue.consecutiveFailures} Consecutive Failures`,
             message: `The serialized SMTP delivery queue experienced ${queue.consecutiveFailures} consecutive failures (Threshold: ${threshold}). Last error: ${
               queue.lastFailureReason || 'Upstream SMTP transport failure'
             }. Status flagged in Admin Console.`,
@@ -200,7 +419,6 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   );
 
   const refreshDeliveryQueueStatus = useCallback(async (): Promise<DeliveryQueueHealthStatus | null> => {
-    // Guest users should never poll or receive admin delivery queue health data
     if (!currentUser || !isAuthenticated || currentUser.role !== 'ADMIN') {
       return null;
     }
@@ -301,7 +519,6 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
       const lastSeenId = lastSeenAuthEventIdRef.current;
 
       if (!lastSeenId) {
-        // Initialize baseline on first poll so historical logins do not flood toasts
         lastSeenAuthEventIdRef.current = latestId;
         try {
           localStorage.setItem('tradeheaven_last_auth_event_id', latestId);
@@ -319,14 +536,13 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
         localStorage.setItem('tradeheaven_last_auth_event_id', latestId);
       } catch {}
 
-      // Emit chronologically so the newest appears on top
       for (const evt of [...unseenEvents].reverse()) {
         const isLogin = evt.eventType === 'LOGIN';
         addNotification({
           type: 'SYSTEM',
           title: isLogin
-            ? `🟢 User Logged In: ${evt.name || evt.email}`
-            : `🟠 User Logged Out: ${evt.name || evt.email}`,
+            ? `User Logged In: ${evt.name || evt.email}`
+            : `User Logged Out: ${evt.name || evt.email}`,
           message: `${evt.role} (${evt.email}${evt.companyName ? ` • ${evt.companyName}` : ''}) ${
             isLogin ? 'signed in to' : 'signed out from'
           } ${evt.currentView || 'HOMEPAGE'}.`,
@@ -357,19 +573,87 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     };
   }, [refreshDeliveryQueueStatus, pollAdminAuthEvents, currentUser, isAuthenticated]);
 
-  const markAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
-  };
+  const markAsRead = useCallback(
+    (id: string) => {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+      );
+      if (currentUser && isAuthenticated && id.startsWith('chatnotif-')) {
+        void markPersistentChatNotificationsRead({
+          ids: [id],
+          role: isAdminUser ? 'ADMIN' : String(currentUser.role || 'SUPPLIER').toUpperCase(),
+          userId: currentUser.id,
+          email: currentUser.email,
+          companyName: currentUser.companyName,
+          authToken: currentUser.token
+        });
+      }
+    },
+    [currentUser, isAuthenticated, isAdminUser]
+  );
 
-  const markAllAsRead = () => {
+  const markAllAsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  };
+    if (currentUser && isAuthenticated) {
+      void markPersistentChatNotificationsRead({
+        markAll: true,
+        role: isAdminUser ? 'ADMIN' : String(currentUser.role || 'SUPPLIER').toUpperCase(),
+        userId: currentUser.id,
+        email: currentUser.email,
+        companyName: currentUser.companyName,
+        authToken: currentUser.token
+      });
+    }
+  }, [currentUser, isAuthenticated, isAdminUser]);
 
-  const clearAll = () => {
+  const clearAll = useCallback(() => {
     setNotifications([]);
-  };
+    if (currentUser && isAuthenticated) {
+      void markPersistentChatNotificationsRead({
+        markAll: true,
+        role: isAdminUser ? 'ADMIN' : String(currentUser.role || 'SUPPLIER').toUpperCase(),
+        userId: currentUser.id,
+        email: currentUser.email,
+        companyName: currentUser.companyName,
+        authToken: currentUser.token
+      });
+    }
+  }, [currentUser, isAuthenticated, isAdminUser]);
+
+  const openNotificationTarget = useCallback(
+    (notif: AppNotification) => {
+      markAsRead(notif.id);
+      setActiveToast(null);
+      if (notif.conversationId) {
+        if (isAdminUser) {
+          setPendingAdminBuyerDeskFocus({
+            conversationId: notif.conversationId,
+            identityId: notif.identityId
+          });
+          window.dispatchEvent(
+            new CustomEvent('tradeheaven_open_admin_buyer_desk', {
+              detail: {
+                conversationId: notif.conversationId,
+                identityId: notif.identityId
+              }
+            })
+          );
+          return;
+        }
+        setPendingInboxConversationFocus(notif.conversationId);
+        window.dispatchEvent(
+          new CustomEvent('tradeheaven_open_inbox_conversation', {
+            detail: { conversationId: notif.conversationId }
+          })
+        );
+        return;
+      }
+      if (notif.linkView) {
+        window.dispatchEvent(new CustomEvent('tradeheaven_navigate', { detail: notif.linkView }));
+      }
+    },
+    [isAdminUser, markAsRead]
+  );
 
   const visibleNotifications = isUserAuthenticated ? notifications : [];
   const unreadCount = isUserAuthenticated ? notifications.filter((n) => !n.isRead).length : 0;
@@ -389,6 +673,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
         markAsRead,
         markAllAsRead,
         clearAll,
+        openNotificationTarget,
         refreshDeliveryQueueStatus,
         resetDeliveryQueueAlert,
         simulateDeliveryQueueFailures,
@@ -411,7 +696,9 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                   : activeToast.type === 'EDIT'
                     ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                    : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                    : activeToast.type === 'MESSAGE'
+                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                      : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
             }`}
           >
             {activeToast.type === 'DELETE' ? (
@@ -420,6 +707,8 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
               <Upload className="w-4 h-4" />
             ) : activeToast.type === 'EDIT' ? (
               <Edit className="w-4 h-4" />
+            ) : activeToast.type === 'MESSAGE' ? (
+              <MessageSquare className="w-4 h-4" />
             ) : (
               <CheckCircle2 className="w-4 h-4" />
             )}
@@ -435,7 +724,9 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
                       ? 'bg-emerald-500 text-slate-950 font-black'
                       : activeToast.type === 'EDIT'
                         ? 'bg-amber-400 text-slate-950 font-black'
-                        : 'bg-blue-500 text-white'
+                        : activeToast.type === 'MESSAGE'
+                          ? 'bg-sky-500 text-slate-950 font-black'
+                          : 'bg-blue-500 text-white'
                 }`}
               >
                 {activeToast.type}
@@ -445,18 +736,13 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
             <p className="text-[11px] text-slate-300 mt-1 line-clamp-2 leading-relaxed">
               {activeToast.message}
             </p>
-            {activeToast.linkView && (
+            {(activeToast.conversationId || activeToast.linkView) && (
               <button
                 type="button"
-                onClick={() => {
-                  window.dispatchEvent(
-                    new CustomEvent('tradeheaven_navigate', { detail: activeToast.linkView })
-                  );
-                  setActiveToast(null);
-                }}
+                onClick={() => openNotificationTarget(activeToast)}
                 className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-blue-300 hover:text-blue-200 underline cursor-pointer"
               >
-                <span>View in App</span>
+                <span>{activeToast.conversationId ? 'Open Message Thread' : 'View in App'}</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             )}
@@ -483,4 +769,5 @@ export const useNotifications = () => {
   }
   return context;
 };
+
 

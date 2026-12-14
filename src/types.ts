@@ -792,6 +792,11 @@ export interface AppNotification {
   timestamp: number;
   isRead: boolean;
   linkView?: ActiveView;
+  conversationId?: string;
+  identityId?: string;
+  messageId?: string;
+  targetRole?: 'BUYER' | 'SUPPLIER' | 'ADMIN';
+  senderRole?: ChatMessageSenderRole;
 }
 
 export interface DeliveryQueueReceipt {

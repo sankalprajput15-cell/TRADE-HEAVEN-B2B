@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthUser, ChatConversation, MultiChatMessage } from '../../types';
 import {
+  consumeInboxConversationFocus,
   fetchChatConversations,
   fetchChatMessages,
   markChatMessagesRead,
+  mergeMessagesChronologically,
   sendChatMessage,
   subscribeMultiIdentityChatEvents,
   toggleChatVisibility
@@ -162,13 +164,14 @@ export const SupplierMessagesInbox: React.FC<SupplierMessagesInboxProps> = ({ cu
           userAuthToken
         );
         setMessages(prev => {
+          const merged = mergeMessagesChronologically(prev, list);
           if (
-            prev.length === list.length &&
-            prev.every((m, idx) => m.id === list[idx]?.id && m.isRead === list[idx]?.isRead)
+            prev.length === merged.length &&
+            prev.every((m, idx) => m.id === merged[idx]?.id && m.isRead === merged[idx]?.isRead)
           ) {
             return prev;
           }
-          return list;
+          return merged;
         });
         if (canMarkRead) {
           setConversations(prev =>
@@ -230,7 +233,12 @@ export const SupplierMessagesInbox: React.FC<SupplierMessagesInboxProps> = ({ cu
         conversationsRef.current = merged;
         setConversations(merged);
 
-        if (!selectedConvIdRef.current && merged.length > 0) {
+        const pendingFocus = consumeInboxConversationFocus();
+        if (pendingFocus?.conversationId && merged.some(c => c.id === pendingFocus.conversationId)) {
+          setSelectedConvId(pendingFocus.conversationId);
+          setInboxFilter('all');
+          await loadMessages(pendingFocus.conversationId, true);
+        } else if (!selectedConvIdRef.current && merged.length > 0) {
           setSelectedConvId(merged[0].id);
         } else if (alsoReloadActiveMessages && selectedConvIdRef.current) {
           await loadMessages(selectedConvIdRef.current, true);
@@ -247,6 +255,25 @@ export const SupplierMessagesInbox: React.FC<SupplierMessagesInboxProps> = ({ cu
   useEffect(() => {
     void loadConversations();
   }, [loadConversations]);
+
+  // Listen for direct inbox focus jumps triggered when clicking a message notification
+  useEffect(() => {
+    if (!isAuthenticatedUser) return;
+    const onFocusConv = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId?: string }>).detail;
+      const targetId = detail?.conversationId || consumeInboxConversationFocus()?.conversationId;
+      if (!targetId) return;
+      setInboxFilter('all');
+      if (conversationsRef.current.some(c => c.id === targetId)) {
+        setSelectedConvId(targetId);
+        void loadMessages(targetId);
+      } else {
+        void loadConversations(true);
+      }
+    };
+    window.addEventListener('tradeheaven_open_inbox_conversation', onFocusConv);
+    return () => window.removeEventListener('tradeheaven_open_inbox_conversation', onFocusConv);
+  }, [isAuthenticatedUser, loadConversations, loadMessages]);
 
   useEffect(() => {
     if (selectedConvId && isAuthenticatedUser) {

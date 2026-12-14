@@ -114,16 +114,193 @@ const cachedBuyerIdentities: AdminBuyerIdentity[] = [];
 const cachedConversationsByKey = new Map<string, ChatConversation[]>();
 const cachedMessagesByConvId = new Map<string, MultiChatMessage[]>();
 
+const CHAT_MSG_BACKUP_PREFIX = 'th_chat_msgs_v1_';
+const CHAT_CONV_BACKUP_PREFIX = 'th_chat_convs_v1_';
+const CHAT_OUTBOX_STORAGE_KEY = 'th_chat_pending_outbox_v1';
+
+interface PendingOutboxMessage {
+  clientMessageId: string;
+  conversationId: string;
+  senderRole: ChatMessageSenderRole;
+  messageText?: string;
+  mediaType?: ChatMediaType;
+  mediaUrl?: string;
+  mediaName?: string;
+  mediaSize?: number;
+  supplierId?: string;
+  supplierEmail?: string;
+  queuedAt: string;
+}
+
+function readPersistentMessagesBackup(conversationId: string): MultiChatMessage[] {
+  if (typeof window === 'undefined' || !conversationId) return [];
+  try {
+    const raw = localStorage.getItem(`${CHAT_MSG_BACKUP_PREFIX}${conversationId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePersistentMessagesBackup(conversationId: string, messages: MultiChatMessage[]) {
+  if (typeof window === 'undefined' || !conversationId) return;
+  try {
+    // Store latest 200 messages per thread as a non-sensitive local retrieval safety net
+    const trimmed = messages.slice(-200);
+    localStorage.setItem(`${CHAT_MSG_BACKUP_PREFIX}${conversationId}`, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readPersistentConversationsBackup(cacheKey: string): ChatConversation[] {
+  if (typeof window === 'undefined' || !cacheKey) return [];
+  try {
+    const raw = localStorage.getItem(`${CHAT_CONV_BACKUP_PREFIX}${cacheKey.slice(0, 120)}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePersistentConversationsBackup(cacheKey: string, convs: ChatConversation[]) {
+  if (typeof window === 'undefined' || !cacheKey) return;
+  try {
+    localStorage.setItem(`${CHAT_CONV_BACKUP_PREFIX}${cacheKey.slice(0, 120)}`, JSON.stringify(convs.slice(0, 150)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function mergeMessagesChronologically(
+  existing: MultiChatMessage[],
+  incoming: MultiChatMessage[]
+): MultiChatMessage[] {
+  const byId = new Map<string, MultiChatMessage>();
+  for (const m of existing) {
+    if (m?.id) byId.set(m.id, m);
+  }
+  for (const m of incoming) {
+    if (!m?.id) continue;
+    const prev = byId.get(m.id);
+    byId.set(m.id, prev ? { ...prev, ...m, isRead: Boolean(prev.isRead || m.isRead) } : m);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+}
+
+function readPendingOutbox(): PendingOutboxMessage[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CHAT_OUTBOX_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingOutbox(list: PendingOutboxMessage[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (list.length === 0) {
+      localStorage.removeItem(CHAT_OUTBOX_STORAGE_KEY);
+    } else {
+      localStorage.setItem(CHAT_OUTBOX_STORAGE_KEY, JSON.stringify(list.slice(-50)));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function enqueuePendingOutbox(item: PendingOutboxMessage) {
+  const list = readPendingOutbox();
+  if (!list.some(x => x.clientMessageId === item.clientMessageId)) {
+    list.push(item);
+    writePendingOutbox(list);
+  }
+}
+
+function removeFromPendingOutbox(clientMessageId: string) {
+  const list = readPendingOutbox();
+  const next = list.filter(x => x.clientMessageId !== clientMessageId);
+  if (next.length !== list.length) {
+    writePendingOutbox(next);
+  }
+}
+
+let isFlushingOutbox = false;
+
+export async function flushPendingChatOutbox(authToken?: string): Promise<number> {
+  if (isFlushingOutbox || typeof window === 'undefined') return 0;
+  const pending = readPendingOutbox();
+  if (pending.length === 0) return 0;
+
+  isFlushingOutbox = true;
+  let flushed = 0;
+  try {
+    for (const item of pending) {
+      try {
+        const json = await postChatAction<{ data: MultiChatMessage }>(
+          'send_chat_message',
+          {
+            conversationId: item.conversationId,
+            senderRole: item.senderRole,
+            messageText: item.messageText,
+            mediaType: item.mediaType,
+            mediaUrl: item.mediaUrl,
+            mediaName: item.mediaName,
+            mediaSize: item.mediaSize,
+            supplierId: item.supplierId,
+            supplierEmail: item.supplierEmail,
+            clientMessageId: item.clientMessageId
+          },
+          authToken
+        );
+        removeFromPendingOutbox(item.clientMessageId);
+        if (json?.data) {
+          const prev = cachedMessagesByConvId.get(item.conversationId) || readPersistentMessagesBackup(item.conversationId);
+          const merged = mergeMessagesChronologically(prev, [json.data]);
+          cachedMessagesByConvId.set(item.conversationId, merged);
+          writePersistentMessagesBackup(item.conversationId, merged);
+          emitLocalChatBroadcast('chat:new_message', {
+            conversationId: item.conversationId,
+            message: json.data
+          });
+        }
+        flushed += 1;
+      } catch (err: any) {
+        // Stop retrying permanent quota/validation errors; keep transient network errors queued
+        if (err?.status === 400 || err?.status === 403 || err?.status === 429) {
+          removeFromPendingOutbox(item.clientMessageId);
+        }
+      }
+    }
+  } finally {
+    isFlushingOutbox = false;
+  }
+  return flushed;
+}
+
 async function fetchJsonWithRetry(url: string, init: RequestInit): Promise<any> {
   let lastErr: any;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await fetch(url, init);
+      if (res.status >= 500 && attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
       return await res.json().catch(() => ({}));
     } catch (err) {
       lastErr = err;
-      if (attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+      if (attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
       }
     }
   }
@@ -254,11 +431,12 @@ export async function fetchChatConversations(options: {
     if (Array.isArray(json?.data)) {
       const sanitized = json.data.map((c: ChatConversation) => sanitizeConversationForDisplay(c, options.viewMode));
       cachedConversationsByKey.set(cacheKey, sanitized);
+      writePersistentConversationsBackup(cacheKey, sanitized);
       return sanitized;
     }
-    return cachedConversationsByKey.get(cacheKey) || [];
+    return cachedConversationsByKey.get(cacheKey) || readPersistentConversationsBackup(cacheKey);
   } catch {
-    return cachedConversationsByKey.get(cacheKey) || [];
+    return cachedConversationsByKey.get(cacheKey) || readPersistentConversationsBackup(cacheKey);
   }
 }
 
@@ -333,16 +511,122 @@ function cleanRealContactPhone(raw?: string): string {
   return cleaned;
 }
 
-export async function openBuyLeadChat(
-  lead: BuyLeadChatTarget,
-  supplierUser: {
-    id: string;
-    name?: string;
-    email?: string;
-    companyName?: string;
-    country?: string;
+export interface AdminBuyerDeskFocusRequest {
+  identityId?: string;
+  conversationId?: string;
+  buyerName?: string;
+  companyName?: string;
+  productInterest?: string;
+  requestedAt: number;
+}
+
+const ADMIN_DESK_FOCUS_STORAGE_KEY = 'tradeheaven_admin_buyer_desk_focus_v1';
+let pendingAdminDeskFocusMemory: AdminBuyerDeskFocusRequest | null = null;
+
+export function setPendingAdminBuyerDeskFocus(request: Omit<AdminBuyerDeskFocusRequest, 'requestedAt'>): void {
+  const full: AdminBuyerDeskFocusRequest = {
+    ...request,
+    requestedAt: Date.now()
+  };
+  pendingAdminDeskFocusMemory = full;
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(ADMIN_DESK_FOCUS_STORAGE_KEY, JSON.stringify(full));
+    } catch {}
   }
-): Promise<ChatConversation> {
+}
+
+export function consumeAdminBuyerDeskFocus(): AdminBuyerDeskFocusRequest | null {
+  let req = pendingAdminDeskFocusMemory;
+  pendingAdminDeskFocusMemory = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(ADMIN_DESK_FOCUS_STORAGE_KEY);
+      if (!req && raw) {
+        req = JSON.parse(raw);
+      }
+      sessionStorage.removeItem(ADMIN_DESK_FOCUS_STORAGE_KEY);
+    } catch {}
+  }
+  if (!req || Date.now() - Number(req.requestedAt || 0) > 120000) {
+    return null;
+  }
+  return req;
+}
+
+export interface InboxConversationFocusRequest {
+  conversationId: string;
+  requestedAt: number;
+}
+
+const INBOX_CONV_FOCUS_STORAGE_KEY = 'tradeheaven_inbox_conv_focus_v1';
+let pendingInboxFocusMemory: InboxConversationFocusRequest | null = null;
+
+export function setPendingInboxConversationFocus(conversationId: string): void {
+  if (!conversationId) return;
+  const full: InboxConversationFocusRequest = {
+    conversationId,
+    requestedAt: Date.now()
+  };
+  pendingInboxFocusMemory = full;
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(INBOX_CONV_FOCUS_STORAGE_KEY, JSON.stringify(full));
+    } catch {}
+  }
+}
+
+export function consumeInboxConversationFocus(): InboxConversationFocusRequest | null {
+  let req = pendingInboxFocusMemory;
+  pendingInboxFocusMemory = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(INBOX_CONV_FOCUS_STORAGE_KEY);
+      if (!req && raw) {
+        req = JSON.parse(raw);
+      }
+      sessionStorage.removeItem(INBOX_CONV_FOCUS_STORAGE_KEY);
+    } catch {}
+  }
+  if (!req || !req.conversationId || Date.now() - Number(req.requestedAt || 0) > 120000) {
+    return null;
+  }
+  return req;
+}
+
+export function matchBuyerIdentityForLead(
+  identities: AdminBuyerIdentity[],
+  lead: BuyLeadChatTarget
+): AdminBuyerIdentity | undefined {
+  const cleanBuyerName = stripLegacyProtectionTags(lead.buyerName || '').trim() || 'Procurement Desk';
+  const cleanCompany = stripLegacyProtectionTags(lead.companyName || '').trim() || cleanBuyerName;
+  const cleanProduct = (lead.productInterest || '').trim() || 'Bulk Sourcing Requirement';
+  const cleanEmail = cleanRealContactEmail(lead.email);
+
+  const normEmail = cleanEmail.toLowerCase();
+  const normCompany = cleanCompany.toLowerCase();
+  const normBuyer = cleanBuyerName.toLowerCase();
+  const normProduct = cleanProduct.toLowerCase().slice(0, 50);
+
+  return identities.find(idn => {
+    if (normEmail && String(idn.email || '').trim().toLowerCase() === normEmail) {
+      const idnProd = String(idn.productInterest || '').trim().toLowerCase();
+      const idnComp = String(idn.companyName || '').trim().toLowerCase();
+      if (!idnProd || idnProd.includes(normProduct) || idnComp === normCompany) {
+        return true;
+      }
+    }
+    const idnComp = String(idn.companyName || '').trim().toLowerCase();
+    const idnName = String(idn.buyerName || '').trim().toLowerCase();
+    const idnProd = String(idn.productInterest || '').trim().toLowerCase();
+    if (normCompany.length >= 3 && idnComp === normCompany && idnName === normBuyer && idnProd.includes(normProduct)) {
+      return true;
+    }
+    return false;
+  });
+}
+
+export async function ensureBuyerIdentityForLead(lead: BuyLeadChatTarget): Promise<AdminBuyerIdentity> {
   const cleanBuyerName = stripLegacyProtectionTags(lead.buyerName || '').trim() || 'Procurement Desk';
   const cleanCompany = stripLegacyProtectionTags(lead.companyName || '').trim() || cleanBuyerName;
   const cleanCountry = stripLegacyProtectionTags(lead.country || '').trim() || 'Global';
@@ -361,41 +645,60 @@ export async function openBuyLeadChat(
     .slice(0, 180);
 
   const identities = await fetchBuyerIdentities();
-  const normEmail = cleanEmail.toLowerCase();
-  const normCompany = cleanCompany.toLowerCase();
-  const normBuyer = cleanBuyerName.toLowerCase();
-  const normProduct = cleanProduct.toLowerCase().slice(0, 50);
+  const matched = matchBuyerIdentityForLead(identities, lead);
+  if (matched) return matched;
 
-  let matchedIdentity = identities.find(idn => {
-    if (normEmail && String(idn.email || '').trim().toLowerCase() === normEmail) {
-      const idnProd = String(idn.productInterest || '').trim().toLowerCase();
-      const idnComp = String(idn.companyName || '').trim().toLowerCase();
-      if (!idnProd || idnProd.includes(normProduct) || idnComp === normCompany) {
-        return true;
-      }
-    }
-    const idnComp = String(idn.companyName || '').trim().toLowerCase();
-    const idnName = String(idn.buyerName || '').trim().toLowerCase();
-    const idnProd = String(idn.productInterest || '').trim().toLowerCase();
-    if (normCompany.length >= 3 && idnComp === normCompany && idnName === normBuyer && idnProd.includes(normProduct)) {
-      return true;
-    }
-    return false;
+  return createBuyerIdentity({
+    buyerName: cleanBuyerName,
+    companyName: cleanCompany,
+    country: cleanCountry,
+    city: cleanCity,
+    address: cleanAddress,
+    phone: cleanPhone,
+    email: cleanEmail,
+    productInterest: productSummary,
+    verifiedBuyer: true
   });
+}
 
-  if (!matchedIdentity) {
-    matchedIdentity = await createBuyerIdentity({
-      buyerName: cleanBuyerName,
-      companyName: cleanCompany,
-      country: cleanCountry,
-      city: cleanCity,
-      address: cleanAddress,
-      phone: cleanPhone,
-      email: cleanEmail,
-      productInterest: productSummary,
-      verifiedBuyer: true
-    });
+export async function openAdminBuyerDeskForLead(
+  lead: BuyLeadChatTarget,
+  conversationId?: string
+): Promise<AdminBuyerIdentity> {
+  const identity = await ensureBuyerIdentityForLead(lead);
+  setPendingAdminBuyerDeskFocus({
+    identityId: identity.id,
+    conversationId,
+    buyerName: identity.buyerName,
+    companyName: identity.companyName,
+    productInterest: identity.productInterest
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('tradeheaven_open_admin_buyer_desk', {
+        detail: {
+          identityId: identity.id,
+          conversationId,
+          buyerName: identity.buyerName,
+          companyName: identity.companyName
+        }
+      })
+    );
   }
+  return identity;
+}
+
+export async function openBuyLeadChat(
+  lead: BuyLeadChatTarget,
+  supplierUser: {
+    id: string;
+    name?: string;
+    email?: string;
+    companyName?: string;
+    country?: string;
+  }
+): Promise<ChatConversation> {
+  const matchedIdentity = await ensureBuyerIdentityForLead(lead);
 
   const conv = await createOrGetChatConversation({
     identityId: matchedIdentity.id,
@@ -456,12 +759,124 @@ export async function fetchChatMessages(
       headers
     });
     if (Array.isArray(json?.data)) {
-      cachedMessagesByConvId.set(conversationId, json.data);
-      return json.data;
+      const localBackup = cachedMessagesByConvId.get(conversationId) || readPersistentMessagesBackup(conversationId);
+      const merged = mergeMessagesChronologically(localBackup, json.data);
+      cachedMessagesByConvId.set(conversationId, merged);
+      writePersistentMessagesBackup(conversationId, merged);
+      return merged;
     }
-    return cachedMessagesByConvId.get(conversationId) || [];
+    // Secondary zero-loss recovery endpoint if primary returned non-array
+    const recovery = await fetchJsonWithRetry(
+      `/api/v1/chat/retrieve?conversation_id=${encodeURIComponent(conversationId)}&_t=${Date.now()}`,
+      { cache: 'no-store', headers }
+    ).catch(() => null);
+    if (Array.isArray(recovery?.data)) {
+      const localBackup = cachedMessagesByConvId.get(conversationId) || readPersistentMessagesBackup(conversationId);
+      const merged = mergeMessagesChronologically(localBackup, recovery.data);
+      cachedMessagesByConvId.set(conversationId, merged);
+      writePersistentMessagesBackup(conversationId, merged);
+      return merged;
+    }
+    return cachedMessagesByConvId.get(conversationId) || readPersistentMessagesBackup(conversationId);
   } catch {
-    return cachedMessagesByConvId.get(conversationId) || [];
+    return cachedMessagesByConvId.get(conversationId) || readPersistentMessagesBackup(conversationId);
+  }
+}
+
+export interface ServerChatNotification {
+  id: string;
+  messageId: string;
+  conversationId: string;
+  identityId?: string;
+  targetRole: 'BUYER' | 'SUPPLIER' | 'ADMIN';
+  targetUserId?: string;
+  targetEmail?: string;
+  targetCompany?: string;
+  senderRole: ChatMessageSenderRole;
+  senderName: string;
+  buyerName: string;
+  buyerCompany: string;
+  supplierName: string;
+  supplierCompany: string;
+  productInterest: string;
+  title: string;
+  message: string;
+  preview: string;
+  linkView: 'SUPPLIER_MESSAGES' | 'CLIENT_ADMIN';
+  isRead: boolean;
+  readAt?: string;
+  createdAt: string;
+  timestamp: number;
+}
+
+export async function fetchPersistentChatNotifications(params: {
+  role: string;
+  userId?: string;
+  email?: string;
+  companyName?: string;
+  authToken?: string;
+  limit?: number;
+}): Promise<ServerChatNotification[]> {
+  const qs = new URLSearchParams({
+    role: String(params.role || '').toUpperCase(),
+    _t: String(Date.now())
+  });
+  if (params.userId) qs.set('user_id', params.userId);
+  if (params.email) qs.set('email', params.email);
+  if (params.companyName) qs.set('company', params.companyName);
+  if (params.limit) qs.set('limit', String(params.limit));
+
+  const headers: Record<string, string> = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
+  if (params.authToken) {
+    headers.Authorization = `Bearer ${params.authToken}`;
+  }
+  try {
+    const res = await fetch(`/api/v1/chat/notifications?${qs.toString()}`, {
+      cache: 'no-store',
+      headers
+    });
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => ({}));
+    return Array.isArray(json?.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function markPersistentChatNotificationsRead(params: {
+  ids?: string[];
+  conversationId?: string;
+  markAll?: boolean;
+  role: string;
+  userId?: string;
+  email?: string;
+  companyName?: string;
+  authToken?: string;
+}): Promise<void> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json'
+  };
+  if (params.authToken) {
+    headers.Authorization = `Bearer ${params.authToken}`;
+  }
+  try {
+    await fetch('/api/v1/chat/notifications/read', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({
+        ids: params.ids,
+        conversationId: params.conversationId,
+        markAll: params.markAll,
+        role: params.role,
+        userId: params.userId,
+        email: params.email,
+        companyName: params.companyName
+      })
+    });
+  } catch {
+    // Non-blocking sync
   }
 }
 
@@ -616,19 +1031,67 @@ export async function sendChatMessage(payload: {
   supplierId?: string;
   supplierEmail?: string;
   authToken?: string;
+  clientMessageId?: string;
 }): Promise<MultiChatMessage> {
-  const { authToken, ...bodyPayload } = payload;
-  const json = await postChatAction<{ data: MultiChatMessage }>('send_chat_message', bodyPayload, authToken);
-  emitLocalChatBroadcast('chat:new_message', {
-    conversationId: payload.conversationId,
-    message: json.data
-  });
-  if (payload.senderRole === 'supplier' && typeof window !== 'undefined') {
+  const { authToken, ...rawBody } = payload;
+  const clientMessageId =
+    rawBody.clientMessageId ||
+    `cmsg-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const bodyPayload = { ...rawBody, clientMessageId };
+
+  let lastErr: any;
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      window.dispatchEvent(new CustomEvent('tradeheaven_free_message_quota_updated'));
-    } catch {}
+      const json = await postChatAction<{ data: MultiChatMessage }>('send_chat_message', bodyPayload, authToken);
+      removeFromPendingOutbox(clientMessageId);
+
+      // Persist immediately in client backup cache so retrieval is instant even before next poll
+      if (json?.data) {
+        const prev =
+          cachedMessagesByConvId.get(payload.conversationId) ||
+          readPersistentMessagesBackup(payload.conversationId);
+        const merged = mergeMessagesChronologically(prev, [json.data]);
+        cachedMessagesByConvId.set(payload.conversationId, merged);
+        writePersistentMessagesBackup(payload.conversationId, merged);
+      }
+
+      emitLocalChatBroadcast('chat:new_message', {
+        conversationId: payload.conversationId,
+        message: json.data
+      });
+      if (payload.senderRole === 'supplier' && typeof window !== 'undefined') {
+        try {
+          window.dispatchEvent(new CustomEvent('tradeheaven_free_message_quota_updated'));
+        } catch {}
+      }
+      return json.data;
+    } catch (err: any) {
+      lastErr = err;
+      // Do not retry business-rule / validation errors (e.g. 400, 403, 429 quota)
+      if (err?.status && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      if (attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+      }
+    }
   }
-  return json.data;
+
+  // Queue transient network failure in local outbox so it automatically flushes on reconnect (zero data loss)
+  enqueuePendingOutbox({
+    clientMessageId,
+    conversationId: payload.conversationId,
+    senderRole: payload.senderRole,
+    messageText: payload.messageText,
+    mediaType: payload.mediaType,
+    mediaUrl: payload.mediaUrl,
+    mediaName: payload.mediaName,
+    mediaSize: payload.mediaSize,
+    supplierId: payload.supplierId,
+    supplierEmail: payload.supplierEmail,
+    queuedAt: new Date().toISOString()
+  });
+  throw lastErr;
 }
 
 export function uploadChatMedia(
