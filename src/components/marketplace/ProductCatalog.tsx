@@ -59,6 +59,11 @@ import {
   Share2
 } from 'lucide-react';
 import { ProductCatalogGrid } from './ProductCatalogGrid';
+import {
+  ProductSearchClarifier,
+  ProductClarificationSelection,
+  needsSearchClarification
+} from './ProductSearchClarifier';
 import { TradeHeavenDataLoader } from '../common/TradeHeavenDataLoader';
 import { PaginationControls } from '../common/PaginationControls';
 
@@ -141,6 +146,8 @@ export const ProductCatalog: React.FC<Props> = ({
   const [imageOrderVersion, setImageOrderVersion] = useState<number>(0);
   const [liveCatalogVersion, setLiveCatalogVersion] = useState<number>(0);
   const [isLiveDiscovering, setIsLiveDiscovering] = useState<boolean>(false);
+  const [activeClarification, setActiveClarification] = useState<ProductClarificationSelection | null>(null);
+  const isAwaitingClarification = needsSearchClarification(searchTerm, activeClarification);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -151,7 +158,7 @@ export const ProductCatalog: React.FC<Props> = ({
 
   useEffect(() => {
     const clean = sanitizeSearchKeyword(deferredSearchTerm);
-    if (clean.length < 2) {
+    if (clean.length < 2 || needsSearchClarification(clean, activeClarification)) {
       setIsLiveDiscovering(false);
       return;
     }
@@ -168,7 +175,7 @@ export const ProductCatalog: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [deferredSearchTerm]);
+  }, [deferredSearchTerm, activeClarification]);
 
   // Connection monitoring
   useEffect(() => {
@@ -330,8 +337,35 @@ export const ProductCatalog: React.FC<Props> = ({
   const handleCatalogSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const cleaned = sanitizeSearchKeyword(draftSearchTerm);
+    setActiveClarification(null);
     setDraftSearchTerm(cleaned);
     setSearchTerm(cleaned);
+  };
+
+  const handleApplyClarification = (selection: ProductClarificationSelection) => {
+    const cleanedRefined = sanitizeSearchKeyword(selection.refinedQuery);
+    setActiveClarification(selection);
+    setDraftSearchTerm(cleanedRefined);
+    setSearchTerm(cleanedRefined);
+    if (selection.originCountry && selection.originCountry !== 'Any') {
+      setActiveCountries([selection.originCountry]);
+    } else {
+      setActiveCountries([]);
+    }
+    setSelectedIncoterm(selection.incoterm || 'ALL');
+    setCurrentPage(1);
+  };
+
+  const handleResetClarification = () => {
+    const restoreBase = activeClarification?.baseQuery ? sanitizeSearchKeyword(activeClarification.baseQuery) : '';
+    setActiveClarification(null);
+    setActiveCountries([]);
+    setSelectedIncoterm('ALL');
+    if (restoreBase) {
+      setDraftSearchTerm(restoreBase);
+      setSearchTerm(restoreBase);
+    }
+    setCurrentPage(1);
   };
 
   const curr = (CURRENCY_RATES || []).find(c => c && c.code === selectedCurrency) || CURRENCY_RATES?.[0] || { code: 'USD', symbol: '$', rateToUSD: 1 };
@@ -433,7 +467,7 @@ export const ProductCatalog: React.FC<Props> = ({
     const instantBundle = term.length >= 2 && !isGenericPortalTerm ? getOrCreateInstantSearchBundle(deferredSearchTerm) : null;
     const seenIds = new Set<string>();
     const combinedPool: Product[] = [];
-    for (const p of [...cachedProducts, ...getSavedLiveProducts(), ...(instantBundle?.products || [])]) {
+    for (const p of [...(instantBundle?.products || []), ...getSavedLiveProducts(), ...cachedProducts]) {
       if (p && p.id && !seenIds.has(p.id)) {
         seenIds.add(p.id);
         combinedPool.push(p);
@@ -651,6 +685,9 @@ export const ProductCatalog: React.FC<Props> = ({
   // Continuously fetch currentPage and prefetch currentPage + 1 in the background as user clicks Next
   useEffect(() => {
     const clean = sanitizeSearchKeyword(deferredSearchTerm);
+    if (clean.length >= 2 && needsSearchClarification(clean, activeClarification)) {
+      return;
+    }
     const defaultProductSeeds = [
       'EN590 diesel',
       'solar panel',
@@ -701,7 +738,7 @@ export const ProductCatalog: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentPage, deferredSearchTerm, activeCategory]);
+  }, [currentPage, deferredSearchTerm, activeCategory, activeClarification]);
 
   const productItemsPerPageOptions = React.useMemo(() => {
     const base = [10, 20, 25, 50, 75, 100];
@@ -1035,6 +1072,7 @@ export const ProductCatalog: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setActiveClarification(null);
                   setDraftSearchTerm('');
                   setSearchTerm('');
                 }}
@@ -1215,6 +1253,7 @@ export const ProductCatalog: React.FC<Props> = ({
                 type="button"
                 onClick={() => {
                   handleCategorySelect('ALL');
+                  setActiveClarification(null);
                   setDraftSearchTerm('');
                   setSearchTerm('');
                   setActiveSupplierTiers([]);
@@ -1228,7 +1267,21 @@ export const ProductCatalog: React.FC<Props> = ({
             </div>
           )}
 
-          {(isLoading && cachedProducts.length === 0) ||
+          {/* Interactive Multi-Option Product Clarification & Exact Match Selector */}
+          {searchTerm.trim().length >= 2 && (
+            <ProductSearchClarifier
+              mode="products"
+              searchQuery={searchTerm}
+              resultCount={filtered.length}
+              activeCountries={activeCountries}
+              selectedIncoterm={selectedIncoterm}
+              activeSelection={activeClarification}
+              onApplyClarification={handleApplyClarification}
+              onResetClarification={handleResetClarification}
+            />
+          )}
+
+          {isAwaitingClarification ? null : (isLoading && cachedProducts.length === 0) ||
           (cachedProducts.length === 0 && products.length === 0 && !isUsingCache) ||
           (filtered.length === 0 &&
             sanitizeSearchKeyword(deferredSearchTerm).length >= 2 &&
@@ -1249,14 +1302,18 @@ export const ProductCatalog: React.FC<Props> = ({
               <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-2">
                 <Search className="w-8 h-8" />
               </div>
-              <div className="text-lg sm:text-xl font-black text-slate-900">No matching products found</div>
+              <div className="text-lg sm:text-xl font-black text-slate-900">
+                No exact verified products found{searchTerm.trim() ? ` for "${searchTerm.trim()}"` : ''}
+              </div>
               <p className="text-sm text-slate-500 max-w-md mx-auto">
-                We couldn't find any products matching your current filters in this category. 
-                Our sourcing network can still help you find exactly what you need.
+                {searchTerm.trim()
+                  ? 'We only display verified listings that match your exact specification. Try selecting another product option above or broadening your origin/term filter.'
+                  : "We couldn't find any products matching your current filters in this category."}
               </p>
               <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center w-full max-w-md">
                 <button 
                   onClick={() => {
+                    setActiveClarification(null);
                     setDraftSearchTerm('');
                     setSearchTerm('');
                     setActiveSupplierTiers([]);
@@ -1272,19 +1329,21 @@ export const ProductCatalog: React.FC<Props> = ({
               </div>
             </div>
             
-            {/* Recommendations when empty */}
-            <div className="mt-8">
-              <h3 className="text-lg font-bold text-slate-900 mb-4 px-2">Recommended Products</h3>
-              <ProductCatalogGrid
-                products={productImageManagerService.sortProductsLatestUploadedFirst(cachedProducts).slice(0, 8)}
-                selectedCurrency={selectedCurrency}
-                onSelectProduct={onSelectProduct}
-                onOpenStorefront={onOpenStorefront}
-                onContactSupplier={onContactSupplier}
-                formatPrice={formatPrice}
-                getTierBadge={getTierBadge}
-              />
-            </div>
+            {/* Only show Recommended Products when there is NO active search query (never show unrelated items on a product search) */}
+            {!searchTerm.trim() && (
+              <div className="mt-8">
+                <h3 className="text-lg font-bold text-slate-900 mb-4 px-2">Recommended Products</h3>
+                <ProductCatalogGrid
+                  products={productImageManagerService.sortProductsLatestUploadedFirst(cachedProducts).slice(0, 8)}
+                  selectedCurrency={selectedCurrency}
+                  onSelectProduct={onSelectProduct}
+                  onOpenStorefront={onOpenStorefront}
+                  onContactSupplier={onContactSupplier}
+                  formatPrice={formatPrice}
+                  getTierBadge={getTierBadge}
+                />
+              </div>
+            )}
             </>
           ) : (
             <div className="space-y-4">

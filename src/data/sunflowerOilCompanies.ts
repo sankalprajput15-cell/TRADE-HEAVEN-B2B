@@ -37,7 +37,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'r.jenkins@beamcopper-usa.com',
     contactPhone: '+1-806589-3321',
     whatsapp: '+18065893321',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1200000,
     completedOrdersCount: 412
   },
@@ -76,7 +76,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'samrit.t@ukkl-limited.com',
     contactPhone: '+1-315-961-4482',
     whatsapp: '+13159614482',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 850000,
     completedOrdersCount: 279
   },
@@ -116,7 +116,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'bruce.willie@brucesunfloweroil.com',
     contactPhone: '+255-76100-8812',
     whatsapp: '+255761008812',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 2500000,
     completedOrdersCount: 680
   },
@@ -154,7 +154,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'm.alqahtani@bcw-trade.com',
     contactPhone: '+1-253-500-7214',
     whatsapp: '+12535007214',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 950000,
     completedOrdersCount: 230
   },
@@ -194,7 +194,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'annie.meng@vitalitynuts.com',
     contactPhone: '+1-213-775-4747',
     whatsapp: '+12137754747',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1800000,
     completedOrdersCount: 540
   },
@@ -233,7 +233,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'n.polgai@multigrouppartnership.com',
     contactPhone: '+0066-64-0546495',
     whatsapp: '+66640546495',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1100000,
     completedOrdersCount: 310
   },
@@ -273,7 +273,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'sales@sunfloweroilgiants.com',
     contactPhone: '+1-615-669-9719',
     whatsapp: '+16156699719',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 2000000,
     completedOrdersCount: 625
   },
@@ -311,7 +311,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'richard.rogers@cwimportexport.com',
     contactPhone: '+1-830-256-9719',
     whatsapp: '+18302569719',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1300000,
     completedOrdersCount: 195
   },
@@ -349,7 +349,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'brandy.morgan@supermegagroup.com',
     contactPhone: '+1-925-831-3580',
     whatsapp: '+19258313580',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 3500000,
     completedOrdersCount: 920
   },
@@ -389,7 +389,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'f.michael@eniva-narisara.com',
     contactPhone: '+1-929-590-9234',
     whatsapp: '+19295909234',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1900000,
     completedOrdersCount: 480
   },
@@ -429,7 +429,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'e.rodriguez@agcexport-sa.com',
     contactPhone: '+1-563-307-4422',
     whatsapp: '+15633074422',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 5000000,
     completedOrdersCount: 1420
   },
@@ -468,7 +468,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'ernest.p@patorl-oil.com',
     contactPhone: '+1-654-786-5099',
     whatsapp: '+16547865099',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 2800000,
     completedOrdersCount: 790
   },
@@ -506,7 +506,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'don.thomas@jtbtradeltd.com',
     contactPhone: '+1-605-277-9555',
     whatsapp: '+16052779555',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1400000,
     completedOrdersCount: 360
   },
@@ -545,7 +545,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'denis.mark@denismark443.com',
     contactPhone: '+1-872-222-6593',
     whatsapp: '+18722226593',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1600000,
     completedOrdersCount: 430
   },
@@ -583,7 +583,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'k.baumann@athennametal.com',
     contactPhone: '+1-567-575-5701',
     whatsapp: '+15675755701',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1250000,
     completedOrdersCount: 260
   },
@@ -622,7 +622,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'k.thomas@violethillfarm-us.com',
     contactPhone: '+1-910-663-1438',
     whatsapp: '+19106631438',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 3200000,
     completedOrdersCount: 880
   },
@@ -660,7 +660,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'ramal.h@angelcr-trade.com',
     contactPhone: '+1-718-603-9098',
     whatsapp: '+17186039098',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 900000,
     completedOrdersCount: 215
   },
@@ -700,7 +700,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'cole.wilson@bondoilcompany.com',
     contactPhone: '+1-938-783-7483',
     whatsapp: '+19387837483',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 4000000,
     completedOrdersCount: 1150
   },
@@ -738,7 +738,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'j.bill@jollllc-trade.com',
     contactPhone: '+1-760-502-1114',
     whatsapp: '+17605021114',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 1500000,
     completedOrdersCount: 310
   },
@@ -776,7 +776,7 @@ export const GLOBAL_SUNFLOWER_OIL_COMPANIES: CompanyProfile[] = [
     contactEmail: 'kengen.jakor@mofepventures.com',
     contactPhone: '+1-803-428-2840',
     whatsapp: '+18034282840',
-    isContactMasked: false,
+    isContactMasked: true,
     tradeAssuranceLimitUsd: 3000000,
     completedOrdersCount: 780
   }

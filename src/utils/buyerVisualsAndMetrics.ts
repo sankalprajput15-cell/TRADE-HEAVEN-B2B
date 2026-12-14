@@ -108,15 +108,29 @@ const RELATED_BUYER_SECTORS: Record<BuyerVisualSector, readonly BuyerVisualSecto
 };
 
 export function detectBuyerVisualSector(buyer: Partial<DetailedBuyerProfile>): BuyerVisualSector {
+  const productCtx = [
+    ...(Array.isArray(buyer.targetCategories) ? buyer.targetCategories : []),
+    buyer.description || ''
+  ]
+    .join(' ')
+    .toLowerCase();
+
   const ctx = [
     buyer.id || '',
+    productCtx,
     buyer.companyName || '',
-    ...(Array.isArray(buyer.targetCategories) ? buyer.targetCategories : []),
-    buyer.description || '',
     buyer.businessType || ''
   ]
     .join(' ')
     .toLowerCase();
+
+  // Check edible/cooking/vegetable oils & produce BEFORE petroleum/fuel or factory boilerplate
+  const AGRO_FOOD_RX =
+    /\b(?:sunflower\s*oil|palm\s*oil|edible\s*oil|cooking\s*oil|olive\s*oil|soybean\s*oil|coconut\s*oil|canola\s*oil|mustard\s*oil|sesame\s*oil|vegetable\s*oil|potato|potatoes|sweet\s*potato(?:es)?|vegetables?|produce|iqf|frozen\s*(?:food|veg|vegetable|vegetables|potato|potatoes|fruit|fruits|cut|fries|shrimp|fish|meat)|french\s*fries|potato\s*(?:flakes?|starch|powder|chips)|onion|onions|tomato|tomatoes|carrot|carrots|ginger|garlic|chilli|chili|turmeric|pepper|mango|mangoes|banana|bananas|apple|apples|orange|oranges|lemon|lemons|citrus|pineapple|pomegranate|grape|grapes|berry|berries|dates?|cabbage|cauliflower|spinach|okra|cucumber|pumpkin|eggplant|yam|cassava|taro|mushroom|mushrooms|pulses?|lentils?|chickpeas?|peas?|beans?|rice|basmati|sugar|icumsa|wheat|grains?|flour|coffee|cocoa|tea|spices?|vanilla|cashew|cashews|almonds?|nuts?|seafood|shrimp|prawns?|fish|meat|poultry|fruits?|agro|agri|agriculture|food|beverages?|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|bakery|snacks?|broccoli|avocado|lobster)\b/i;
+
+  const isMachineryExplicitInProduct = /\b(?:machine|machinery|peeler|slicer|cutter|harvester|planter|digger|fryer|processing\s+line|production\s+line|cnc|excavator|loader|crane|generator|genset|compressor|pump|valve|hydraulic|forklift|bulldozer)\b/i.test(
+    productCtx
+  );
 
   // Order matters: check specific fuel & commodity domains before generic terms
   if (/\b(?:jet\s*-?\s*a\s*-?\s*1|jp\s*-?\s*54|aviation\s*fuel|aviation\s*kerosene|turbine\s*fuel|aerojet)\b/i.test(ctx) && !/\ben\s*-?\s*590\b/i.test(ctx)) {
@@ -137,17 +151,17 @@ export function detectBuyerVisualSector(buyer: Partial<DetailedBuyerProfile>): B
   if (/\b(?:solar|photovoltaic|pv\s*module|inverter|clean\s*energy|renewable|wind\s*turbine|lithium|ess\s*battery|energy\s*storage)\b/i.test(ctx)) {
     return 'solar_renewable';
   }
+  if (/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|jelly)\b/i.test(ctx) && !/\bmachine|kettle|pot|paper\s*jam\b/i.test(ctx)) {
+    return 'jam_spreads';
+  }
+  if (!isMachineryExplicitInProduct && AGRO_FOOD_RX.test(ctx)) {
+    return 'agro_food';
+  }
   if (/\b(?:copper|cathode|millberry|aluminum|aluminium|steel|stainless|iron\s*ore|scrap\s*metal|zinc|nickel|brass|alloy|ingot|billet|coil|metallurg|titanium)\b/i.test(ctx)) {
     return 'copper_metal';
   }
   if (/\b(?:leather|belt|cowhide|calfskin|menswear|haberdashery|lederwaren|pelletteria|apparel|garment|textile|cotton|fabric|denim|fashion|mode|clothing|yarn|workwear|footwear|shoe|accessories)\b/i.test(ctx)) {
     return 'textiles_leather_apparel';
-  }
-  if (/\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|jelly)\b/i.test(ctx) && !/\bmachine|kettle|pot|paper\s*jam\b/i.test(ctx)) {
-    return 'jam_spreads';
-  }
-  if (/\b(?:sunflower\s*oil|palm\s*oil|edible\s*oil|cooking\s*oil|olive\s*oil|rice|basmati|sugar|icumsa|wheat|grain|flour|coffee|cocoa|tea|spice|vanilla|cashew|nut|seafood|shrimp|fish|meat|poultry|fruit|vegetable|agro|agri|food|beverage|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|bakery|snack|broccoli|avocado|lobster)\b/i.test(ctx)) {
-    return 'agro_food';
   }
   if (/\b(?:medical|pharma|hospital|surgical|diagnostic|healthcare|nitrile|glove|syringe|medicine|clinic|dental)\b/i.test(ctx)) {
     return 'medical_pharma';
@@ -203,6 +217,10 @@ export function resolveVerifiedBuyerBanner(
     // 2. Next expand to closely related sector pools before falling back globally
     const relatedSectors = RELATED_BUYER_SECTORS[sector] || [];
     for (const relSec of relatedSectors) {
+      // Never spill food/agro cards into machinery/general industrial trade images
+      if ((sector === 'agro_food' || sector === 'jam_spreads') && relSec === 'general_trade') {
+        continue;
+      }
       const relPool = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[relSec];
       for (let i = 0; i < relPool.length; i++) {
         const candidate = relPool[(seed + i) % relPool.length];
@@ -211,6 +229,12 @@ export function resolveVerifiedBuyerBanner(
           return candidate;
         }
       }
+    }
+    // For food/agro, stay strictly within agro_food / jam_spreads rather than borrowing CNC machines
+    if (sector === 'agro_food' || sector === 'jam_spreads') {
+      const agroChosen = primaryPool[seed % primaryPool.length];
+      markBannerUsed(usedBannersAcrossPages, agroChosen);
+      return agroChosen;
     }
     // 3. Pick any unused verified on-disk photo across all 650+ unique images
     for (let i = 0; i < ALL_CURATED_VERIFIED_IMAGES_LIST.length; i++) {
@@ -246,17 +270,38 @@ export function resolveVerifiedBuyerFallbackBanner(
   }
   const relSectors = RELATED_BUYER_SECTORS[sector] || [];
   for (const rel of relSectors) {
+    if ((sector === 'agro_food' || sector === 'jam_spreads') && rel === 'general_trade') continue;
     const relPool = VISUALLY_VERIFIED_BUYER_IMAGE_POOLS[rel];
     const cand = relPool[seed % relPool.length];
     if (cand && cand !== primaryClean) return cand;
   }
-  return ALL_CURATED_VERIFIED_IMAGES_LIST[(seed + 7) % ALL_CURATED_VERIFIED_IMAGES_LIST.length];
+  return primaryPool[0] || ALL_CURATED_VERIFIED_IMAGES_LIST[(seed + 7) % ALL_CURATED_VERIFIED_IMAGES_LIST.length];
+}
+
+/**
+ * Checks whether a product image URL is a genuine server-verified live-discovered or supplier-uploaded local asset
+ * (e.g., `/assets/uploads/th-live-buyer-prod-potato-*.webp` or uploaded `/assets/uploads/prod-*.webp`)
+ * that must be preserved instead of replaced by a generic sector fallback.
+ */
+function isTrustedLiveOrUploadedProductImage(url: string): boolean {
+  const clean = String(url || '').split('?')[0].trim();
+  if (!clean) return false;
+  if (isGenericOrPlaceholderImageUrl(clean)) return false;
+  if (REJECTED_BUYER_BANNER_PATTERNS.some(rx => rx.test(clean))) return false;
+  if (ALL_CURATED_VERIFIED_IMAGES_SET.has(clean)) return true;
+  if (clean.startsWith('/assets/uploads/th-live-buyer-prod-') || clean.startsWith('/assets/uploads/th-live-prod-')) {
+    return true;
+  }
+  if (/^\/assets\/uploads\/(?:prod-|supplier-|user-upload-|trade-heaven-)/i.test(clean)) {
+    return true;
+  }
+  return false;
 }
 
 /**
  * Cross-page product image deduplicator for Products, Buy Leads (RFQs), and Suppliers.
- * Ensures that as companies/listings change across Next Page 1 → 2 → 3 → 4 → 5+,
- * product images NEVER repeat an image already shown on an earlier page or on the same page.
+ * Preserves authentic server-verified live product photos (like downloaded potato/produce images)
+ * while guaranteeing images never repeat on the same page or fall back to unrelated machinery.
  */
 export function resolveUniquePageAwareProductImage(
   ctx: {
@@ -279,9 +324,7 @@ export function resolveUniquePageAwareProductImage(
 
   for (const cand of candidates) {
     if (
-      ALL_CURATED_VERIFIED_IMAGES_SET.has(cand) &&
-      !isGenericOrPlaceholderImageUrl(cand) &&
-      !REJECTED_BUYER_BANNER_PATTERNS.some(rx => rx.test(cand)) &&
+      isTrustedLiveOrUploadedProductImage(cand) &&
       !isBannerUsed(usedImagesAcrossPages, cand)
     ) {
       markBannerUsed(usedImagesAcrossPages, cand);

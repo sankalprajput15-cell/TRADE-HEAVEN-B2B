@@ -48,7 +48,7 @@ export const GLOBAL_SUNFLOWER_OIL_BUYER_PROFILES: DetailedBuyerProfile[] = [
     contactEmail: 'brandy.morgan@supermegagroup.com',
     contactPhone: '+1-925-831-3580',
     whatsapp: '+19258313580',
-    isContactMasked: false,
+    isContactMasked: true,
     complianceRequirements: ['Non-GMO Certificate', 'Phytosanitary Certificate', 'SGS Pre-Shipment Assay'],
     recentRfqIds: ['rfq-sunflower-01', 'rfq-sunflower-03']
   },
@@ -102,7 +102,7 @@ export const GLOBAL_SUNFLOWER_OIL_BUYER_PROFILES: DetailedBuyerProfile[] = [
     contactEmail: 'kengen.jakor@mofepventures.com',
     contactPhone: '+1-803-428-2840',
     whatsapp: '+18034282840',
-    isContactMasked: false,
+    isContactMasked: true,
     complianceRequirements: ['Food Grade Certificate', 'Certificate of Origin', 'Weight & Quality SGS Inspection'],
     recentRfqIds: ['rfq-sunflower-02', 'rfq-sunflower-04']
   }

@@ -12,7 +12,7 @@ import { securityService } from '../../services/securityService';
 import { PremiumContactGate } from '../common/PremiumContactGate';
 import { SafeImage } from '../common/SafeImage';
 import { getFreshRfqDate } from '../../utils/rfqDateUtils';
-import { isPaidEntity } from '../../services/freeLeadService';
+import { isPaidEntity, isPaidMemberUser } from '../../services/freeLeadService';
 import { pickVerifiedSectorImage, isGenuineUploadedSupplierImage } from '../../utils/supplierProductImage';
 import { resolveVerifiedDirectContact } from '../../utils/realContactValidator';
 import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
@@ -183,7 +183,8 @@ export const BuyerProfilePage: React.FC<Props> = ({
     }
   };
 
-  const isContactMasked = Boolean(profile.isContactMasked);
+  const isUserPaidMember = isPaidMemberUser(currentUser);
+  const isContactMasked = !isUserPaidMember || Boolean(profile.isContactMasked);
 
   return (
     <div id="buyer-profile-root" className="space-y-6">
@@ -563,8 +564,8 @@ export const BuyerProfilePage: React.FC<Props> = ({
                       currentUser={currentUser}
                       onOpenUpgradeModal={onOpenUpgradeModal || (() => {})}
                       isMasked={isContactMasked}
-                      paidMembersOnly={isPaidEntity(profile)}
-                      resourceTitle={isPaidEntity(profile) ? "Paid Member Protected Direct Contact" : "Corporate Buyer Direct Contact"}
+                      paidMembersOnly={true}
+                      resourceTitle="Buyer Procurement Desk Contact"
                     >
                       <div className="space-y-2.5 pt-2 text-xs text-slate-700">
                         <div className="flex items-center gap-2">

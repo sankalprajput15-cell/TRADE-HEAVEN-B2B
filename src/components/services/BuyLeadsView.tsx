@@ -73,6 +73,11 @@ import { HelpDeskContactFallback } from '../common/HelpDeskContactFallback';
 import { BuyLeadDirectChatModal } from '../chat/BuyLeadDirectChatModal';
 import { BuyLeadChatTarget } from '../../services/multiIdentityChatService';
 import { ContactBuyerModal } from '../marketplace/ContactBuyerModal';
+import {
+  ProductSearchClarifier,
+  ProductClarificationSelection,
+  needsSearchClarification
+} from '../marketplace/ProductSearchClarifier';
 
 interface Props {
   selectedCurrency: Currency;
@@ -155,6 +160,11 @@ export const BuyLeadsView: React.FC<Props> = ({
     }
     return '';
   });
+  const [draftSearchTerm, setDraftSearchTerm] = useState<string>(searchTerm);
+  const [activeClarification, setActiveClarification] = useState<ProductClarificationSelection | null>(null);
+  const [selectedIncoterm, setSelectedIncoterm] = useState<string>('ALL');
+  const isAwaitingClarification = needsSearchClarification(searchTerm, activeClarification);
+
   const [selectedCategory, setSelectedCategory] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -217,6 +227,8 @@ export const BuyLeadsView: React.FC<Props> = ({
       const cleaned = sanitizeSearchKeyword(initialSearch);
       if (cleaned !== lastDispatchedSearchRef.current) {
         lastDispatchedSearchRef.current = cleaned;
+        setActiveClarification(null);
+        setDraftSearchTerm(cleaned);
         setSearchTerm(cleaned);
       }
     }
@@ -228,6 +240,8 @@ export const BuyLeadsView: React.FC<Props> = ({
       if (typeof q === 'string') {
         const cleaned = sanitizeSearchKeyword(q);
         lastDispatchedSearchRef.current = cleaned;
+        setActiveClarification(null);
+        setDraftSearchTerm(cleaned);
         setSearchTerm(cleaned);
       }
     };
@@ -457,7 +471,7 @@ export const BuyLeadsView: React.FC<Props> = ({
 
   useEffect(() => {
     const trimmed = sanitizeSearchKeyword(searchTerm);
-    if (!trimmed || trimmed.length < 2) {
+    if (!trimmed || trimmed.length < 2 || needsSearchClarification(trimmed, activeClarification)) {
       setScanNotice(null);
       setIsScanningDemand(false);
       return;
@@ -474,7 +488,7 @@ export const BuyLeadsView: React.FC<Props> = ({
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [searchTerm, triggerMarketDemandSearch]);
+  }, [searchTerm, activeClarification, triggerMarketDemandSearch]);
 
   // Dynamic Category Counts
   const categoryCounts = useMemo(() => {
@@ -595,6 +609,12 @@ export const BuyLeadsView: React.FC<Props> = ({
       });
     }
 
+    if (selectedIncoterm !== 'ALL') {
+      list = list.filter(
+        r => !r.preferredIncoterm || String(r.preferredIncoterm).toUpperCase().includes(selectedIncoterm.toUpperCase())
+      );
+    }
+
     if (urgentOnly) {
       list = list.filter(r => r.urgency === 'URGENT');
     }
@@ -644,7 +664,7 @@ export const BuyLeadsView: React.FC<Props> = ({
     });
 
     return list;
-  }, [rfqs, searchTerm, selectedCategory, selectedCountry, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy, curr]);
+  }, [rfqs, searchTerm, selectedCategory, selectedCountry, selectedIncoterm, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy, curr]);
 
   // STRICT REAL-DATA POLICY: Never synthesize fake next-page buy leads when paginating or searching.
   const ensurePageHorizon = useCallback((_targetPage: number) => {}, []);
@@ -652,11 +672,14 @@ export const BuyLeadsView: React.FC<Props> = ({
   useEffect(() => {
     setCurrentPage(1);
     setShowFreePageLimitGate(false);
-  }, [searchTerm, selectedCategory, selectedCountry, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy]);
+  }, [searchTerm, selectedCategory, selectedCountry, selectedIncoterm, selectedBudgetRange, minBudget, maxBudget, urgentOnly, sortBy]);
 
   // Continuous background Alibaba live RFQ fetching for currentPage and currentPage + 1
   useEffect(() => {
     const cleanQ = sanitizeSearchKeyword(searchTerm);
+    if (cleanQ.length >= 2 && needsSearchClarification(cleanQ, activeClarification)) {
+      return;
+    }
     const effectiveKw =
       cleanQ.length >= 2
         ? cleanQ
@@ -706,17 +729,43 @@ export const BuyLeadsView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm, selectedCategory, selectedCountry]);
+  }, [currentPage, searchTerm, activeClarification, selectedCategory, selectedCountry]);
   
   const isUserPremium = currentUser?.role === 'ADMIN' || currentUser?.isPremium === true;
   const isUserPaidMember = isPaidMemberUser(currentUser);
 
+  const handleApplyBuyLeadClarification = (selection: ProductClarificationSelection) => {
+    const cleanedRefined = sanitizeSearchKeyword(selection.refinedQuery);
+    setActiveClarification(selection);
+    setDraftSearchTerm(cleanedRefined);
+    setSearchTerm(cleanedRefined);
+    setSelectedCountry(selection.originCountry && selection.originCountry !== 'Any' ? selection.originCountry : 'ALL');
+    setSelectedIncoterm(selection.incoterm || 'ALL');
+    setCurrentPage(1);
+    void triggerMarketDemandSearch(cleanedRefined, true);
+  };
+
+  const handleResetBuyLeadClarification = () => {
+    const restoreBase = activeClarification?.baseQuery ? sanitizeSearchKeyword(activeClarification.baseQuery) : '';
+    setActiveClarification(null);
+    setSelectedCountry('ALL');
+    setSelectedIncoterm('ALL');
+    if (restoreBase) {
+      setDraftSearchTerm(restoreBase);
+      setSearchTerm(restoreBase);
+    }
+    setCurrentPage(1);
+  };
+
   const handleClearFilters = () => {
     setCurrentPage(1);
     setShowFreePageLimitGate(false);
+    setActiveClarification(null);
+    setDraftSearchTerm('');
     setSearchTerm('');
     setSelectedCategory('ALL');
     setSelectedCountry('ALL');
+    setSelectedIncoterm('ALL');
     setSelectedBudgetRange('ALL');
     setMinBudget('');
     setMaxBudget('');
@@ -728,6 +777,7 @@ export const BuyLeadsView: React.FC<Props> = ({
     searchTerm.trim() !== '' || 
     selectedCategory !== 'ALL' || 
     selectedCountry !== 'ALL' || 
+    selectedIncoterm !== 'ALL' ||
     selectedBudgetRange !== 'ALL' || 
     minBudget !== '' || 
     maxBudget !== '' || 
@@ -862,11 +912,13 @@ export const BuyLeadsView: React.FC<Props> = ({
           <form
             onSubmit={e => {
               e.preventDefault();
-              const cleaned = sanitizeSearchKeyword(searchTerm);
-              if (cleaned !== searchTerm) {
-                setSearchTerm(cleaned);
+              const cleaned = sanitizeSearchKeyword(draftSearchTerm);
+              setActiveClarification(null);
+              setDraftSearchTerm(cleaned);
+              setSearchTerm(cleaned);
+              if (cleaned.length >= 2 && !needsSearchClarification(cleaned, null)) {
+                void triggerMarketDemandSearch(cleaned, true);
               }
-              void triggerMarketDemandSearch(cleaned, true);
             }}
             className="relative flex-1 flex items-center gap-2"
           >
@@ -875,22 +927,26 @@ export const BuyLeadsView: React.FC<Props> = ({
               <input
                 id="buy-leads-search-input"
                 type="text"
-                placeholder="Search any product (e.g., Mango, Steel, Solar) to view or discover live buyer RFQs..."
-                value={searchTerm}
+                placeholder="Search any product (e.g., Potato, Mango, Steel, Solar) and press Search..."
+                value={draftSearchTerm}
                 onChange={e => {
                   const val = e.target.value;
                   if (/^\s*(?:search|keyword|query|filter|rfq|find)\s*:\s*/i.test(val)) {
-                    setSearchTerm(sanitizeSearchKeyword(val));
+                    setDraftSearchTerm(sanitizeSearchKeyword(val));
                   } else {
-                    setSearchTerm(val);
+                    setDraftSearchTerm(val);
                   }
                 }}
                 className="w-full bg-slate-50/90 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl pl-10 pr-10 py-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all"
               />
-              {searchTerm && (
+              {(draftSearchTerm || searchTerm) && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm('')}
+                  onClick={() => {
+                    setActiveClarification(null);
+                    setDraftSearchTerm('');
+                    setSearchTerm('');
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs font-bold transition-all cursor-pointer"
                   title="Clear search text"
                 >
@@ -900,7 +956,7 @@ export const BuyLeadsView: React.FC<Props> = ({
             </div>
             <button
               type="submit"
-              disabled={isScanningDemand || sanitizeSearchKeyword(searchTerm).length < 2}
+              disabled={isScanningDemand || sanitizeSearchKeyword(draftSearchTerm).length < 2}
               className="px-4 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-2xs"
             >
               {isScanningDemand ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
@@ -1238,7 +1294,11 @@ export const BuyLeadsView: React.FC<Props> = ({
                 <span>Keyword: "{sanitizeSearchKeyword(searchTerm)}"</span>
                 <button
                   type="button"
-                  onClick={() => setSearchTerm('')}
+                  onClick={() => {
+                    setActiveClarification(null);
+                    setDraftSearchTerm('');
+                    setSearchTerm('');
+                  }}
                   className="hover:text-rose-600 ml-0.5 cursor-pointer"
                   title="Clear Keyword Search"
                 >
@@ -1359,7 +1419,11 @@ export const BuyLeadsView: React.FC<Props> = ({
             {QUICK_SEARCH_CHIPS.map(chip => (
               <button
                 key={chip}
-                onClick={() => setSearchTerm(chip)}
+                onClick={() => {
+                  setActiveClarification(null);
+                  setDraftSearchTerm(chip);
+                  setSearchTerm(chip);
+                }}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all cursor-pointer ${
                   searchTerm.toLowerCase() === chip.toLowerCase()
                     ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold'
@@ -1388,8 +1452,22 @@ export const BuyLeadsView: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Exact Buy Lead Selector (hides uncertain results until user confirms exact product) */}
+      {searchTerm.trim().length >= 2 && (
+        <ProductSearchClarifier
+          mode="buy_leads"
+          searchQuery={searchTerm}
+          resultCount={filtered.length}
+          activeCountries={selectedCountry !== 'ALL' ? [selectedCountry] : []}
+          selectedIncoterm={selectedIncoterm}
+          activeSelection={activeClarification}
+          onApplyClarification={handleApplyBuyLeadClarification}
+          onResetClarification={handleResetBuyLeadClarification}
+        />
+      )}
+
       {/* Live Global Buyer Demand Loading State */}
-      {isScanningDemand ? (
+      {isAwaitingClarification ? null : isScanningDemand ? (
         <div
           data-testid="scanning-global-demand-banner"
           className="bg-blue-50 border border-blue-200 rounded-2xl p-6 flex items-center justify-center gap-3.5 shadow-xs animate-in fade-in duration-200"

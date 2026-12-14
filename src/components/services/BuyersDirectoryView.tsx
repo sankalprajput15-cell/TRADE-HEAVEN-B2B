@@ -24,6 +24,11 @@ import {
   resolveBuyerSourcingCategories,
   resolveBuyerDescription
 } from '../../utils/buyerVisualsAndMetrics';
+import {
+  ProductSearchClarifier,
+  ProductClarificationSelection,
+  needsSearchClarification
+} from '../marketplace/ProductSearchClarifier';
 import { 
   Building2, 
   Search, 
@@ -116,6 +121,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     }
     return '';
   });
+  const [draftSearchTerm, setDraftSearchTerm] = useState<string>(searchTerm);
+  const [activeClarification, setActiveClarification] = useState<ProductClarificationSelection | null>(null);
   const [selectedTier, setSelectedTier] = useState('ALL');
   const [selectedCountry, setSelectedCountry] = useState('ALL');
   const [activeChatLead, setActiveChatLead] = useState<BuyLeadChatTarget | null>(null);
@@ -124,7 +131,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     const byId = new Map<string, DetailedBuyerProfile>();
     for (const b of MOCK_BUYER_PROFILES || []) if (b?.id) byId.set(b.id, b);
     for (const b of savedLive) if (b?.id && !byId.has(b.id)) byId.set(b.id, b);
-    return Array.from(byId.values());
+    return Array.from(byId.values()).map(b => securityService.gateBuyerProfile(b, currentUser));
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isDiscoveringLive, setIsDiscoveringLive] = useState(false);
@@ -162,7 +169,10 @@ export const BuyersDirectoryView: React.FC<Props> = ({
 
   useEffect(() => {
     if (initialSearch !== undefined) {
-      setSearchTerm(initialSearch.trim());
+      const cleaned = initialSearch.trim();
+      setActiveClarification(null);
+      setDraftSearchTerm(cleaned);
+      setSearchTerm(cleaned);
     }
   }, [initialSearch]);
 
@@ -170,7 +180,10 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     const handleSearchSubmitted = (e: Event) => {
       const q = (e as CustomEvent<{ query?: string }>)?.detail?.query;
       if (typeof q === 'string') {
-        setSearchTerm(q.trim());
+        const cleaned = q.trim();
+        setActiveClarification(null);
+        setDraftSearchTerm(cleaned);
+        setSearchTerm(cleaned);
       }
     };
     window.addEventListener('tradeheaven_search_submitted', handleSearchSubmitted);
@@ -207,6 +220,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
   };
 
   const cleanSearch = searchTerm.trim();
+  const isAwaitingClarification = needsSearchClarification(cleanSearch, activeClarification);
   const cleanCountryFilter = selectedCountry !== 'ALL' ? selectedCountry.trim() : '';
   const activeQueryKey = `${cleanSearch.toLowerCase().replace(/\s+/g, ' ')}::${cleanCountryFilter.toLowerCase()}`;
 
@@ -346,8 +360,12 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     [currentUser, mergeBuyersIntoState]
   );
 
-  // Automatic search-bar live discovery (instant for cached repeats, 220ms debounce for fresh typing)
+  // Automatic search-bar live discovery (paused until user confirms exact product variety when query is broad)
   useEffect(() => {
+    if (cleanSearch.length >= 2 && needsSearchClarification(cleanSearch, activeClarification)) {
+      setIsDiscoveringLive(false);
+      return;
+    }
     const effectiveQuery = cleanSearch.length >= 2 ? cleanSearch : cleanCountryFilter;
     if (effectiveQuery.length < 2) {
       setLiveMatchedBuyers([]);
@@ -373,10 +391,13 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     }, 220);
 
     return () => clearTimeout(timer);
-  }, [cleanSearch, cleanCountryFilter, selectedCountry, activeQueryKey, currentUser, mergeBuyersIntoState, triggerLiveOpenSourceBuyerDiscovery]);
+  }, [cleanSearch, activeClarification, cleanCountryFilter, selectedCountry, activeQueryKey, currentUser, mergeBuyersIntoState, triggerLiveOpenSourceBuyerDiscovery]);
 
   // Continuous background Alibaba live data fetching as user clicks Next -> Next (fetches currentPage and prefetches currentPage + 1)
   useEffect(() => {
+    if (cleanSearch.length >= 2 && needsSearchClarification(cleanSearch, activeClarification)) {
+      return;
+    }
     const effectiveQuery = cleanSearch.length >= 2 ? cleanSearch : cleanCountryFilter;
     const pagesToEnsure = [currentPage, currentPage + 1];
     let cancelled = false;
@@ -414,7 +435,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentPage, cleanSearch, cleanCountryFilter, activeQueryKey, currentUser, mergeBuyersIntoState]);
+  }, [currentPage, cleanSearch, activeClarification, cleanCountryFilter, activeQueryKey, currentUser, mergeBuyersIntoState]);
 
   const isWaitingForAutoDiscovery =
     (cleanSearch.length >= 2 || cleanCountryFilter.length >= 2) &&
@@ -495,7 +516,13 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         <form
           onSubmit={e => {
             e.preventDefault();
-            void triggerLiveOpenSourceBuyerDiscovery(searchTerm, selectedCountry, false);
+            const cleaned = draftSearchTerm.trim();
+            setActiveClarification(null);
+            setDraftSearchTerm(cleaned);
+            setSearchTerm(cleaned);
+            if (!needsSearchClarification(cleaned, null)) {
+              void triggerLiveOpenSourceBuyerDiscovery(cleaned, selectedCountry, false);
+            }
           }}
           className="relative w-full md:w-96 flex items-center gap-2"
         >
@@ -504,8 +531,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
             <input
               type="text"
               placeholder="Search any product, buyer, country, or commodity..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              value={draftSearchTerm}
+              onChange={e => setDraftSearchTerm(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
@@ -576,8 +603,43 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         })}
       </div>
 
+      {/* Exact Buyer Selector (hides uncertain buyer results until user confirms exact product) */}
+      {cleanSearch.length >= 2 && (
+        <ProductSearchClarifier
+          mode="buyers"
+          showIncotermStep={false}
+          searchQuery={cleanSearch}
+          resultCount={filtered.length}
+          activeCountries={selectedCountry !== 'ALL' ? [selectedCountry] : []}
+          activeSelection={activeClarification}
+          onApplyClarification={selection => {
+            const nextQuery = selection.refinedQuery.trim();
+            const nextCountry =
+              selection.originCountry && selection.originCountry !== 'Any'
+                ? selection.originCountry
+                : 'ALL';
+            setActiveClarification(selection);
+            setDraftSearchTerm(nextQuery);
+            setSearchTerm(nextQuery);
+            setSelectedCountry(nextCountry);
+            setCurrentPage(1);
+            void triggerLiveOpenSourceBuyerDiscovery(nextQuery, nextCountry, false, 1);
+          }}
+          onResetClarification={() => {
+            const base = activeClarification?.baseQuery?.trim() || '';
+            setActiveClarification(null);
+            setSelectedCountry('ALL');
+            if (base) {
+              setDraftSearchTerm(base);
+              setSearchTerm(base);
+            }
+            setCurrentPage(1);
+          }}
+        />
+      )}
+
       {/* Buyers Grid */}
-      {isLoading || isWaitingForAutoDiscovery ? (
+      {isAwaitingClarification ? null : isLoading || isWaitingForAutoDiscovery ? (
         <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
           <TradeHeavenDataLoader 
             message={
@@ -613,6 +675,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => {
+                setActiveClarification(null);
+                setDraftSearchTerm('');
                 setSearchTerm('');
                 setSelectedTier('ALL');
                 setSelectedCountry('ALL');
@@ -763,8 +827,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
                     <PremiumContactGate
                       currentUser={currentUser}
                       onOpenUpgradeModal={onOpenUpgradeModal || (() => {})}
-                      isMasked={Boolean(buyer.isContactMasked)}
-                      paidMembersOnly={isPaidEntity(buyer)}
+                      isMasked={!isUserPaidMember || Boolean(buyer.isContactMasked)}
+                      paidMembersOnly={true}
                       resourceTitle="Buyer Procurement Desk Contact"
                     >
                       {(() => {
@@ -911,6 +975,7 @@ export const BuyersDirectoryView: React.FC<Props> = ({
           itemLabel="buyers"
           scrollTargetId="buyers-directory-root"
           endlessNextOnly={true}
+          hideEndlessReachBadge={true}
           maxFreePages={!isUserPaidMember ? 5 : undefined}
           isLoadingNextPage={isDiscoveringLive}
           onMaxFreePagesExceeded={() => {

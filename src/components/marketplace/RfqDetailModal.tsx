@@ -651,8 +651,8 @@ export const RfqDetailModal: React.FC<Props> = ({
                         <PremiumContactGate
                           currentUser={currentUser}
                           onOpenUpgradeModal={onOpenUpgradeModal || (() => {})}
-                          isMasked={Boolean(rfq.isContactMasked)}
-                          paidMembersOnly={isPaidLead}
+                          isMasked={!isCallerPaid && !isClaimed}
+                          paidMembersOnly={!isClaimed}
                           resourceTitle={isPaidLead ? "Paid Member Protected Desk Contact" : "Buyer Direct Procurement Desk"}
                         >
                           {(() => {

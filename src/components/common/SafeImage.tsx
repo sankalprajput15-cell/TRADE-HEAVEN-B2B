@@ -461,11 +461,23 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     // Always append a guaranteed-on-disk subject-matched local photo as final fallback so images never fail across fresh Chrome windows
     if (!isLogoOrAvatar && (type === 'product' || type === 'rfq' || type === 'category' || Boolean(productId || productTitle))) {
       const subjectText = `${productId || ''} ${productTitle || ''} ${category || ''} ${alt || ''}`.toLowerCase();
-      let verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
+      const AGRO_PRODUCE_RX =
+        /\b(potato|potatoes|sweet\s*potato|vegetables?|produce|iqf|frozen\s*(?:food|veg|vegetable|vegetables|potato|potatoes|fruit|fruits|fries)|french\s*fries|onion|onions|tomato|tomatoes|carrot|carrots|ginger|garlic|mango|banana|apple|orange|lemon|citrus|pulses?|lentils?|chickpeas?|beans?|peas?|yam|cassava|mushroom|cashew|wheat|soybean|coffee|sugar|agro|agricult|food|corn|maize|nuts?|fruits?|seeds?|tea|cocoa|bamboo|jam|broccoli|avocado)\b/;
+      const EXPLICIT_MACHINERY_RX =
+        /\b(machin|cnc|weld|excavator|pump|valve|motor|compressor|tractor|crane|generator|genset|turbine|peeler|slicer|harvester|production\s*line|processing\s*line)\b/;
+      let verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
       if (/vanilla|pod|bean|extract|spice/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/auto-bourbon-gourmet-black-vanilla-beans-9fffd39ebbd3.jpg';
       } else if (/kettle|teapot|coffee\s*maker/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/trade-heaven-hotel-guest-electric-water-kettle-30c6e33b021e.webp';
+      } else if (/sunflower|cooking\s*oil|edible\s*oil|olive\s*oil|palm\s*oil|coconut\s*oil|biodiesel/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp';
+      } else if (/shrimp|seafood|fish|lobster|crab|salmon|prawn/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg';
+      } else if (/rice|basmati|grain|flour/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp';
+      } else if (AGRO_PRODUCE_RX.test(subjectText) && !EXPLICIT_MACHINERY_RX.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-agriculture-agro.jpg';
       } else if (/patio\s*door|french.*door|hurricane.*door|door|window|brick|rebar|cement|concrete|construction|building|tile|marble|granite|glass|pipe|paper|wood|timber|chipper/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-building-construction.jpg';
       } else if (/pool|swim|spa|gunite|earthwork/.test(subjectText)) {
@@ -478,17 +490,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/auto-altona-oil-refinery-2-9a5e8d9f9e05.jpg';
       } else if (/(?:solar|battery|lithium|\bess\b|renewable\s*energy|clean\s*energy|inverter|photovoltaic|solar\s*panel|monocryst|\bpv\b)/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-renewable-solar.jpg';
-      } else if (/sunflower|cooking\s*oil|edible\s*oil|biodiesel/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/cat-bulk-export-refined-sunflower-oil-in-60d356e150b6.webp';
-      } else if (/shrimp|seafood|fish|lobster|crab|salmon|prawn/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-high-quality-frozen-vannamei-shrimp--c9baf33d336a.jpg';
       } else if (
         /\b(automotive|vehicle|sedan|suv|motorsport|tire|tyre|brake)\b/.test(subjectText) &&
         !/\b(pool|excavation|sewer|clearing|vegetable|slicing|aggregate|gravel|lounger|conveyor|scraper)\b/.test(subjectText)
       ) {
         verifiedRealFallback = '/assets/uploads/category-automotive-ev.jpg';
-      } else if (/machin|cnc|weld|excavator|industrial|equipment|pump|valve|motor|compressor|tractor|crane|generator|genset|turbine/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
       } else if (/textile|apparel|fabric|garment|cotton|silk|yarn|saree|leather|clothing|shirt|jacket|denim|embroid/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-textiles-garments.jpg';
       } else if (/semiconductor|microchip|silicon|pcb|circuit|electronic|chip|led|cable|sensor|server/.test(subjectText)) {
@@ -497,25 +503,23 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         verifiedRealFallback = '/assets/uploads/category-chemicals-polymers.jpg';
       } else if (/glove|medical|surgical|pharma|hospital|mask|syringe|diagnostic|mri|health/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/category-medical-diagnostics.jpg';
-      } else if (/rice|basmati|grain|flour/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/auto-indian-basmati-rice-1121-extra-long--b9611999a625.webp';
-      } else if (/cashew|wheat|soybean|coffee|sugar|agro|agricult|food|corn|maize|nut|fruit|seed|tea|cocoa|bamboo|jam/.test(subjectText)) {
-        verifiedRealFallback = '/assets/uploads/category-agriculture-agro.jpg';
       } else if (/steel|metal|alumin|copper|iron|alloy|coil|wire|scrap|ingot|cathode|zinc|nickel/.test(subjectText)) {
         verifiedRealFallback = '/assets/uploads/trade-heaven-electrolytic-copper-cathodes-grade-a-65785f901945.webp';
+      } else if (EXPLICIT_MACHINERY_RX.test(subjectText) || /\b(industrial|equipment)\b/.test(subjectText)) {
+        verifiedRealFallback = '/assets/uploads/category-machinery-industrial.jpg';
       }
       if (verifiedRealFallback && !list.includes(verifiedRealFallback)) {
         list.push(verifiedRealFallback);
       }
 
       // Append Vite-bundled guaranteed fallback so even if remote /assets/uploads/ is absent, cards NEVER drop to empty <Package /> icons
-      let bundledFallback: string = bundledFactoryMachinery;
-      if (/rice|basmati|grain|wheat|cashew|soy|agro|food|sugar|spice|vanilla|jam|tea|cocoa|bamboo|oil/.test(subjectText)) {
+      let bundledFallback: string = bundledHeroLogistics;
+      if (AGRO_PRODUCE_RX.test(subjectText) || /rice|basmati|grain|wheat|cashew|soy|agro|food|sugar|spice|vanilla|jam|tea|cocoa|bamboo|edible\s*oil|cooking\s*oil|sunflower/.test(subjectText)) {
         bundledFallback = bundledBulkAgri;
       } else if (/\bcoal\b|anthracite|coking|mineral|jade|metal|steel|copper/.test(subjectText)) {
         bundledFallback = bundledCoalMineral;
-      } else if (/logistics|ship|port|cargo|diesel|fuel|solar|pool|resort|building/.test(subjectText)) {
-        bundledFallback = bundledHeroLogistics;
+      } else if (EXPLICIT_MACHINERY_RX.test(subjectText)) {
+        bundledFallback = bundledFactoryMachinery;
       }
       if (bundledFallback && !list.includes(bundledFallback)) {
         list.push(bundledFallback);

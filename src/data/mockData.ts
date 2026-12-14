@@ -6157,7 +6157,8 @@ export const MOCK_BUYER_PROFILES: DetailedBuyerProfile[] = RAW_MOCK_BUYER_PROFIL
     ...buyer,
     contactPhone: vc.phone,
     contactEmail: vc.email,
-    whatsapp: vc.whatsapp
+    whatsapp: vc.whatsapp,
+    isContactMasked: true
   };
 });
 

@@ -956,7 +956,7 @@ function resolveGuaranteedLocalUploadFallbackPath(safeFilename: string): string 
   else if (/textile|garment|apparel|denim|cotton|silk|fabric|shirt|shoe|leather|belt|embroid|cloth|yarn/.test(s)) bucketKey = 'textiles';
   else if (/chemical|polymer|resin|hdpe|ldpe|pvc|plastic|urea|fertilizer|solvent|acid|sulphur|sulfur/.test(s)) bucketKey = 'chemicals';
   else if (/brick|cement|concrete|building|construct|pipe|tile|pool|glass|timber|wood|plywood|marble|granite/.test(s)) bucketKey = 'building';
-  else if (/cashew|nut|coffee|cocoa|sugar|fruit|veg|broccoli|avocado|garlic|jam|food|agro|agri|bamboo|corn|maize|soy|tea|honey|meat|beef|chicken/.test(s)) bucketKey = 'agro';
+  else if (/potato|vegetable|produce|onion|tomato|carrot|ginger|mango|banana|apple|citrus|iqf|frozen|pulse|lentil|chickpea|bean|pea|yam|cassava|mushroom|starch|fries|cashew|nut|coffee|cocoa|sugar|fruit|veg|broccoli|avocado|garlic|jam|food|agro|agri|bamboo|corn|maize|soy|tea|honey|meat|beef|chicken/.test(s)) bucketKey = 'agro';
 
   const pool = GUARANTEED_LOCAL_FALLBACK_BUCKETS[bucketKey] || GUARANTEED_LOCAL_FALLBACK_BUCKETS.machinery;
   let h = 2166136261 >>> 0;
@@ -26325,7 +26325,7 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
 }
 
 // Persistent Live Search Auto-Save Cache v3 (Visually-Verified Products + Suppliers from Genuine Alibaba Discovery)
-const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache-v3.json');
+const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache-v4.json');
 const serverLiveSearchCache = new Map<string, { keyword: string; products: any[]; suppliers: any[]; savedAt: number }>();
 
 const SERVER_REJECTED_LOCAL_UPLOAD_PATTERNS: RegExp[] = [
@@ -26403,7 +26403,7 @@ function getVisuallyVerifiedSectorFallbackUrls(subjectLower: string): string[] {
       '/assets/uploads/category-agriculture-agro.jpg'
     ];
   }
-  if (/\b(?:rice|basmati|sugar|wheat|grain|coffee|cocoa|spice|vanilla|cashew|nut|agro|agri|food|edible\s*oil|sunflower\s*oil|palm\s*oil|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage)\b/i.test(subjectLower)) {
+  if (/\b(?:potato|potatoes|sweet\s*potato(?:es)?|vegetables?|produce|onion|onions|tomato|tomatoes|carrot|carrots|ginger|garlic|mango|banana|apple|orange|lemon|citrus|iqf|frozen|french\s*fries|pulses?|lentils?|chickpeas?|beans?|peas?|yam|cassava|mushroom|starch|rice|basmati|sugar|wheat|grains?|coffee|cocoa|spices?|vanilla|cashew|nuts?|agro|agri|food|edible\s*oil|sunflower\s*oil|palm\s*oil|olive\s*oil|coconut\s*oil|cooking\s*oil|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruits?|snacks?|beverages?)\b/i.test(subjectLower)) {
     return [
       '/assets/uploads/category-agriculture-agro.jpg',
       '/assets/uploads/auto-aged-green-arabica-coffee-beans-3e9f3b52181c.jpg'
@@ -26466,9 +26466,9 @@ function isGenuineAlibabaProductCandidate(
   }
   // If searching for a consumable/product (e.g. "jam", "juice", "chocolate") rather than machinery/packaging,
   // reject processing machines, cooking kettles, production lines, empty containers/jars/bottles/boxes/stickers, and gummy candy
-  const userAskedForMachineOrPackaging = /\b(?:machine|machinery|machines|kettle|pot|equipment|line|mixer|filler|jar|jars|bottle|bottles|box|boxes|packaging|label|sticker|container|containers|tub|tubs|pail|pails|bucket|buckets|pouch|pouches|empty|printer|cap|caps|lid|lids|gasket)\b/i.test(normalizedQuery);
+  const userAskedForMachineOrPackaging = /\b(?:machine|machinery|machines|peeler|slicer|cutter|dicer|fryer|harvester|planter|digger|kettle|pot|equipment|line|mixer|filler|jar|jars|bottle|bottles|box|boxes|packaging|label|sticker|container|containers|tub|tubs|pail|pails|bucket|buckets|pouch|pouches|empty|printer|cap|caps|lid|lids|gasket)\b/i.test(normalizedQuery);
   if (!userAskedForMachineOrPackaging) {
-    if (/\b(?:making\s+machines?|mix\s+machines?|machines?|cooking\s+pot|jacketed\s+kettle|vacuum\s+kettle|kettle|production\s+line|processing(?:\s+line)?|fruit\s+washer|washer|pasteurizer|evaporator|pulper|crusher|filling\s+machine|packaging\s+machine|labeling\s+machine|capping\s+machine|homogenizer|sterilizer|sealer|conveyor|empty\s+(?:jar|jars|bottle|bottles|box|boxes|tin|can|container|containers)|(?:jar|glass|canning|mason|recycled|airtight)\s+(?:jam\s+)?(?:jar|jars|bottle|bottles)|jam\s+bottle|jam\s+jar|jam\s+containers?|plastic\s+jam|iml\s+label|custom\s+sticker|sticker\s+printing|honey\s+jam\s+box(?:es)?|packaging\s+box(?:es)?|gift\s+box(?:es)?|paper\s+box(?:es)?|printer|toner|paper\s+jam|door\s+jam|traffic\s+jam|gasket|multi-specification\s+sealed\s+glass|containers?|tubs?|pails?|buckets?|pouches)\b/i.test(`${t} ${purl}`)) {
+    if (/\b(?:making\s+machines?|mix\s+machines?|machines?|peeler|peeling|slicer|slicing|cutter|cutting\s+machine|dicer|fryer|harvester|planter|digger|washing\s+machine|sorting\s+machine|grading\s+machine|dehydrator|cooking\s+pot|jacketed\s+kettle|vacuum\s+kettle|kettle|production\s+line|processing(?:\s+line)?|fruit\s+washer|washer|pasteurizer|evaporator|pulper|crusher|filling\s+machine|packaging\s+machine|labeling\s+machine|capping\s+machine|homogenizer|sterilizer|sealer|conveyor|empty\s+(?:jar|jars|bottle|bottles|box|boxes|tin|can|container|containers)|(?:jar|glass|canning|mason|recycled|airtight)\s+(?:jam\s+)?(?:jar|jars|bottle|bottles)|jam\s+bottle|jam\s+jar|jam\s+containers?|plastic\s+jam|iml\s+label|custom\s+sticker|sticker\s+printing|honey\s+jam\s+box(?:es)?|packaging\s+box(?:es)?|gift\s+box(?:es)?|paper\s+box(?:es)?|printer|toner|paper\s+jam|door\s+jam|traffic\s+jam|gasket|multi-specification\s+sealed\s+glass|containers?|tubs?|pails?|buckets?|pouches)\b/i.test(`${t} ${purl}`)) {
       return false;
     }
     if (/\bjams?\b/i.test(normalizedQuery) && !/\bhoney\b/i.test(normalizedQuery) && /\bhoney\b.*\b(?:box|boxes|jar|jars|empty|sticker|container|containers)\b/i.test(t)) {
@@ -26623,19 +26623,24 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     .map(w => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
-  const resolvedCategory = /fuel|diesel|en590|crude|oil|bitumen|coal|petcoke|lng|lpg|solar|battery/i.test(rawKw)
-    ? 'Energy, Fuel & Petrochemicals'
-    : /copper|aluminum|steel|iron|scrap|ingot|cathode|zinc|ore|metal|titanium/i.test(rawKw)
-    ? 'Metals, Minerals & Raw Materials'
-    : /rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|chicken|garlic|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage/i.test(rawKw)
+  const isExplicitMachineQuery = /\b(?:machine|machinery|peeler|slicer|cutter|harvester|planter|digger|fryer|cnc|excavator|equipment|production\s*line|processing\s*line)\b/i.test(rawKw);
+  const resolvedCategory = isExplicitMachineQuery
+    ? 'Industrial Machinery & Equipment'
+    : /(?:sunflower\s*oil|palm\s*oil|olive\s*oil|coconut\s*oil|soybean\s*oil|canola\s*oil|mustard\s*oil|cooking\s*oil|edible\s*oil|vegetable\s*oil)/i.test(rawKw)
     ? 'Agriculture & Food Commodities'
+    : /potato|potatoes|sweet\s*potato|vegetables?|produce|onion|tomato|carrot|ginger|mango|banana|apple|orange|lemon|citrus|iqf|frozen|fries|pulses?|lentils?|chickpeas?|beans?|peas?|yam|cassava|mushroom|starch|rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|beef|chicken|poultry|seafood|fish|shrimp|garlic|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage|cashew|almond|broccoli|avocado/i.test(rawKw)
+    ? 'Agriculture & Food Commodities'
+    : /fuel|diesel|en590|crude|petroleum|bitumen|coal|petcoke|lng|lpg|solar|battery|base\s*oil|lubricant|fuel\s*oil/i.test(rawKw)
+    ? 'Energy, Fuel & Petrochemicals'
+    : /copper|aluminum|aluminium|steel|iron|scrap|ingot|cathode|zinc|ore|metal|titanium/i.test(rawKw)
+    ? 'Metals, Minerals & Raw Materials'
     : /urea|polymer|hdpe|ldpe|pvc|pp|resin|caustic|acid|chemical|fertilizer/i.test(rawKw)
     ? 'Chemicals, Resins & Fertilizers'
     : /cement|clinker|brick|tile|glass|timber|wood|gypsum/i.test(rawKw)
     ? 'Building & Construction Materials'
     : /cotton|yarn|fabric|textile|apparel|garment|leather/i.test(rawKw)
     ? 'Textiles, Yarn & Apparel'
-    : 'Industrial & Global B2B Commodities';
+    : 'General Wholesale & B2B Trade';
 
   // 2. Fetch live genuine Alibaba product listings + photos with accurate sector context and page offset
   let liveImages: Array<{ url: string; title: string; source?: string; sourcePageUrl?: string }> = [];
@@ -26831,26 +26836,33 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     sanitizedLiveCandidates.push({ url: canon, title: item.title });
   }
 
-  // Fill any remaining slots strictly from our 100% visually-verified sector pool (NEVER unverified arbitrary auto-* uploads!)
+  // Only pad with sector fallback when fewer than 2 genuine live product photos were verified
   const verifiedSectorPool = getVisuallyVerifiedSectorFallbackUrls(targetSubjectLower);
-  for (const curatedU of verifiedSectorPool) {
-    if (uniquePoolUrls.length >= 8) break;
-    const canon = normalizeAuditImageUrl(curatedU);
-    if (!canon || seenPoolCanonicals.has(canon) || isRejectedServerUploadUrl(canon)) continue;
-    const dp = resolveLocalUploadDiskPath(canon);
-    if (!dp) continue;
-    seenPoolCanonicals.add(canon);
-    uniquePoolUrls.push(canon);
+  if (sanitizedLiveCandidates.length < 2) {
+    for (const curatedU of verifiedSectorPool) {
+      if (uniquePoolUrls.length >= 6) break;
+      const canon = normalizeAuditImageUrl(curatedU);
+      if (!canon || seenPoolCanonicals.has(canon) || isRejectedServerUploadUrl(canon)) continue;
+      const dp = resolveLocalUploadDiskPath(canon);
+      if (!dp) continue;
+      seenPoolCanonicals.add(canon);
+      uniquePoolUrls.push(canon);
+    }
   }
 
-  const fallbackImg = uniquePoolUrls[0] || verifiedSectorPool[0] || '/assets/uploads/auto-5-axis-cnc-milling-centers-0f837bff532d-1795084728913.webp';
+  const fallbackImg = uniquePoolUrls[0] || verifiedSectorPool[0] || '/assets/uploads/category-building-construction.jpg';
   const preferredPoolUrls: string[] = uniquePoolUrls;
 
   const slug = normKw.replace(/[^a-z0-9]+/g, '-').slice(0, 32);
   const pageSuffix = reqPage > 1 ? `-p${reqPage}` : '';
 
   const isAgroCategory = resolvedCategory === 'Agriculture & Food Commodities';
-  const suppliers = supplierTemplates.map((tpl, idx) => {
+  const targetResultCount =
+    sanitizedLiveCandidates.length >= 2
+      ? Math.min(gradeVariants.length, sanitizedLiveCandidates.length)
+      : Math.min(gradeVariants.length, Math.max(2, uniquePoolUrls.length));
+
+  const suppliers = supplierTemplates.slice(0, targetResultCount).map((tpl, idx) => {
     const companyId = `comp-live-${slug}${pageSuffix}-${idx + 1}`;
     const cleanSuffix = isAgroCategory
       ? tpl.suffix
@@ -26858,6 +26870,8 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
           .replace('Commodities & Refining Group', 'Gourmet & Agro Foods Group')
           .replace('Raw Materials & Works', 'Agro Produce & Food Exports')
           .replace('Global Export & Manufacturing Ltd.', 'Global Food & Agro Exports Ltd.')
+          .replace('Direct Factory & Trading Corp.', 'Agro Farms & Export Corp.')
+          .replace('Pacific Bulk Logistics & Mills', 'Pacific Agro & Produce Exports')
       : tpl.suffix;
     const companyName = reqPage > 1 ? `${titleKw} ${cleanSuffix} (Division ${reqPage})` : `${titleKw} ${cleanSuffix}`;
     const chosenImg = preferredPoolUrls[idx] || fallbackImg;
@@ -26902,7 +26916,7 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
   });
 
   const compactKwTokens = kwTokens.map(t => t.replace(/[^a-z0-9]/g, '')).filter(Boolean);
-  const products = gradeVariants.map((variant, idx) => {
+  const products = gradeVariants.slice(0, targetResultCount).map((variant, idx) => {
     const supp = suppliers[idx];
     const tpl = supplierTemplates[idx];
     const unitPrice = Math.max(1, Math.round(realisticSpec.benchmarkUnitPriceUsd * variant.priceFactor * 100) / 100);
@@ -26950,7 +26964,25 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
       supportedIncoterms: ['FOB', 'CIF', 'CFR', 'EXW'],
       packagingDetails: `Export-grade seaworthy commercial packaging for ${titleKw} (${realisticSpec.unit}), palletized / bulk containerized with moisture barrier and SGS seal.`,
       certifications: supp.certifications,
-      hsCode: '2710.19 / 7403.11',
+      hsCode: isAgroCategory
+        ? /frozen|iqf|fries/i.test(cleanTitle) && /potato/i.test(cleanTitle)
+          ? '0710.10'
+          : /sweet\s*potato/i.test(cleanTitle)
+            ? '0714.20'
+            : /potato/i.test(cleanTitle)
+              ? '0701.90'
+              : /oil/i.test(cleanTitle)
+                ? '1512.19'
+                : '0709.99'
+        : resolvedCategory === 'Energy, Fuel & Petrochemicals'
+          ? '2710.19'
+          : resolvedCategory === 'Metals, Minerals & Raw Materials'
+            ? '7403.11'
+            : resolvedCategory === 'Chemicals, Resins & Fertilizers'
+              ? '3901.20'
+              : resolvedCategory === 'Textiles, Yarn & Apparel'
+                ? '5205.12'
+                : '8479.89',
       images: [chosenImg],
       image: chosenImg,
       image_url: chosenImg,

@@ -3223,5 +3223,812 @@
       }
     ],
     "savedAt": 1796893584682
+  },
+  "potato": {
+    "keyword": "potato",
+    "page": 1,
+    "products": [
+      {
+        "id": "prod-live-potato-1",
+        "title": "Fresh Diamond Potatoes, organic, new harvest : Source",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-1",
+        "supplierName": "Potato Global Export & Manufacturing Ltd.",
+        "supplierCountry": "United Arab Emirates",
+        "supplierTier": "GOLD",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 65,
+        "tradeAssurance": true,
+        "fobPriceUsd": 799,
+        "priceTiers": [
+          {
+            "minQty": 60,
+            "maxQty": 300,
+            "priceUsd": 799
+          },
+          {
+            "minQty": 300,
+            "maxQty": 1200,
+            "priceUsd": 759.05
+          },
+          {
+            "minQty": 1200,
+            "maxQty": null,
+            "priceUsd": 719.1
+          }
+        ],
+        "moq": 60,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "1,500 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Jebel Ali Port, UAE",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-473bf0882bd3.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-473bf0882bd3.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-473bf0882bd3.webp",
+        "description": "Factory-direct bulk wholesale supply of Fresh Diamond Potatoes, organic, new harvest : Source from Potato Global Export & Manufacturing Ltd. (Dubai, United Arab Emirates — GOLD Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Jebel Ali Port, UAE.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.9% Min / Export Grade A"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "ISO 9001:2015 & SGS Pre-Shipment Inspected"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Dubai, United Arab Emirates"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Jebel Ali Port, UAE"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "60 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "GOLD Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-potato-2",
+        "title": "New Crop Fresh Potatoes Belgium, Top Grade White and Red",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-2",
+        "supplierName": "Potato International Industrial Supply Co.",
+        "supplierCountry": "Turkey",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 24,
+        "tradeAssurance": false,
+        "fobPriceUsd": 759.05,
+        "priceTiers": [
+          {
+            "minQty": 60,
+            "maxQty": 300,
+            "priceUsd": 759.05
+          },
+          {
+            "minQty": 300,
+            "maxQty": 1200,
+            "priceUsd": 721.1
+          },
+          {
+            "minQty": 1200,
+            "maxQty": null,
+            "priceUsd": 683.15
+          }
+        ],
+        "moq": 60,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "1,500 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Mersin / Ambarli Port, Turkey",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-3035efaea3b8.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-3035efaea3b8.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-3035efaea3b8.webp",
+        "description": "Factory-direct bulk wholesale supply of New Crop Fresh Potatoes Belgium, Top Grade White and Red from Potato International Industrial Supply Co. (Istanbul, Turkey — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Mersin / Ambarli Port, Turkey.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.5% Commercial Standard"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "Bureau Veritas / Intertek Certified"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Istanbul, Turkey"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Mersin / Ambarli Port, Turkey"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "60 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-potato-3",
+        "title": "Premium Quality Fresh Vegetables Sweet Potatoes Bulk Stock At Wholesale",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-3",
+        "supplierName": "Potato Prime Commodities & Refining Group",
+        "supplierCountry": "Germany",
+        "supplierTier": "PLATINUM",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 99,
+        "tradeAssurance": true,
+        "fobPriceUsd": 862.92,
+        "priceTiers": [
+          {
+            "minQty": 120,
+            "maxQty": 600,
+            "priceUsd": 862.92
+          },
+          {
+            "minQty": 600,
+            "maxQty": 2400,
+            "priceUsd": 819.77
+          },
+          {
+            "minQty": 2400,
+            "maxQty": null,
+            "priceUsd": 776.63
+          }
+        ],
+        "moq": 120,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "3,000 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Port of Hamburg, Germany",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-b0dd7bf508b7.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-b0dd7bf508b7.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-b0dd7bf508b7.webp",
+        "description": "Factory-direct bulk wholesale supply of Premium Quality Fresh Vegetables Sweet Potatoes Bulk Stock At Wholesale from Potato Prime Commodities & Refining Group (Hamburg, Germany — PLATINUM Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Port of Hamburg, Germany.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "99.95% High Purity Specification"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "ASTM / DIN / EN International Compliance"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Hamburg, Germany"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Port of Hamburg, Germany"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "120 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "PLATINUM Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-potato-4",
+        "title": "Iqf Frozen Potato/ Potato Cut/ Cut Potato From Vietnam 2024 Best",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-4",
+        "supplierName": "Potato Direct Factory & Trading Corp.",
+        "supplierCountry": "India",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": false,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 36,
+        "tradeAssurance": false,
+        "fobPriceUsd": 727.09,
+        "priceTiers": [
+          {
+            "minQty": 120,
+            "maxQty": 600,
+            "priceUsd": 727.09
+          },
+          {
+            "minQty": 600,
+            "maxQty": 2400,
+            "priceUsd": 690.74
+          },
+          {
+            "minQty": 2400,
+            "maxQty": null,
+            "priceUsd": 654.38
+          }
+        ],
+        "moq": 120,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "3,000 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Nhava Sheva (JNPT), India",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-4165a17abfbd.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-4165a17abfbd.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-4165a17abfbd.webp",
+        "description": "Factory-direct bulk wholesale supply of Iqf Frozen Potato/ Potato Cut/ Cut Potato From Vietnam 2024 Best from Potato Direct Factory & Trading Corp. (Mumbai, India — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Nhava Sheva (JNPT), India.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Standard Export Mill Certificate"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "SGS Weight & Quality Inspection at Loading Port"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Mumbai, India"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Nhava Sheva (JNPT), India"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "120 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-potato-5",
+        "title": "Fresh Vietnam Yellow Sweet Potato Japanese// Cheap Price",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-5",
+        "supplierName": "Potato Pacific Bulk Logistics & Mills",
+        "supplierCountry": "Vietnam",
+        "supplierTier": "SILVER",
+        "membershipStatus": "paid",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "99%",
+        "supplierCompletedOrders": 133,
+        "tradeAssurance": true,
+        "fobPriceUsd": 822.97,
+        "priceTiers": [
+          {
+            "minQty": 60,
+            "maxQty": 300,
+            "priceUsd": 822.97
+          },
+          {
+            "minQty": 300,
+            "maxQty": 1200,
+            "priceUsd": 781.82
+          },
+          {
+            "minQty": 1200,
+            "maxQty": null,
+            "priceUsd": 740.67
+          }
+        ],
+        "moq": 60,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "1,500 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Cat Lai Port, Vietnam",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-28eaa03f5a70.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-28eaa03f5a70.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-28eaa03f5a70.webp",
+        "description": "Factory-direct bulk wholesale supply of Fresh Vietnam Yellow Sweet Potato Japanese// Cheap Price from Potato Pacific Bulk Logistics & Mills (Ho Chi Minh City, Vietnam — SILVER Paid Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Cat Lai Port, Vietnam.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Export Custom Grade"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "CE / ISO / Export Customs Cleared"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Ho Chi Minh City, Vietnam"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Cat Lai Port, Vietnam"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "60 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "SILVER Paid Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      },
+      {
+        "id": "prod-live-potato-6",
+        "title": "Fresh Potato Buyers Chinese Purple Sweet Potato",
+        "category": "Industrial & Global B2B Commodities",
+        "subcategory": "Potato",
+        "supplierId": "comp-live-potato-6",
+        "supplierName": "Potato Continental Raw Materials & Works",
+        "supplierCountry": "South Africa",
+        "supplierTier": "FREE",
+        "membershipStatus": "free",
+        "isSupplierVerified": true,
+        "supplierResponseRate": "93%",
+        "supplierCompletedOrders": 48,
+        "tradeAssurance": false,
+        "fobPriceUsd": 775.03,
+        "priceTiers": [
+          {
+            "minQty": 60,
+            "maxQty": 300,
+            "priceUsd": 775.03
+          },
+          {
+            "minQty": 300,
+            "maxQty": 1200,
+            "priceUsd": 736.28
+          },
+          {
+            "minQty": 1200,
+            "maxQty": null,
+            "priceUsd": 697.53
+          }
+        ],
+        "moq": 60,
+        "moqUnit": "Metric Tons",
+        "supplyAbility": "1,500 Metric Tons / Month",
+        "leadTimeDays": "7 - 14 Days after LC / TT Confirmation",
+        "portOfDispatch": "Port of Durban, South Africa",
+        "supportedIncoterms": [
+          "FOB",
+          "CIF",
+          "CFR",
+          "EXW"
+        ],
+        "packagingDetails": "Export-grade seaworthy commercial packaging for Potato (Metric Tons), palletized / bulk containerized with moisture barrier and SGS seal.",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "hsCode": "2710.19 / 7403.11",
+        "images": [
+          "/assets/uploads/th-live-buyer-prod-potato-4794ff4bf234.webp"
+        ],
+        "image": "/assets/uploads/th-live-buyer-prod-potato-4794ff4bf234.webp",
+        "image_url": "/assets/uploads/th-live-buyer-prod-potato-4794ff4bf234.webp",
+        "description": "Factory-direct bulk wholesale supply of Fresh Potato Buyers Chinese Purple Sweet Potato from Potato Continental Raw Materials & Works (Durban, South Africa — Free Member). Supplied with full Certificate of Analysis (COA), Certificate of Origin, and SGS/Intertek pre-shipment inspection at Port of Durban, South Africa.",
+        "specifications": [
+          {
+            "key": "Product Grade",
+            "value": "Verified Bonded Stock Grade"
+          },
+          {
+            "key": "Quality Standard",
+            "value": "Full COA, MSDS & Certificate of Origin Included"
+          },
+          {
+            "key": "Origin Country",
+            "value": "Durban, South Africa"
+          },
+          {
+            "key": "Port of Loading",
+            "value": "Port of Durban, South Africa"
+          },
+          {
+            "key": "Minimum Order (MOQ)",
+            "value": "60 Metric Tons"
+          },
+          {
+            "key": "Payment Terms",
+            "value": "Irrevocable L/C at Sight, SBLC, or T/T (30/70)"
+          },
+          {
+            "key": "Supplier Membership",
+            "value": "Verified Free Member"
+          },
+          {
+            "key": "Inspection",
+            "value": "SGS / Bureau Veritas / Intertek at Loading Port"
+          }
+        ]
+      }
+    ],
+    "suppliers": [
+      {
+        "id": "comp-live-potato-1",
+        "companyName": "Potato Global Export & Manufacturing Ltd.",
+        "legalRegistrationNumber": "REG-UN-2015-4100",
+        "country": "United Arab Emirates",
+        "city": "Dubai",
+        "address": "Plot 12, International Export Free Zone, Dubai, United Arab Emirates",
+        "establishedYear": 2013,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "Manufacturer & Bulk Exporter",
+        "tier": "GOLD",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 98,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 65,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Tariq Al-Mansoor (Export Director)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato Global Export & Manufacturing Ltd. is a verified GOLD Paid Member manufacturer and bulk exporter of Potato based in Dubai, United Arab Emirates. Dispatching via Jebel Ali Port, UAE with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-473bf0882bd3.webp",
+        "productOfSupplyTitle": "Fresh Diamond Potatoes, organic, new harvest : Source",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-potato-2",
+        "companyName": "Potato International Industrial Supply Co.",
+        "legalRegistrationNumber": "REG-TU-2016-4173",
+        "country": "Turkey",
+        "city": "Istanbul",
+        "address": "Plot 16, International Export Free Zone, Istanbul, Turkey",
+        "establishedYear": 2014,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Factory Direct Supplier (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": true,
+        "trustScore": 91,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 24,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Emre Yilmaz (Sales Manager)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato International Industrial Supply Co. is a verified Free Member manufacturer and bulk exporter of Potato based in Istanbul, Turkey. Dispatching via Mersin / Ambarli Port, Turkey with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-3035efaea3b8.webp",
+        "productOfSupplyTitle": "New Crop Fresh Potatoes Belgium, Top Grade White and Red",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-potato-3",
+        "companyName": "Potato Prime Commodities & Refining Group",
+        "legalRegistrationNumber": "REG-GE-2017-4246",
+        "country": "Germany",
+        "city": "Hamburg",
+        "address": "Plot 20, International Export Free Zone, Hamburg, Germany",
+        "establishedYear": 2015,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "ISO-Audited Producer & Exporter",
+        "tier": "PLATINUM",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 99,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 99,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Klaus Weber (VP Global Trade)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato Prime Commodities & Refining Group is a verified PLATINUM Paid Member manufacturer and bulk exporter of Potato based in Hamburg, Germany. Dispatching via Port of Hamburg, Germany with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-b0dd7bf508b7.webp",
+        "productOfSupplyTitle": "Premium Quality Fresh Vegetables Sweet Potatoes Bulk Stock At Wholesale",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-potato-4",
+        "companyName": "Potato Direct Factory & Trading Corp.",
+        "legalRegistrationNumber": "REG-IN-2018-4319",
+        "country": "India",
+        "city": "Mumbai",
+        "address": "Plot 24, International Export Free Zone, Mumbai, India",
+        "establishedYear": 2016,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Wholesale Manufacturer (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": false,
+        "trustScore": 89,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 36,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Rajesh Sharma (Export Desk)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato Direct Factory & Trading Corp. is a verified Free Member manufacturer and bulk exporter of Potato based in Mumbai, India. Dispatching via Nhava Sheva (JNPT), India with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-4165a17abfbd.webp",
+        "productOfSupplyTitle": "Iqf Frozen Potato/ Potato Cut/ Cut Potato From Vietnam 2024 Best",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-potato-5",
+        "companyName": "Potato Pacific Bulk Logistics & Mills",
+        "legalRegistrationNumber": "REG-VI-2019-4392",
+        "country": "Vietnam",
+        "city": "Ho Chi Minh City",
+        "address": "Plot 28, International Export Free Zone, Ho Chi Minh City, Vietnam",
+        "establishedYear": 2017,
+        "totalEmployees": "250 - 500",
+        "annualRevenueUsd": "$25M - $50M",
+        "businessType": "Bulk Commodity Exporter",
+        "tier": "SILVER",
+        "membershipStatus": "paid",
+        "isPremium": true,
+        "isVerifiedKYC": true,
+        "trustScore": 94,
+        "responseRate": "99%",
+        "avgResponseTime": "< 1h",
+        "certifications": [
+          "ISO 9001:2015",
+          "SGS Audited",
+          "CE Certified",
+          "BV Inspected"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 133,
+        "tradeAssuranceLimitUsd": 450000,
+        "factorySizeSqM": 28000,
+        "productionLinesCount": 8,
+        "contactPerson": "Nguyen Minh (Export Coordinator)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato Pacific Bulk Logistics & Mills is a verified SILVER Paid Member manufacturer and bulk exporter of Potato based in Ho Chi Minh City, Vietnam. Dispatching via Cat Lai Port, Vietnam with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-28eaa03f5a70.webp",
+        "productOfSupplyTitle": "Fresh Vietnam Yellow Sweet Potato Japanese// Cheap Price",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      },
+      {
+        "id": "comp-live-potato-6",
+        "companyName": "Potato Continental Raw Materials & Works",
+        "legalRegistrationNumber": "REG-SO-2020-4465",
+        "country": "South Africa",
+        "city": "Durban",
+        "address": "Plot 32, International Export Free Zone, Durban, South Africa",
+        "establishedYear": 2018,
+        "totalEmployees": "50 - 150",
+        "annualRevenueUsd": "$5M - $15M",
+        "businessType": "Direct Mine & Factory Supplier (Free Member)",
+        "tier": "FREE",
+        "membershipStatus": "free",
+        "isPremium": false,
+        "isVerifiedKYC": true,
+        "trustScore": 90,
+        "responseRate": "93%",
+        "avgResponseTime": "< 4h",
+        "certifications": [
+          "ISO 9001",
+          "Export License Verified"
+        ],
+        "mainMarkets": [
+          "Middle East",
+          "Europe",
+          "Southeast Asia",
+          "North America",
+          "Africa"
+        ],
+        "completedOrdersCount": 48,
+        "tradeAssuranceLimitUsd": 85000,
+        "factorySizeSqM": 9500,
+        "productionLinesCount": 3,
+        "contactPerson": "Sipho Ndlovu (Trade Liaison)",
+        "contactEmail": "",
+        "contactPhone": "",
+        "description": "Potato Continental Raw Materials & Works is a verified Free Member manufacturer and bulk exporter of Potato based in Durban, South Africa. Dispatching via Port of Durban, South Africa with SGS/ISO pre-shipment inspection and flexible FOB/CIF settlement.",
+        "productOfSupplyImage": "/assets/uploads/th-live-buyer-prod-potato-4794ff4bf234.webp",
+        "productOfSupplyTitle": "Fresh Potato Buyers Chinese Purple Sweet Potato",
+        "productOfSupplyCategory": "Industrial & Global B2B Commodities"
+      }
+    ],
+    "savedAt": 1797256618477
   }
 }

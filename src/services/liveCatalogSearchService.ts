@@ -46,7 +46,7 @@ const CURATED_DISK_COMMODITY_IMAGES: Array<{ pattern: RegExp; urls: readonly str
     urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.jam_spreads
   },
   {
-    pattern: /\b(?:rice|basmati|sugar|wheat|grain|coffee|cocoa|spice|vanilla|cashew|nut|agro|agri|food|honey|sauce|juice|fruit|chocolate|snack|butter|cheese|milk)\b/i,
+    pattern: /\b(?:potato|potatoes|sweet\s*potato(?:es)?|vegetables?|produce|iqf|frozen\s*(?:food|veg|vegetable|vegetables|potato|potatoes|fruit|fruits|fries)|french\s*fries|onion|onions|tomato|tomatoes|carrot|carrots|ginger|garlic|mango|banana|apple|citrus|pulses?|lentils?|chickpeas?|beans?|peas?|yam|cassava|mushroom|rice|basmati|sugar|wheat|grains?|coffee|cocoa|spices?|vanilla|cashew|nuts?|agro|agri|food|honey|sauce|juice|fruits?|chocolate|snacks?|butter|cheese|milk|sunflower\s*oil|palm\s*oil|olive\s*oil|edible\s*oil|cooking\s*oil|coconut\s*oil)\b/i,
     urls: VISUALLY_VERIFIED_BUYER_IMAGE_POOLS.agro_food
   },
   {
@@ -214,9 +214,9 @@ function pickFallbackCatalogImage(hint: string, index: number, usedImages?: Set<
   return chosenFallback;
 }
 
-const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v7';
-const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v6';
-const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v4';
+const SEARCH_BUNDLE_STORAGE_KEY = 'tradeheaven_saved_search_cache_v8';
+const SAVED_PRODUCTS_STORAGE_KEY = 'tradeheaven_live_saved_products_v7';
+const SAVED_SUPPLIERS_STORAGE_KEY = 'tradeheaven_live_saved_suppliers_v5';
 
 export interface SavedSearchBundle {
   keyword: string;
@@ -260,11 +260,14 @@ function hydrateFromLocalStorage(): void {
     localStorage.removeItem('tradeheaven_saved_search_cache_v4');
     localStorage.removeItem('tradeheaven_saved_search_cache_v5');
     localStorage.removeItem('tradeheaven_saved_search_cache_v6');
+    localStorage.removeItem('tradeheaven_saved_search_cache_v7');
     localStorage.removeItem('tradeheaven_live_saved_products_v3');
     localStorage.removeItem('tradeheaven_live_saved_products_v4');
     localStorage.removeItem('tradeheaven_live_saved_products_v5');
+    localStorage.removeItem('tradeheaven_live_saved_products_v6');
     localStorage.removeItem('tradeheaven_live_saved_suppliers_v2');
     localStorage.removeItem('tradeheaven_live_saved_suppliers_v3');
+    localStorage.removeItem('tradeheaven_live_saved_suppliers_v4');
   } catch {}
   try {
     const rawBundles = localStorage.getItem(SEARCH_BUNDLE_STORAGE_KEY);
@@ -357,14 +360,27 @@ function toTitleCase(input: string): string {
 
 function inferB2bCategoryAndSubcategory(keyword: string): { category: string; subCategory: string; hsCode: string } {
   const lower = keyword.toLowerCase();
+  if (/(sunflower\s*oil|edible\s*oil|cooking\s*oil|palm\s*oil|olive\s*oil|coconut\s*oil|soybean\s*oil|mustard\s*oil|canola\s*oil|vegetable\s*oil)/i.test(lower)) {
+    return { category: 'Agriculture & Food', subCategory: 'Refined & Crude Edible Oils', hsCode: '1512.19' };
+  }
+  if (/(potato|potatoes|sweet\s*potato)/i.test(lower) && !/(machine|machinery|peeler|slicer|harvester|planter|fryer)/i.test(lower)) {
+    const hs = /frozen|iqf|fries/i.test(lower)
+      ? '0710.10'
+      : /sweet\s*potato/i.test(lower)
+        ? '0714.20'
+        : /flake|starch|powder|dehydrat/i.test(lower)
+          ? '1105.20'
+          : '0701.90';
+    return { category: 'Agriculture & Food', subCategory: 'Fresh & Frozen Produce', hsCode: hs };
+  }
   if (/(diesel|en590|jet\s*a1|fuel|crude|petroleum|bitumen|lpg|lng|gasoline|mazut|base\s*oil|lubricant|coal|coke)/i.test(lower)) {
     return { category: 'Energy & Petroleum', subCategory: 'Refined Fuels & Petrochemicals', hsCode: '2710.19' };
   }
   if (/(copper|aluminum|aluminium|steel|iron|zinc|nickel|cathode|ingot|scrap|ore|metal|gold|silver|lithium|cobalt)/i.test(lower)) {
     return { category: 'Metals & Minerals', subCategory: 'Non-Ferrous & Industrial Metals', hsCode: '7403.11' };
   }
-  if (/(rice|wheat|corn|maize|sugar|icumsa|soybean|sunflower|edible\s*oil|palm\s*oil|olive\s*oil|coffee|cocoa|cashew|almond|spice|pepper|cardamom|tea|beef|chicken|poultry|seafood|fish|mango|fruit|garlic|onion|ginger|grain|flour|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|confectionery|bakery|snack)/i.test(lower)) {
-    return { category: 'Agriculture & Food', subCategory: 'Bulk Agro Commodities & Food', hsCode: '2007.99' };
+  if (/(vegetables?|produce|iqf|frozen|tomato|tomatoes|carrot|carrots|onion|onions|garlic|ginger|chilli|chili|turmeric|banana|apple|orange|lemon|citrus|mango|pineapple|pomegranate|grape|berry|berries|dates?|cabbage|cauliflower|spinach|okra|cucumber|pumpkin|yam|cassava|mushroom|pulses?|lentils?|chickpeas?|peas?|beans?|rice|wheat|corn|maize|sugar|icumsa|soybean|coffee|cocoa|cashew|almond|spice|pepper|cardamom|tea|beef|chicken|poultry|seafood|fish|shrimp|fruit|grain|flour|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|confectionery|bakery|snack|broccoli|avocado)/i.test(lower) && !/(machine|machinery|peeler|slicer|harvester|equipment|line)/i.test(lower)) {
+    return { category: 'Agriculture & Food', subCategory: 'Bulk Agro Commodities & Food', hsCode: '0709.99' };
   }
   if (/(solar|panel|inverter|battery|generator|genset|transformer|cable|wire|led|pcb|semiconductor|electronic|motor|turbine)/i.test(lower)) {
     return { category: 'Electrical & Renewable Energy', subCategory: 'Power Systems & Solar Equipment', hsCode: '8541.43' };
@@ -375,10 +391,10 @@ function inferB2bCategoryAndSubcategory(keyword: string): { category: string; su
   if (/(cotton|yarn|fabric|textile|apparel|garment|leather|belt|jacket|shoe|footwear|denim|polyester)/i.test(lower)) {
     return { category: 'Textiles, Apparel & Leather', subCategory: 'Commercial Fabrics & Finished Goods', hsCode: '5205.12' };
   }
-  if (/(excavator|tractor|loader|bulldozer|forklift|crane|truck|trailer|tire|tyre|auto|engine|brake|bearing)/i.test(lower)) {
-    return { category: 'Heavy Machinery & Automotive', subCategory: 'Construction & Fleet Equipment', hsCode: '8429.52' };
+  if (/(excavator|tractor|loader|bulldozer|forklift|crane|truck|trailer|tire|tyre|auto|engine|brake|bearing|machine|machinery|cnc|peeler|slicer|harvester|production\s*line)/i.test(lower)) {
+    return { category: 'Industrial Machinery & Equipment', subCategory: 'Commercial & Heavy Machinery', hsCode: '8479.89' };
   }
-  return { category: 'Industrial Machinery & Equipment', subCategory: 'Commercial Manufacturing & Wholesale', hsCode: '8479.89' };
+  return { category: 'General Wholesale & Trade', subCategory: 'Verified B2B Bulk Commodities', hsCode: '9999.00' };
 }
 
 interface ExporterHubTemplate {
