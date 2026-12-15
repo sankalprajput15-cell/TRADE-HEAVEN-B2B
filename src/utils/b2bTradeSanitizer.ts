@@ -63,7 +63,7 @@ const SPARES_OR_PARTS_REGEX = /\b(spares?|spare\s*parts?|parts?|attachments?|buc
 const SCRAP_REGEX = /\b(scrap|waste|recycl(?:ed|ing)|offcuts?|shredded|ubc|hms\s*1|elmo|meatball|e-?waste|used\s*steel\s*rail)\b/i;
 
 const HEAVY_EQUIPMENT_REGEX =
-  /\b(excavator|bulldozer|wheel\s*loader|backhoe|motor\s*grader|tower\s*crane|mobile\s*crane|crawler\s*crane|drilling\s*rig|concrete\s*pump|dump\s*truck|cargo\s*truck|combine\s*harvester|agricultural\s*harvester|farm\s*tractor|tractor|forklift|diesel\s*generator|generator\s*set|genset|cnc\s*machin(?:e|ing|ery)|injection\s*molding|packaging\s*machine|printing\s*machine|laser\s*cutting|weaving\s*loom|industrial\s*boiler|industrial\s*chiller|elevator|escalator)\b/i;
+  /\b(excavator|bulldozer|wheel\s*loader|backhoe|motor\s*grader|tower\s*crane|mobile\s*crane|crawler\s*crane|drilling\s*rig|concrete\s*pump|dump\s*truck|cargo\s*truck|combine\s*harvester|agricultural\s*harvester|farm\s*tractor|tractor|forklift|diesel\s*generator|generator\s*set|genset|cnc\s*machin(?:e|ing|ery)|injection\s*molding|packaging\s*machine|printing\s*machine|refinery\s*machin(?:e|ery)|oil\s*press\s*machin(?:e|ery)|extraction\s*machin(?:e|ery)|processing\s*machin(?:e|ery)|distillation\s*machin(?:e|ery)|making\s*machin(?:e|ery)|filling\s*machin(?:e|ery)|crushing\s*machin(?:e|ery)|milling\s*machin(?:e|ery)|laser\s*cutting|weaving\s*loom|industrial\s*boiler|industrial\s*chiller|elevator|escalator)\b/i;
 
 const SOLAR_PANEL_REGEX = /\b(solar\s*panel|pv\s*panel|photovoltaic\s*module|monocrystalline\s*solar|polycrystalline\s*solar|topcon.*solar|bifacial.*solar)\b/i;
 const SOLAR_INVERTER_BATTERY_REGEX = /\b(solar\s*(?:hybrid\s*)?inverter|hybrid\s*inverter|lifepo4|lithium\s*battery|server\s*rack\s*batter(?:y|ies)|energy\s*storage\s*system|ups\s*system)\b/i;
@@ -71,7 +71,10 @@ const LIGHT_MACHINERY_REGEX =
   /\b(welder|welding\s*machine|welding\s*generator|air\s*compressor|compressor|water\s*pump|submersible\s*pump|centrifugal\s*pump|transformer|switchgear|lawn\s*mower|mower|chopper|shredder|sheller|grinder|threshing\s*machine)\b/i;
 
 const APPLIANCE_ELECTRONICS_REGEX =
-  /\b(rice\s*cooker|electric\s*cooker|pressure\s*cooker|kitchen\s*cooker|blender|kettle|toaster|microwave|refrigerator|freezer|air\s*conditioner|washing\s*machine|television|smart\s*tv|laptop|notebook|tablet|smartphone|iphone|macbook|monitor|projector|printer|scanner|drone|router|audio\s*amplifier|led\s*light|led\s*bulb|street\s*light)\b/i;
+  /\b(rice\s*cooker|electric\s*cooker|pressure\s*cooker|kitchen\s*cooker|blender|kettle|toaster|microwave|refrigerator|freezer|air\s*conditioner|washing\s*machine|dishwasher|vacuum\s*cleaner|water\s*heater|ceiling\s*fan|electric\s*fan|television|smart\s*tv|laptop|notebook|tablet|smartphone|mobile\s*phone|iphone|samsung\s*galaxy|macbook|monitor|projector|printer|scanner|drone|router|audio\s*amplifier|bluetooth\s*speaker|earbuds?|headphones?|smartwatch|cctv|security\s*camera|power\s*bank|phone\s*charger|usb\s*cable|charging\s*cable|adapter|keyboard|computer\s*mouse|motherboard|graphics\s*card|ssd\s*drive|memory\s*card|pcb\s*board|semiconductor|microchip|sensor\s*module|led\s*light|led\s*bulb|street\s*light|flood\s*light|flashlight)\b/i;
+
+const VEHICLES_REGEX =
+  /\b(electric\s*car|ev\s*car|sedan|suv\s*vehicle|pickup\s*truck|passenger\s*bus|cargo\s*van|minivan|motorcycle|motorbike|electric\s*scooter|e-?bike|bicycle|atv\s*quad|golf\s*cart|semi-?trailer|flatbed\s*trailer|ambulance|fire\s*truck)\b/i;
 
 const SOFTWARE_LICENSE_REGEX = /\b(software|saas|erp\s*system|crm\s*platform|antivirus|cloud\s*license|enterprise\s*license)\b/i;
 const ADVISORY_SERVICE_REGEX = /\b(legal\s*&\s*trade|escrow\s*advisory|consulting\s*service|inspection\s*service|freight\s*forwarding|customs\s*brokerage)\b/i;
@@ -84,30 +87,36 @@ const COPPER_POWDER_REGEX = /\b(copper|bronze)\b.*\bpowder\b|\bpowder\b.*\bcoppe
 const EWASTE_CPU_SCRAP_REGEX = /\b(cpu|processor|pcb|motherboard|ram\s*stick|ic\s*chip)\b.*\bscrap\b|\bgold\s*recovery\b/i;
 
 const JET_FUEL_REGEX = /\b(jet\s*a-?1|jet\s*fuel|a1\s*jet|jp54|ts-?1|aviation\s*(?:turbine\s*)?(?:fuel|kerosene)|avgas)\b/i;
-const CRUDE_OIL_REGEX = /\b(crude\s*oil|bonny\s*light|blco|espo\s*(?:blend|crude)|light\s*crude|sweet\s*crude|brent\s*crude)\b/i;
+const CRUDE_OIL_REGEX = /\b(crude\s*oil|crude\s*petroleum|bonny\s*light|blco|espo\s*(?:blend|crude)?|light\s*crude|sweet\s*crude|brent\s*crude|wti\s*crude|urals\s*crude|rebco|arab\s*light)\b/i;
 const VIRGIN_D6_REGEX = /\b(virgin\s*(?:fuel\s*)?oil\s*d6|fuel\s*oil\s*d6|\bd6\b)\b/i;
+const LUBRICANT_MOTOR_OIL_REGEX =
+  /\b(engine\s*oil|motor\s*oil|lubricant\s*oil|lubricating\s*oil|lubricants?|hydraulic\s*oil|gear\s*oil|transmission\s*(?:oil|fluid)|transformer\s*oil|compressor\s*oil|cutting\s*oil|brake\s*fluid|radiator\s*coolant|antifreeze|adblue|diesel\s*exhaust\s*fluid|5w-?30|5w-?40|10w-?40|15w-?40|20w-?50|sae\s*\d+w)\b/i;
 const DIESEL_PETROLEUM_REGEX =
-  /\b(en\s*590|diesel\s*(?:fuel|d2|en590)|ulsd|gasoil|biodiesel|base\s*oil|marine\s*oil|fuel\s*oil|cst\s*180|cst\s*380|mazut|m100|bitumen|asphalt|lng|lpg|liquefied\s*petroleum|petcoke|gasoline|kerosene|lubricant\s*oil|hydraulic\s*oil)\b/i;
+  /\b(en\s*590|diesel\s*(?:fuel|d2|en590)|ulsd|gasoil|biodiesel|base\s*oil|marine\s*oil|fuel\s*oil|bunker\s*fuel|cst\s*180|cst\s*380|mazut|m100|bitumen|asphalt|lng|lpg|liquefied\s*petroleum|petcoke|petroleum\s*coke|gasoline|petrol|kerosene)\b/i;
 
 const COPPER_CATHODE_REGEX = /\b(copper\s*cathod(?:e|es)?|electrolytic\s*copper|copper\s*rod|copper\s*wire\s*rod|beryllium\s*copper)\b/i;
 const COPPER_SCRAP_REGEX = /\b(millberry|copper\s*(?:wire\s*|cable\s*)?scrap|insulated\s*copper\s*cable)\b/i;
 const ELECTRIC_MOTOR_SCRAP_REGEX = /\b(electric\s*motor\s*scrap|elmo\s*scrap|meatball\s*scrap)\b/i;
-const ALUMINUM_REGEX = /\b(alumin(?:i)?um\s*(?:ingot|billet|sheet|coil|extrusion|ubc|tense|tabor|scrap|alloy))\b/i;
+const ALUMINUM_REGEX = /\b(alumin(?:i)?um\s*(?:ingot|billet|sheet|coil|extrusion|ubc|tense|tabor|scrap|alloy|rod|wire))\b/i;
 const STEEL_SCRAP_REGEX = /\b(hms\s*1|heavy\s*melting\s*steel|used\s*steel\s*rail|rail\s*scrap|steel\s*scrap|iron\s*scrap|metal\s*scrap|compressor\s*scrap|battery\s*scrap)\b/i;
 const STAINLESS_STEEL_REGEX = /\bstainless\s*steel\b/i;
-const CARBON_STEEL_REGEX = /\b(steel\s*(?:billet|rebar|coil|plate|beam|pipe|bar|wire|sheet)|hot\s*rolled\s*coil|cold\s*rolled\s*coil|galvanized\s*steel|pig\s*iron)\b/i;
-const BASE_NONFERROUS_METAL_REGEX = /\b(zinc\s*ingot|lead\s*ingot|nickel\s*(?:cathode|briquette|ingot)|tin\s*ingot|cobalt\s*(?:cathode|hydroxide)|lithium\s*(?:carbonate|hydroxide)|silicon\s*metal|ferro\s*silicon)\b/i;
+const CARBON_STEEL_REGEX = /\b(steel\s*(?:billet|rebar|coil|plate|beam|pipe|bar|wire|sheet|bloom|slab)|hot\s*rolled\s*coil|cold\s*rolled\s*coil|galvanized\s*steel|pig\s*iron|sponge\s*iron|dri\s*iron|hbi\s*briquette)\b/i;
+const FERROALLOY_MINERAL_REGEX =
+  /\b(ferro[\s-]*silico[\s-]*manganese|silico[\s-]*manganese|ferro[\s-]*manganese|ferro[\s-]*silicon|ferro[\s-]*chrome|ferro[\s-]*nickel|ferro[\s-]*vanadium|ferro[\s-]*molybdenum|ferro[\s-]*titanium|ferro[\s-]*phosphorus|ferro[\s-]*boron|ferro[\s-]*tungsten|ferro[\s-]*alloys?|manganese\s*(?:ore|metal|flake|briquette|dioxide)|chrome\s*ore|chromite|zinc\s*(?:ingot|ore|concentrate)|lead\s*(?:ingot|ore)|nickel\s*(?:cathode|briquette|ingot|ore)|tin\s*(?:ingot|ore)|cobalt\s*(?:cathode|hydroxide|ore)|lithium\s*(?:carbonate|hydroxide|ore|spodumene)|magnesium\s*ingot|antimony\s*ingot|silicon\s*metal|silicon\s*carbide|graphite\s*electrode|calcined\s*alumina|alumina|ilmenite|rutile|zircon|fluorspar|barite|bentonite|kaolin|feldspar|dolomite|magnesite|talc\s*powder|mica\s*powder|calcium\s*carbide|copper\s*(?:ore|concentrate))\b/i;
 
 const COAL_REGEX = /\b(coking\s*coal|anthracite\s*coal|steam\s*coal|thermal\s*coal|pci\s*coal|bituminous\s*coal|\bcoal\b)\b/i;
 const FERTILIZER_REGEX = /\b(urea\s*46|prilled\s*urea|granular\s*urea|\burea\b|npk\s*(?:blend|fertilizer)|dap\s*fertilizer|map\s*fertilizer|potash|mop\b|sop\b|phosphate|fertilizer)\b/i;
-const CEMENT_ORE_AGGREGATE_REGEX = /\b(portland\s*cement|cement\s*clinker|\bcement\b|\bclinker\b|iron\s*ore|bauxite|limestone|gypsum|crushed\s*aggregate|aggregate\s*base|silica\s*sand|river\s*sand|quartz\s*lump|slag)\b/i;
+const CEMENT_ORE_AGGREGATE_REGEX = /\b(portland\s*cement|cement\s*clinker|\bcement\b|\bclinker\b|iron\s*ore|bauxite|limestone|gypsum|crushed\s*aggregate|aggregate\s*base|silica\s*sand|river\s*sand|quartz\s*lump|slag|fly\s*ash)\b/i;
 const POLYMER_CHEMICAL_REGEX =
-  /\b(hdpe|ldpe|lldpe|pvc\s*resin|pet\s*resin|polypropylene|polystyrene|caustic\s*soda|soda\s*ash|sulfuric\s*acid|sulphuric\s*acid|phosphoric\s*acid|citric\s*acid|methanol|acetone|industrial\s*solvent|solvent|resin|polymer|sulphur|sulfur|titanium\s*dioxide|glycerin)\b/i;
+  /\b(hdpe|ldpe|lldpe|pvc\s*resin|pet\s*resin|polypropylene|polystyrene|abs\s*resin|caustic\s*soda|soda\s*ash|citric\s*acid|resin\s*granules?|polymer\s*granules?|plastic\s*granules?|sulphur|sulfur|titanium\s*dioxide|sodium\s*bicarbonate)\b/i;
+const LIQUID_CHEMICAL_SOLVENT_REGEX =
+  /\b(sulfuric\s*acid|sulphuric\s*acid|phosphoric\s*acid|hydrochloric\s*acid|nitric\s*acid|acetic\s*acid|methanol|ethanol|isopropyl\s*alcohol|acetone|toluene|xylene|glycerin|glycerine|hydrogen\s*peroxide|liquid\s*bleach|sodium\s*hypochlorite|industrial\s*solvent|paint\s*thinner|liquid\s*fertilizer|liquid\s*chemical)\b/i;
 
 const PACKAGED_RETAIL_FOOD_REGEX =
-  /\b(fruit\s*spread|sugar-?free\s*spread|jam|marmalade|preserve|rice\s*cake|tteokbokki|instant\s*rice\s*meal|rice\s*tea|green\s*tea\s*bag|honey\s*jar|sauce|ketchup|mayonnaise|canned\s*food|biscuit|cookie|snack|chocolate\s*bar|noodle|pasta\s*pack|bottled\s*water|energy\s*drink|soft\s*drink)\b/i;
+  /\b(fruit\s*spread|sugar-?free\s*spread|jam|marmalade|preserve|rice\s*cake|tteokbokki|instant\s*rice\s*meal|rice\s*tea|green\s*tea\s*bag|honey\s*jar|sauce|ketchup|mayonnaise|canned\s*food|biscuit|cookie|snack|chocolate\s*bar|noodle|pasta\s*pack)\b/i;
 const ASEPTIC_DRUM_PULP_REGEX = /\b(aseptic\s*drum|250\s*kg\s*drum|200\s*kg\s*drum|215\s*kg|juice\s*concentrate|mango\s*pulp|tomato\s*paste\s*drum|bulk\s*apricot\s*jam.*drum)\b/i;
-const LIQUID_BEVERAGE_REGEX = /\b(alcoholic\s*concentrate|vinegar|cider|beer|ale|fruit\s*juice|beverage|milk|syrup|liquid\s*detergent|floor\s*degreaser|cleaning\s*liquid|wood\s*stain|sealant|paint|coating)\b/i;
+const LIQUID_BEVERAGE_REGEX =
+  /\b(alcoholic\s*concentrate|vinegar|cider|beer|ale|wine|whisky|vodka|spirits?|fruit\s*juice|orange\s*juice|apple\s*juice|mango\s*juice|coconut\s*water|bottled\s*water|mineral\s*water|spring\s*water|energy\s*drink|soft\s*drink|beverage|milk|liquid\s*cream|syrup|liquid\s*soap|hand\s*wash|hand\s*sanitizer|shampoo|hair\s*conditioner|body\s*wash|perfume|cologne|fragrance|liquid\s*detergent|laundry\s*liquid|dishwash\s*liquid|floor\s*degreaser|cleaning\s*liquid|wood\s*stain|sealant|emulsion\s*paint|wall\s*paint|acrylic\s*paint|coating|varnish|primer|printing\s*ink)\b/i;
 
 const VANILLA_SAFFRON_REGEX = /\b(vanilla\s*bean|saffron)\b/i;
 const HIGH_VALUE_SPICE_REGEX = /\b(cardamom|clove|cinnamon|black\s*pepper|white\s*pepper|nutmeg|mace|star\s*anise|turmeric|cumin|coriander|ginger\s*powder|essential\s*oil|truffle)\b/i;
@@ -120,7 +129,7 @@ const MEAT_POULTRY_REGEX = /\b(beef\s*cuts?|frozen\s*beef|chicken\s*paws?|chicke
 const BASMATI_RICE_REGEX = /\b(basmati|1121\s*steam|golden\s*sella|sella\s*basmati)\b/i;
 const BULK_RICE_REGEX = /\b(white\s*rice|parboiled\s*rice|jasmine\s*rice|long\s*grain\s*rice|broken\s*rice|brown\s*rice|\brice\b)\b/i;
 const SUGAR_BULK_REGEX = /\b(icumsa\s*45|icumsa\s*150|refined\s*(?:cane\s*|white\s*)?sugar|raw\s*(?:cane\s*)?sugar|white\s*sugar|bulk\s*sugar|\bsugar\b(?!-?free|\s*snap\s*peas?))\b/i;
-const EDIBLE_OIL_REGEX = /\b(sunflower\s*oil|soybean\s*oil|palm\s*oil|canola\s*oil|rapeseed\s*oil|corn\s*oil|olive\s*oil|cooking\s*oil|vegetable\s*oil|coconut\s*oil)\b/i;
+const EDIBLE_OIL_REGEX = /\b(sunflower\s*oil|soybean\s*oil|palm\s*oil|canola\s*oil|rapeseed\s*oil|corn\s*oil|olive\s*oil|cooking\s*oil|vegetable\s*oil|coconut\s*oil|mustard\s*oil|sesame\s*oil|groundnut\s*oil|peanut\s*oil|avocado\s*oil|edible\s*oil)\b/i;
 const BULK_GRAIN_PULSE_REGEX = /\b(wheat|yellow\s*corn|maize|barley|oats|sorghum|soybeans?|lentils?|chickpeas?|kidney\s*beans?|sesame\s*seeds?|peanuts?|groundnuts?|wheat\s*flour|corn\s*flour|animal\s*feed|soybean\s*meal)\b/i;
 const FRESH_IQF_PRODUCE_REGEX = /\b(avocados?|mango(?:es|s)?|apples?|bananas?|oranges?|citrus|grapes?|pomegranates?|pineapples?|strawberr(?:y|ies)|broccoli|cauliflower|asparagus|baby\s*corn|edamame|sugar\s*snap\s*peas?|garlic|onions?|potato(?:es)?|tomato(?:es)?|ginger|carrots?|iqf\s*frozen|fresh\s*produce)\b/i;
 const BIOMASS_BAMBOO_REGEX = /\b(rice\s*husk|briquettes?|wood\s*pellets?|biochar|charcoal|bamboo\s*sticks?|sawdust|timber|lumber|raw\s*jute|coir\s*fiber)\b/i;
@@ -130,12 +139,12 @@ const CONVEYOR_BELT_NEW_REGEX = /\b(conveyor\s*belts?|serpentine\s*drive\s*belts
 const BRICKS_PAVERS_REGEX = /\b(clay\s*bricks?|red\s*bricks?|refractory\s*bricks?|facing\s*bricks?|\bbricks?\b|pavers?|concrete\s*blocks?)\b/i;
 const TILES_STONE_FLOORING_REGEX = /\b(tiles?|marble|granite|slate|flooring|carpet|rugs?|mats?|glass\s*sheet|plywood|mdf\s*board|gypsum\s*board|wall\s*panel)\b/i;
 const USED_CLOTHES_REGEX = /\b(used\s*cloth|second\s*hand\s*(?:cloth|handbag|shoe|apparel)|bales?\s*of\s*cloth|vintage\s*cloth|thrift\s*bale)\b/i;
-const DISPOSABLE_PACKAGING_REGEX = /\b(bagasse|takeout\s*box|food\s*container|paper\s*cup|disposable\s*plate|plastic\s*bag|pp\s*woven\s*bag|drip\s*emitter)\b/i;
-const PPE_GLOVES_REGEX = /\b(nitrile.*gloves?|latex.*gloves?|examination\s*gloves?|surgical\s*masks?|face\s*masks?)\b/i;
+const DISPOSABLE_PACKAGING_REGEX = /\b(bagasse|takeout\s*box|food\s*container|paper\s*cup|disposable\s*plate|plastic\s*bag|pp\s*woven\s*bag|drip\s*emitter|glass\s*bottle|pet\s*bottle|plastic\s*bottle|jerrycan|corrugated\s*box|carton\s*box)\b/i;
+const PPE_GLOVES_REGEX = /\b(nitrile.*gloves?|latex.*gloves?|examination\s*gloves?|surgical\s*masks?|face\s*masks?|syringes?|bandages?|medical\s*gauze|diapers?|wet\s*wipes)\b/i;
 const COPY_PAPER_REGEX = /\b(a4\s*cop(?:y|ier)\s*paper|copy\s*paper|thermal\s*paper\s*roll)\b/i;
 const STATIONERY_PEN_REGEX = /\b(ballpoint\s*pens?|gel\s*pens?|medim\s*pens?|\bpens?\b|pencils?|notebooks?|markers?|stationery)\b/i;
-const COMMERCIAL_FIXTURE_REGEX = /\b(garage\s*doors?|vinyl.*windows?|replacement\s*windows?|kitchen\s*faucets?|faucets?|luggage\s*carts?|mop\s*buckets?|steam\s*table\s*pans?|dispenser\s*bottles?|office\s*chairs?|conference\s*tables?|storage\s*racks?|podiums?|dermal\s*fillers?|cosmetics?|skincare|shampoo)\b/i;
-const APPAREL_LEATHER_TEXTILE_REGEX = /\b(leather\s*belts?|dress\s*belts?|casual\s*belts?|jeans\s*belts?|tool\s*belts?|scaffolding\s*belts?|bridle\s*belts?|cowhide|backpacks?|handbags?|jackets?|t-?shirts?|polo\s*shirts?|jeans|denim|garments?|apparel|hotel\s*towels?|bath\s*towels?|bedsheets?|bed\s*linen|shoes?|sneakers?|boots?|socks?|fabric\s*rolls?|yarn|curtains?)\b/i;
+const COMMERCIAL_FIXTURE_REGEX = /\b(garage\s*doors?|vinyl.*windows?|replacement\s*windows?|kitchen\s*faucets?|faucets?|luggage\s*carts?|mop\s*buckets?|steam\s*table\s*pans?|dispenser\s*bottles?|office\s*chairs?|dining\s*chairs?|sofas?|couches?|mattress(?:es)?|desks?|wardrobes?|cabinets?|conference\s*tables?|storage\s*racks?|podiums?|dermal\s*fillers?|cosmetics?|skincare|cookware|frying\s*pan|thermos|water\s*flask|mugs?|cutlery|knives|hand\s*tools?|power\s*drill|padlock|door\s*lock|hinges?|bolts?|screws?|fasteners?|wheelchair|hospital\s*bed|thermometer|oximeter|toys?|football|basketball|dumbbell|treadmill|helmet)\b/i;
+const APPAREL_LEATHER_TEXTILE_REGEX = /\b(leather\s*belts?|dress\s*belts?|casual\s*belts?|jeans\s*belts?|tool\s*belts?|scaffolding\s*belts?|bridle\s*belts?|cowhide|backpacks?|handbags?|wallets?|suitcases?|luggage|jackets?|coats?|hoodies?|sweatshirts?|sweaters?|t-?shirts?|polo\s*shirts?|shirts?|dresses?|trousers?|pants?|shorts?|skirts?|suits?|uniforms?|sportswear|jerseys?|jeans|denim|garments?|apparel|hotel\s*towels?|bath\s*towels?|bedsheets?|bed\s*linen|blankets?|pillows?|shoes?|sneakers?|boots?|sandals?|slippers?|socks?|gloves?|caps?|hats?|scarves?|sunglasses|eyewear|wristwatches?|watches?|jewelry|necklaces?|rings?|bracelets?|fabric\s*rolls?|yarn|curtains?)\b/i;
 
 export function singularizeUnit(unit: string): string {
   const u = String(unit || 'Units').trim();
@@ -430,20 +439,48 @@ export function resolveRealisticB2bMoq(item: {
       price = clampOrPickPrice(rawPrice, 8, 165, seed);
     }
   }
-  // 18. Consumer Appliances & Electronics (Rice Cookers, Laptops, TVs, LEDs — NEVER Metric Tons!)
-  else if (APPLIANCE_ELECTRONICS_REGEX.test(titleText) && !isScrap) {
+  // 18. Consumer Appliances, Electronics & Vehicles (Pieces / Units — NEVER Metric Tons!)
+  else if (VEHICLES_REGEX.test(titleText) && !isSpares && !isScrap) {
     unit = 'Units';
-    moq = clampOrPickQty(existingQty, 50, 3000, [100, 250, 500, 1000], seed);
-    if (/laptop|macbook|iphone|smartphone|refrigerator|air\s*conditioner|washing\s*machine|smart\s*tv|drone/i.test(titleText)) {
-      price = clampOrPickPrice(rawPrice, 165, 890, seed);
-    } else if (/led\s*bulb|led\s*light/i.test(titleText)) {
-      price = clampOrPickPrice(rawPrice, 2.5, 28, seed);
+    if (/bicycle|e-?bike|scooter/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 20, 500, [30, 50, 100, 200], seed);
+      price = clampOrPickPrice(rawPrice, 180, 1150, seed);
+    } else if (/motorcycle|motorbike|atv|golf\s*cart/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 5, 100, [10, 20, 40, 60], seed);
+      price = clampOrPickPrice(rawPrice, 950, 4800, seed);
     } else {
+      moq = clampOrPickQty(existingQty, 1, 25, [2, 5, 10, 15], seed);
+      price = clampOrPickPrice(rawPrice, 11500, 58000, seed);
+    }
+  } else if (APPLIANCE_ELECTRONICS_REGEX.test(titleText) && !isScrap) {
+    const isPieceAccessory =
+      /\b(charger|cable|adapter|earbuds?|headphones?|speaker|smartwatch|power\s*bank|keyboard|mouse|ssd|memory\s*card|pcb|microchip|semiconductor|sensor|led\s*light|led\s*bulb|street\s*light|flood\s*light|flashlight)\b/i.test(
+        titleText
+      );
+    unit = isPieceAccessory ? 'Pieces' : 'Units';
+    if (isPieceAccessory) {
+      moq = clampOrPickQty(existingQty, 200, 10000, [500, 1000, 2500, 5000], seed);
+      price = clampOrPickPrice(rawPrice, 1.8, 38, seed);
+    } else if (/laptop|macbook|iphone|smartphone|mobile\s*phone|refrigerator|air\s*conditioner|washing\s*machine|dishwasher|smart\s*tv|drone/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 25, 1500, [50, 100, 250, 500], seed);
+      price = clampOrPickPrice(rawPrice, 165, 890, seed);
+    } else {
+      moq = clampOrPickQty(existingQty, 50, 3000, [100, 250, 500, 1000], seed);
       price = clampOrPickPrice(rawPrice, 18, 125, seed);
     }
   }
-  // 19. Energy & Petroleum Fuels (Strict unit-to-price consistency!)
-  else if (VIRGIN_D6_REGEX.test(titleText) && !JET_FUEL_REGEX.test(titleText)) {
+  // 19. Energy, Lubricants & Petroleum Fuels (Barrels / Liters / Metric Tons strictly matched to commodity!)
+  else if (LUBRICANT_MOTOR_OIL_REGEX.test(titleText)) {
+    if (rawUnit === 'Drums' || /200\s*l\s*drum|208\s*l\s*drum|\bdrums?\b/i.test(titleText)) {
+      unit = 'Drums';
+      moq = clampOrPickQty(existingQty, 40, 1000, [80, 160, 320, 500], seed);
+      price = clampOrPickPrice(rawPrice, 280, 620, seed);
+    } else {
+      unit = 'Liters';
+      moq = clampOrPickQty(existingQty, 1000, 50000, [2000, 5000, 10000, 20000], seed);
+      price = clampOrPickPrice(rawPrice, 1.9, 6.8, seed);
+    }
+  } else if (VIRGIN_D6_REGEX.test(titleText) && !JET_FUEL_REGEX.test(titleText)) {
     if (rawUnit === 'Metric Tons') {
       unit = 'Metric Tons';
       moq = clampOrPickQty(existingQty, 5000, 100000, [10000, 25000, 50000], seed);
@@ -454,7 +491,7 @@ export function resolveRealisticB2bMoq(item: {
       price = clampOrPickPrice(rawPrice, 1.32, 2.15, seed);
     }
   } else if (JET_FUEL_REGEX.test(titleText)) {
-    // Keep Barrels if raw unit is Barrels/BBL, or Metric Tons if MT — and strictly match price to unit!
+    // Jet A1 / JP54 trades primarily in Barrels (BBL), or Metric Tons if explicitly MT
     if (rawUnit === 'Metric Tons' && !/\bbbl\b|\bbarrels?\b/i.test(String(item.quantityUnit || item.unit || ''))) {
       unit = 'Metric Tons';
       moq = clampOrPickQty(existingQty, 5000, 100000, [10000, 25000, 50000, 100000], seed);
@@ -465,15 +502,16 @@ export function resolveRealisticB2bMoq(item: {
       price = clampOrPickPrice(rawPrice, 78, 112, seed);
     }
   } else if (CRUDE_OIL_REGEX.test(titleText)) {
+    // Crude Oil (Brent, WTI, ESPO, BLCO, Urals) ALWAYS trades in Barrels!
     unit = 'Barrels';
     moq = clampOrPickQty(existingQty, 50000, 1000000, [100000, 250000, 500000, 1000000], seed);
     price = clampOrPickPrice(rawPrice, 65, 92, seed);
   } else if (DIESEL_PETROLEUM_REGEX.test(titleText)) {
-    if (rawUnit === 'Barrels') {
+    if (rawUnit === 'Barrels' || /\b(gasoline|petrol|kerosene|fuel\s*oil|bunker\s*fuel)\b/i.test(titleText)) {
       unit = 'Barrels';
       moq = clampOrPickQty(existingQty, 10000, 250000, [25000, 50000, 100000], seed);
-      price = clampOrPickPrice(rawPrice, 76, 138, seed);
-    } else if (/petcoke/i.test(titleText)) {
+      price = clampOrPickPrice(rawPrice, 74, 132, seed);
+    } else if (/petcoke|petroleum\s*coke/i.test(titleText)) {
       unit = 'Metric Tons';
       moq = clampOrPickQty(existingQty, 5000, 100000, [10000, 25000, 50000], seed);
       price = clampOrPickPrice(rawPrice, 125, 245, seed);
@@ -539,18 +577,27 @@ export function resolveRealisticB2bMoq(item: {
     unit = 'Metric Tons';
     moq = clampOrPickQty(existingQty, 50, 10000, [100, 250, 500, 1000, 2500], seed);
     price = clampOrPickPrice(rawPrice, 510, 820, seed);
-  } else if (BASE_NONFERROUS_METAL_REGEX.test(titleText)) {
+  } else if (FERROALLOY_MINERAL_REGEX.test(titleText)) {
+    // Ferro-silico-manganese, Ferro-silicon, Ferro-chrome, Ores, Industrial Minerals — ALWAYS Metric Tons!
     unit = 'Metric Tons';
-    moq = clampOrPickQty(existingQty, 25, 500, [50, 100, 200], seed);
-    if (/nickel|cobalt/i.test(titleText)) {
+    if (/ferro[\s-]*silico|silico[\s-]*manganese|ferro[\s-]*manganese|ferro[\s-]*silicon|ferro[\s-]*chrome|ferro[\s-]*alloy/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 25, 2500, [50, 100, 250, 500, 1000], seed);
+      price = clampOrPickPrice(rawPrice, 980, 1680, seed);
+    } else if (/nickel|cobalt|vanadium|molybdenum|tungsten/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 20, 500, [25, 50, 100, 200], seed);
       price = clampOrPickPrice(rawPrice, 15200, 22500, seed);
     } else if (/lithium/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 20, 500, [25, 50, 100, 200], seed);
       price = clampOrPickPrice(rawPrice, 10200, 14800, seed);
+    } else if (/ore|chromite|ilmenite|rutile|zircon|fluorspar|barite|bentonite|kaolin|feldspar|dolomite|magnesite|talc|mica/i.test(titleText)) {
+      moq = clampOrPickQty(existingQty, 100, 25000, [500, 1000, 2500, 5000, 10000], seed);
+      price = clampOrPickPrice(rawPrice, 135, 480, seed);
     } else {
-      price = clampOrPickPrice(rawPrice, 1950, 3350, seed);
+      moq = clampOrPickQty(existingQty, 25, 1000, [50, 100, 250, 500], seed);
+      price = clampOrPickPrice(rawPrice, 1850, 3450, seed);
     }
   }
-  // 21. Coal, Fertilizers, Cement, Ores & Chemicals
+  // 21. Coal, Fertilizers, Cement, Ores, Polymers & Liquid Chemicals
   else if (COAL_REGEX.test(titleText)) {
     unit = 'Metric Tons';
     moq = clampOrPickQty(existingQty, 1000, 50000, [2500, 5000, 10000, 25000], seed);
@@ -576,15 +623,29 @@ export function resolveRealisticB2bMoq(item: {
     moq = clampOrPickQty(existingQty, 500, 50000, [1000, 2500, 5000, 10000, 25000], seed);
     if (/iron\s*ore/i.test(titleText)) {
       price = clampOrPickPrice(rawPrice, 95, 138, seed);
-    } else if (/aggregate|sand|limestone|gypsum|slag/i.test(titleText)) {
+    } else if (/aggregate|sand|limestone|gypsum|slag|fly\s*ash/i.test(titleText)) {
       price = clampOrPickPrice(rawPrice, 22, 62, seed);
     } else {
       price = clampOrPickPrice(rawPrice, 56, 102, seed);
     }
+  } else if (LIQUID_CHEMICAL_SOLVENT_REGEX.test(titleText)) {
+    if (rawUnit === 'Metric Tons' || /\biso\s*tank|flexitank|bulk\s*tanker\b/i.test(titleText)) {
+      unit = 'Metric Tons';
+      moq = clampOrPickQty(existingQty, 20, 1000, [25, 50, 100, 250], seed);
+      price = clampOrPickPrice(rawPrice, 480, 1350, seed);
+    } else if (rawUnit === 'Drums' || /200\s*l\s*drum|\bdrums?\b/i.test(titleText)) {
+      unit = 'Drums';
+      moq = clampOrPickQty(existingQty, 40, 800, [80, 160, 320], seed);
+      price = clampOrPickPrice(rawPrice, 120, 360, seed);
+    } else {
+      unit = 'Liters';
+      moq = clampOrPickQty(existingQty, 1000, 50000, [2500, 5000, 10000, 25000], seed);
+      price = clampOrPickPrice(rawPrice, 0.85, 5.4, seed);
+    }
   } else if (POLYMER_CHEMICAL_REGEX.test(titleText)) {
     unit = 'Metric Tons';
     moq = clampOrPickQty(existingQty, 20, 1500, [25, 50, 100, 250, 500], seed);
-    if (/hdpe|ldpe|lldpe|pvc|pet\s*resin|polypropylene|polymer|resin/i.test(titleText)) {
+    if (/hdpe|ldpe|lldpe|pvc|pet\s*resin|polypropylene|abs|polymer|resin/i.test(titleText)) {
       price = clampOrPickPrice(rawPrice, 920, 1480, seed);
     } else {
       price = clampOrPickPrice(rawPrice, 420, 1280, seed);
@@ -687,12 +748,26 @@ export function resolveRealisticB2bMoq(item: {
     moq = clampOrPickQty(existingQty, 50, 25000, [100, 500, 1000, 5000, 12500], seed);
     price = clampOrPickPrice(rawPrice, 450, 640, seed);
   } else if (EDIBLE_OIL_REGEX.test(titleText)) {
-    unit = 'Metric Tons';
-    moq = clampOrPickQty(existingQty, 20, 5000, [40, 100, 250, 500, 1000], seed);
-    if (/olive\s*oil/i.test(titleText)) {
-      price = clampOrPickPrice(rawPrice, 4500, 7600, seed);
+    const isBulkTankerOrCrude =
+      /\b(flexitank|iso\s*tank|crude|unrefined|vessel|refinery|bulk\s*mt|metric\s*ton)\b/i.test(titleText) ||
+      (rawUnit === 'Metric Tons' && !/\b(bottle|pet|jerrycan|tin|liter|litre|1l|2l|5l|20l|virgin|retail)\b/i.test(titleText));
+    if (isBulkTankerOrCrude) {
+      unit = 'Metric Tons';
+      moq = clampOrPickQty(existingQty, 20, 5000, [40, 100, 250, 500, 1000], seed);
+      if (/olive\s*oil|avocado\s*oil/i.test(titleText)) {
+        price = clampOrPickPrice(rawPrice, 4500, 7600, seed);
+      } else {
+        price = clampOrPickPrice(rawPrice, 840, 1320, seed);
+      }
     } else {
-      price = clampOrPickPrice(rawPrice, 840, 1320, seed);
+      // Bottled / Jerrycan / Commercial Liquid Cooking Oil -> Liters!
+      unit = 'Liters';
+      moq = clampOrPickQty(existingQty, 2000, 100000, [5000, 10000, 20000, 50000], seed);
+      if (/olive\s*oil|avocado\s*oil/i.test(titleText)) {
+        price = clampOrPickPrice(rawPrice, 4.8, 9.4, seed);
+      } else {
+        price = clampOrPickPrice(rawPrice, 1.05, 2.35, seed);
+      }
     }
   } else if (BULK_GRAIN_PULSE_REGEX.test(titleText)) {
     unit = 'Metric Tons';
@@ -762,7 +837,11 @@ export function resolveRealisticB2bMoq(item: {
       price = clampOrPickPrice(rawPrice, 3.2, 85, seed);
     }
   } else if (APPAREL_LEATHER_TEXTILE_REGEX.test(titleText)) {
-    unit = /fabric\s*roll/i.test(titleText) ? 'Rolls' : /shoe|sneaker|boot|sock/i.test(titleText) ? 'Pairs' : 'Pieces';
+    unit = /fabric\s*roll/i.test(titleText)
+      ? 'Rolls'
+      : /shoe|sneaker|boot|sandal|slipper|sock|glove/i.test(titleText)
+        ? 'Pairs'
+        : 'Pieces';
     if (unit === 'Rolls') {
       moq = clampOrPickQty(existingQty, 50, 2000, [100, 250, 500], seed);
       price = clampOrPickPrice(rawPrice, 28, 165, seed);
@@ -774,8 +853,27 @@ export function resolveRealisticB2bMoq(item: {
       price = clampOrPickPrice(rawPrice, 2.8, 38, seed);
     }
   }
-  // 26. Clean Unit-Bounded General Wholesale Fallback (Prevents ANY insane price!)
+  // 26. Smart Sector-Aware Wholesale Fallback (Never assigns Metric Tons to discrete goods or Pieces to bulk ores!)
   else {
+    const inferredFallbackUnit = (() => {
+      if (/\b(crude|petroleum|aviation\s*fuel|jet\s*fuel|bunker|fuel\s*oil)\b/i.test(fullText) && !/machine|pump|filter|tank/i.test(titleText)) {
+        return 'Barrels';
+      }
+      if (/\b(liquid|beverage|drink|juice|water|milk|wine|beer|oil|lubricant|perfume|shampoo|detergent|paint|solvent|acid|syrup|cleaner|coolant)\b/i.test(fullText) && !/machine|pump|bottle|jar|filter|press|mill/i.test(titleText)) {
+        return 'Liters';
+      }
+      if (/\b(ferro|alloy|manganese|silicon|chrome|ore|mineral|metal|steel|copper|alumin|iron|zinc|nickel|coal|cement|grain|agri|crop|seed|pulse|bean|flour|feed|fertilizer|resin|polymer|granule|pellet|sand|gravel|scrap|powder|commodity|commodities)\b/i.test(fullText) && !/machine|cooker|pan|pot|bottle|chair|table|tool|parts?|watch|jewelry|ring|chain|frame/i.test(titleText)) {
+        return 'Metric Tons';
+      }
+      if (/\b(machin|equipment|vehicle|truck|tractor|generator|compressor|pump|turbine|boiler|chiller|crane|forklift|appliance|inverter|battery|device|instrument)\b/i.test(fullText)) {
+        return 'Units';
+      }
+      if (rawUnit && rawUnit !== 'Units') return rawUnit;
+      return 'Pieces';
+    })();
+
+    unit = inferredFallbackUnit;
+
     if (unit === 'Metric Tons') {
       moq = clampOrPickQty(existingQty, 20, 2000, [25, 50, 100, 250], seed);
       price = clampOrPickPrice(rawPrice, 240, 2400, seed);

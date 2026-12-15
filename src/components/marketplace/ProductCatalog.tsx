@@ -530,6 +530,20 @@ export const ProductCatalog: React.FC<Props> = ({
       return instantBundle.products;
     }
 
+    // If user narrowed origin/incoterm in the exact product selector and no single supplier matched both,
+    // gracefully return the verified exact product matches across all origins instead of a 0-result dead end.
+    if (
+      ownershipFilter === 'ALL' &&
+      baseMatches.length === 0 &&
+      deferredSearchTerm.trim().length >= 2 &&
+      (!checkAllCountries || selectedIncoterm !== 'ALL')
+    ) {
+      const relaxedMatches = combinedPool.filter(p => p && matchesProductKeywordClient(p, deferredSearchTerm));
+      if (relaxedMatches.length > 0) {
+        return relaxedMatches;
+      }
+    }
+
     return baseMatches;
   }, [
     cachedProducts,

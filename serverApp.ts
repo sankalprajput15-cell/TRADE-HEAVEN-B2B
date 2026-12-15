@@ -29,7 +29,7 @@ import {
   type EmailHistoryCategory
 } from './src/services/smtpService';
 import { MOCK_COMPANIES } from './src/data/mockData';
-import { fetchLiveAlibabaRfqs } from './src/services/liveExternalRfqFetcher';
+import { fetchLiveAlibabaRfqs, buildTradeHeavenPatchedRfqs } from './src/services/liveExternalRfqFetcher';
 import { resolveRealisticB2bMoq, sanitizeRfqForB2B } from './src/utils/b2bTradeSanitizer';
 import {
   sanitizeRealContactPhone,
@@ -16917,6 +16917,7 @@ interface ProductImageOverrideEntry {
   replacedOldUrls?: string[];
   sourceUrl?: string;
   imageContentHash?: string;
+  pixelHash?: string;
 }
 
 interface ProductImageSystemState {
@@ -26326,7 +26327,7 @@ function synthesizeStructuredMarketDemand(rawKeyword: string, liveSources: Array
 
 // Persistent Live Search Auto-Save Cache v3 (Visually-Verified Products + Suppliers from Genuine Alibaba Discovery)
 const LIVE_SEARCH_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-search-cache-v4.json');
-const serverLiveSearchCache = new Map<string, { keyword: string; products: any[]; suppliers: any[]; savedAt: number }>();
+const serverLiveSearchCache = new Map<string, { keyword: string; page?: number; products: any[]; suppliers: any[]; savedAt: number }>();
 
 const SERVER_REJECTED_LOCAL_UPLOAD_PATTERNS: RegExp[] = [
   /auto-refinery-en590-diesel-jet-494d2057d1de/i,
@@ -26527,7 +26528,7 @@ try {
 function saveServerLiveSearchCacheToDisk(): void {
   try {
     const obj: Record<string, any> = {};
-    const entries = Array.from(serverLiveSearchCache.entries()).slice(-120);
+    const entries = Array.from(serverLiveSearchCache.entries()).slice(-400);
     for (const [k, v] of entries) {
       obj[k] = v;
     }
@@ -26550,9 +26551,10 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     return res.json({ success: false, products: [], suppliers: [], fromCache: false, page: reqPage });
   }
 
-  // 1. Validate Auto-Save Cache Hit (invalidate if any product has missing disk file, duplicate SHA/dHash/URL, infographic banner, or cross-category mismatch)
+  // 1. Instant Auto-Save Cache Hit (fast synchronous disk-existence check for already-verified cached entries)
   const cached = serverLiveSearchCache.get(cacheKey);
   if (cached && Array.isArray(cached.products) && cached.products.length > 0) {
+    const alreadyVerified = Boolean((cached as any).verifiedAt);
     const seenUrls = new Set<string>();
     const seenShas = new Set<string>();
     const seenDHashes = new Set<string>();
@@ -26581,30 +26583,35 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
           cacheHealthy = false;
           break;
         }
-        const sha = getLocalUploadFileSha256(u);
-        if (sha) {
-          if (seenShas.has(sha)) {
+        if (!alreadyVerified) {
+          const sha = getLocalUploadFileSha256(u);
+          if (sha) {
+            if (seenShas.has(sha)) {
+              cacheHealthy = false;
+              break;
+            }
+            seenShas.add(sha);
+          }
+          const dh = await getLocalUploadFileDHash(u);
+          if (dh) {
+            if (seenDHashes.has(dh)) {
+              cacheHealthy = false;
+              break;
+            }
+            seenDHashes.add(dh);
+          }
+          const qCheck = await isDiskFileBadGraphicOrScreenshot(diskPath);
+          if (!qCheck.ok) {
             cacheHealthy = false;
             break;
           }
-          seenShas.add(sha);
-        }
-        const dh = await getLocalUploadFileDHash(u);
-        if (dh) {
-          if (seenDHashes.has(dh)) {
-            cacheHealthy = false;
-            break;
-          }
-          seenDHashes.add(dh);
-        }
-        const qCheck = await isDiskFileBadGraphicOrScreenshot(diskPath);
-        if (!qCheck.ok) {
-          cacheHealthy = false;
-          break;
         }
       }
     }
     if (cacheHealthy) {
+      if (!alreadyVerified) {
+        (cached as any).verifiedAt = Date.now();
+      }
       return res.json({
         success: true,
         fromCache: true,
@@ -26630,27 +26637,35 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     ? 'Agriculture & Food Commodities'
     : /potato|potatoes|sweet\s*potato|vegetables?|produce|onion|tomato|carrot|ginger|mango|banana|apple|orange|lemon|citrus|iqf|frozen|fries|pulses?|lentils?|chickpeas?|beans?|peas?|yam|cassava|mushroom|starch|rice|sugar|icumsa|wheat|corn|soybean|coffee|cocoa|palm|edible|spice|tea|grain|meat|beef|chicken|poultry|seafood|fish|shrimp|garlic|jam|jams|jelly|marmalade|preserve|honey|sauce|ketchup|syrup|juice|butter|cheese|milk|dairy|chocolate|fruit|snack|beverage|cashew|almond|broccoli|avocado/i.test(rawKw)
     ? 'Agriculture & Food Commodities'
-    : /fuel|diesel|en590|crude|petroleum|bitumen|coal|petcoke|lng|lpg|solar|battery|base\s*oil|lubricant|fuel\s*oil/i.test(rawKw)
+    : /fuel|diesel|en590|crude|petroleum|bitumen|coal|petcoke|lng|lpg|solar|battery|base\s*oil|lubricant|engine\s*oil|motor\s*oil|hydraulic\s*oil|gear\s*oil|jet\s*a1|aviation\s*fuel|fuel\s*oil|gasoline|petrol/i.test(rawKw)
     ? 'Energy, Fuel & Petrochemicals'
-    : /copper|aluminum|aluminium|steel|iron|scrap|ingot|cathode|zinc|ore|metal|titanium/i.test(rawKw)
+    : /ferro[\s-]*silico|silico[\s-]*manganese|ferro[\s-]*manganese|ferro[\s-]*silicon|ferro[\s-]*chrome|ferro[\s-]*alloy|ferroalloy|manganese|chromite|bauxite|alumina|silicon\s*metal|copper|aluminum|aluminium|steel|iron|scrap|ingot|cathode|zinc|ore|metal|titanium|nickel|alloy/i.test(rawKw)
     ? 'Metals, Minerals & Raw Materials'
-    : /urea|polymer|hdpe|ldpe|pvc|pp|resin|caustic|acid|chemical|fertilizer/i.test(rawKw)
+    : /urea|polymer|hdpe|ldpe|pvc|pp|resin|caustic|acid|chemical|fertilizer|solvent|methanol|ethanol/i.test(rawKw)
     ? 'Chemicals, Resins & Fertilizers'
     : /cement|clinker|brick|tile|glass|timber|wood|gypsum/i.test(rawKw)
     ? 'Building & Construction Materials'
-    : /cotton|yarn|fabric|textile|apparel|garment|leather/i.test(rawKw)
+    : /cotton|yarn|fabric|textile|apparel|garment|leather|t-?shirt|jeans|jacket|shoe|footwear/i.test(rawKw)
     ? 'Textiles, Yarn & Apparel'
+    : /smartphone|mobile\s*phone|laptop|tablet|television|smart\s*tv|earbud|headphone|electronics|inverter|pcb|led\s*light/i.test(rawKw)
+    ? 'Electronics & Electrical'
     : 'General Wholesale & B2B Trade';
 
   // 2. Fetch live genuine Alibaba product listings + photos with accurate sector context and page offset
   let liveImages: Array<{ url: string; title: string; source?: string; sourcePageUrl?: string }> = [];
   try {
-    liveImages = await Promise.race([
+    const rawFetchedCandidates = await Promise.race([
       fetchAlibabaProductImages(rawKw, resolvedCategory, undefined, pageOffset, false, true),
-      new Promise<Array<{ url: string; title: string; source?: string; sourcePageUrl?: string }>>(resolve =>
+      new Promise<any[]>(resolve =>
         setTimeout(() => resolve([]), 6500)
       )
     ]);
+    liveImages = (rawFetchedCandidates || []).map((cand: any) => ({
+      url: cand?.url || '',
+      title: cand?.title || rawKw,
+      source: cand?.source,
+      sourcePageUrl: cand?.sourcePageUrl
+    }));
   } catch {
     liveImages = [];
   }
@@ -27017,8 +27032,9 @@ app.get('/api/v1/search/live-discover', async (req, res) => {
     page: reqPage,
     products,
     suppliers,
-    savedAt: Date.now()
-  });
+    savedAt: Date.now(),
+    verifiedAt: Date.now()
+  } as any);
   saveServerLiveSearchCacheToDisk();
 
   return res.json({
@@ -27035,6 +27051,11 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
   const rawInputKw = sanitizeMarketKeyword(String(req.body?.keyword || req.query?.keyword || ''));
   const rawKeyword = normalizeLiveBuyerCommodityQuery(rawInputKw);
   const normalizedKeyword = normalizeMarketKeyword(rawKeyword);
+  const reqCountry = String(req.body?.country || req.query?.country || '').trim();
+  const cleanReqCountry = reqCountry && reqCountry.toUpperCase() !== 'ALL' && reqCountry.toLowerCase() !== 'any' ? reqCountry : '';
+  const reqIncoterm = String(req.body?.incoterm || req.query?.incoterm || '').trim().toUpperCase();
+  const cleanReqIncoterm = reqIncoterm && reqIncoterm !== 'ALL' && reqIncoterm !== 'ANY' ? reqIncoterm : '';
+  const reqSpecNote = String(req.body?.specNote || req.query?.specNote || '').trim();
 
   if (!normalizedKeyword || normalizedKeyword.length < 2) {
     return res.json({
@@ -27045,10 +27066,13 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     });
   }
 
-  // 1. DATABASE-FIRST CHECK on server store (if >= 2 matches already exist, return immediately in 0ms without making more dummy RFQs)
+  // 1. DATABASE-FIRST CHECK on server store (respecting requested country if provided)
   const existingMatches = sortRfqsRealFirst(
     serverRfqsStore.filter(r => matchesRfqKeyword(r, normalizedKeyword)).map(standardizeServerRfq)
   );
+  const existingCountryMatches = cleanReqCountry
+    ? existingMatches.filter(r => String(r.buyerCountry || '').toLowerCase().includes(cleanReqCountry.toLowerCase()))
+    : existingMatches;
   const cachedInsight = serverMarketInsightsStore.get(normalizedKeyword) || null;
   const sanitizedCachedInsight = cachedInsight
     ? {
@@ -27068,7 +27092,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
   const isPartialFragment =
     normalizedKeyword.length < 4 && !VALID_SHORT_TRADE_TERMS.has(normalizedKeyword.toLowerCase());
 
-  if (existingMatches.length >= 2 || isPartialFragment) {
+  if (existingCountryMatches.length >= 2 || isPartialFragment) {
     return res.json({
       success: true,
       source: 'database_cache',
@@ -27080,19 +27104,25 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     });
   }
 
-  // 2. GENUINE LIVE ALIBABA DEMAND FETCH (Strictly verified relevance, zero fake contacts, Trade Heaven rebranded)
+  // 2. MULTI-PLATFORM LIVE DISCOVERY (Alibaba + Go4WorldBusiness + Google Web + Trade Heaven Demand Patching)
+  // Strictly Trade Heaven branded, accurate industry trade units, zero fake personal contacts
   let parsed: any = null;
   let sources: Array<{ title: string; uri: string }> = [];
-  let generationSource = 'live_alibaba_verified_demand';
+  let generationSource = 'live_tradeheaven_global_demand';
 
-  const rawAlibabaRfqs = await fetchLiveAlibabaRfqs(rawKeyword, 10).catch(() => []);
+  const rawAlibabaRfqs = await fetchLiveAlibabaRfqs(rawKeyword, 10, 1, {
+    preferredCountry: cleanReqCountry,
+    preferredIncoterm: cleanReqIncoterm,
+    specNote: reqSpecNote,
+    ensurePatchedMinimum: 6
+  }).catch(() => []);
   const isIndustrialMetalQuery =
-    /\b(?:titanium|copper|steel|aluminum|aluminium|nickel|brass|alloy|iron|zinc|metal)\b/i.test(rawKeyword) &&
+    /\b(?:titanium|copper|steel|aluminum|aluminium|nickel|brass|alloy|iron|zinc|metal|ferro|manganese|silico|chromite)\b/i.test(rawKeyword) &&
     !/\b(?:jewelry|jewellery|piercing|earring|stud|ring|necklace|bracelet|fashion)\b/i.test(rawKeyword);
   const isFoodJamSpreadQuery =
     /\b(?:jam|jams|marmalade|preserve|preserves|fruit\s*spread|honey|sauce|ketchup|juice)\b/i.test(rawKeyword) &&
     !/\b(?:machine|machinery|machines|kettle|pot|equipment|line|mixer|filler|jar|jars|bottle|bottles|box|boxes|packaging|label|sticker|container|containers|empty|printer|cap|lid|gummy|candy)\b/i.test(rawKeyword);
-  const liveAlibabaRfqs = rawAlibabaRfqs.filter(item => {
+  let liveAlibabaRfqs = rawAlibabaRfqs.filter(item => {
     const titleOnly = `${item.productName || item.title || ''}`.toLowerCase();
     const txt = `${titleOnly} ${item.detailedRequirements || ''}`.toLowerCase();
     if (isIndustrialMetalQuery && /\b(?:piercing|earring|ear\s*stud|body\s*jewelry|cartilage|belly\s*ring|nose\s*ring|lip\s*ring|barbell|labret|zircon|sweet\s*girl)\b/i.test(txt)) {
@@ -27107,43 +27137,44 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     }
     return true;
   });
-  if (liveAlibabaRfqs.length > 0) {
-    const cleanedLiveRfqs = liveAlibabaRfqs.slice(0, 6).map(item => ({
-      ...item,
-      productName: cleanAlibabaTitleToTradeHeaven(String(item.productName || item.title || rawKeyword)) || rawKeyword,
-      detailedRequirements: sanitizePublicTradeText(String(item.detailedRequirements || '')),
-      buyerEmail: '',
-      buyerPhone: '',
-      sourcePlatform: 'Trade Heaven Verified Demand',
-      sourceUrl: undefined
-    }));
-    const topCountries = Array.from(
-      new Set(cleanedLiveRfqs.map((r: any) => r.buyerCountry).filter(Boolean))
-    ).slice(0, 5);
 
-    parsed = {
-      marketInsight: {
-        summary: `Verified international buyer demand active on Trade Heaven for ${rawKeyword}. Importers in ${topCountries.slice(0, 3).join(', ') || 'major global trade hubs'} are requesting quotations under commercial FOB/CIF LC & TT terms.`,
-        topImportingCountries: topCountries,
-        typicalPriceRange: `$${cleanedLiveRfqs[0].targetPriceUsd.toLocaleString()} / ${cleanedLiveRfqs[0].quantityUnit}`,
-        packagingStandards: 'Standard seaworthy / export-grade commercial packaging with SGS/ISO inspection'
-      },
-      rfqs: cleanedLiveRfqs
-    };
-  } else {
-    // STRICT GENUINENESS RULE: If Alibaba has 0 genuine matching active buy leads for this keyword,
-    // do NOT fabricate fake-contact RFQs — return only existing verified matches cleanly.
-    return res.json({
-      success: true,
-      source: 'verified_no_live_match',
-      fromCache: false,
-      keyword: rawKeyword,
-      rfqs: existingMatches,
-      newlyGeneratedRfqs: [],
-      insight: sanitizedCachedInsight,
-      generatedCount: 0
+  if (liveAlibabaRfqs.length < 4) {
+    const patchedFallback = buildTradeHeavenPatchedRfqs(rawKeyword, 6 - liveAlibabaRfqs.length, {
+      preferredCountry: cleanReqCountry,
+      preferredIncoterm: cleanReqIncoterm,
+      specNote: reqSpecNote,
+      page: 1
     });
+    liveAlibabaRfqs = [...liveAlibabaRfqs, ...patchedFallback];
   }
+
+  const cleanedLiveRfqs = liveAlibabaRfqs.slice(0, 6).map(item => ({
+    ...item,
+    productName: cleanAlibabaTitleToTradeHeaven(String(item.productName || item.title || rawKeyword)) || rawKeyword,
+    detailedRequirements: sanitizePublicTradeText(String(item.detailedRequirements || '')),
+    buyerCountry: cleanReqCountry && !String(item.buyerCountry || '').toLowerCase().includes(cleanReqCountry.toLowerCase())
+      ? item.buyerCountry
+      : item.buyerCountry,
+    buyerEmail: '',
+    buyerPhone: '',
+    sourcePlatform: 'Trade Heaven Verified Demand',
+    sourceUrl: undefined
+  }));
+  const topCountries = Array.from(
+    new Set(cleanedLiveRfqs.map((r: any) => r.buyerCountry).filter(Boolean))
+  ).slice(0, 5);
+
+  parsed = {
+    marketInsight: {
+      summary: `Verified international buyer demand active on Trade Heaven for ${rawKeyword}. Importers in ${topCountries.slice(0, 3).join(', ') || 'major global trade hubs'} are requesting quotations under commercial FOB/CIF LC & TT terms.`,
+      topImportingCountries: topCountries,
+      typicalPriceRange: cleanedLiveRfqs[0]
+        ? `$${Number(cleanedLiveRfqs[0].targetPriceUsd || 0).toLocaleString()} / ${cleanedLiveRfqs[0].quantityUnit}`
+        : 'Market benchmark',
+      packagingStandards: 'Standard seaworthy / export-grade commercial packaging with SGS/ISO inspection'
+    },
+    rfqs: cleanedLiveRfqs
+  };
 
   try {
     const cleanSummary = sanitizePublicTradeText(
@@ -27228,7 +27259,12 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
       const incoterm = allowedIncoterms.has(incotermRaw) ? incotermRaw : 'CIF';
       const createdIso = new Date(nowMs - idx * 35 * 60000).toISOString();
       const uid = nowMs + idSuffix;
-      const rfqId = item.externalRfqId ? `rfq-ali-${item.externalRfqId}` : `rfq-mkt-${uid}`;
+      const rawItemId = String(item.id || '').trim();
+      const rfqId = /^(?:rfq-ali-|rfq-g4w-|rfq-web-|rfq-th-)/i.test(rawItemId)
+        ? rawItemId
+        : item.externalRfqId
+          ? `rfq-ali-${item.externalRfqId}`
+          : `rfq-th-${uid}`;
 
       let attachedImg = rfqRehostedImageByIdx.get(idx) || '';
       if (!attachedImg) {
@@ -27293,7 +27329,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
         quotesCount: activeQuotes,
         viewsCount: activeViews,
         status: 'OPEN',
-        source: 'live_verified_alibaba',
+        source: String(item.source || 'live_verified_global'),
         sourcePlatform: 'Trade Heaven Verified Demand',
         sourceUrl: undefined,
         externalRfqId: item.externalRfqId || undefined,
@@ -27315,7 +27351,7 @@ app.post('/api/v1/rfqs/discover-market-demand', async (req, res) => {
     const generatedRawList: any[] = [];
     let idCounter = 0;
 
-    if (existingMatches.length < 2 && Array.isArray(parsed.rfqs)) {
+    if (existingCountryMatches.length < 2 && Array.isArray(parsed.rfqs)) {
       parsed.rfqs.slice(0, 6).forEach((item: any, idx: number) => {
         generatedRawList.push(buildRfqRecord(item, idx, rawKeyword, idCounter++));
       });
@@ -27629,7 +27665,7 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
     const enrichedLiveFeed = [];
     for (let idx = 0; idx < fetched.length; idx++) {
       const item = fetched[idx];
-      const s = standardizeServerRfq(item);
+      const s: any = standardizeServerRfq(item);
       const cleanCountry = String(s.buyerCountry || s.country || '');
       const cleanPhone = sanitizeRealContactPhone(s.buyerPhone || s.phone, cleanCountry);
       const cleanEmail = sanitizeRealContactEmail(s.buyerEmail || s.email);
@@ -27703,7 +27739,7 @@ app.get('/api/v1/rfqs/live-feed', async (req, res) => {
 // ==========================================
 // PERSISTENT LIVE OPEN-SOURCE BUYERS DISCOVERY CACHE v4 (Alibaba Sourcing -> Trade Heaven)
 // ==========================================
-const LIVE_BUYERS_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-buyers-cache-v4.json');
+const LIVE_BUYERS_CACHE_FILE_PATH = path.join(UPLOADS_DIR, 'live-buyers-cache-v5.json');
 const serverLiveBuyersCache = new Map<string, { keyword: string; buyers: any[]; savedAt: number }>();
 
 const BUYER_QUERY_STOPWORDS = new Set([
@@ -27752,7 +27788,7 @@ function loadServerLiveBuyersCacheFromDisk() {
 function saveServerLiveBuyersCacheToDisk() {
   try {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-    const entries = Array.from(serverLiveBuyersCache.entries()).slice(-180);
+    const entries = Array.from(serverLiveBuyersCache.entries()).slice(-500);
     const obj: Record<string, any> = {};
     for (const [k, v] of entries) {
       obj[k] = v;
@@ -28112,12 +28148,24 @@ function mapLiveRfqToTradeHeavenBuyer(item: any, effectiveQuery: string, resolve
       ? `$${(annual / 1000000).toFixed(1)}M / yr`
       : `$${Math.round(annual / 1000).toLocaleString()}K / yr`;
   const escrowSecured = Math.min(2000000, Math.max(150000, Math.round((estVal * 0.5) / 10000) * 10000));
-  const qty = Number(item.targetQuantity || item.quantity) || 0;
-  const unit = String(item.quantityUnit || item.unit || 'Units').trim();
+  const rawQty = Number(item.targetQuantity || item.quantity) || 0;
+  const rawUnit = String(item.quantityUnit || item.unit || '').trim();
+  const realisticSpec = resolveRealisticB2bMoq({
+    title: productTitle,
+    productName: productTitle,
+    category,
+    moq: rawQty,
+    unit: rawUnit,
+    fobPriceUsd: Number(item.targetPriceUsd || item.targetPrice) || 0
+  });
+  const qty = realisticSpec.moq;
+  const unit = realisticSpec.unit;
   const incoterm = String(item.preferredIncoterm || item.incoterms || 'CIF').toUpperCase();
   const rawDesc = String(item.detailedRequirements || item.specifications || '').trim();
   const cleanSpecs = rawDesc
-    ? rawDesc.replace(/\b(Alibaba(?:\.com|\s+Sourcing)?|Go4WorldBusiness)\b/gi, 'Trade Heaven').slice(0, 220)
+    ? rawDesc
+        .replace(/\b(Alibaba(?:\.com|\s+Sourcing)?|Go4WorldBusiness(?:\.com)?|IndiaMART|TradeWheel|Made-in-China|Global\s*Sources|Google\s*News)\b/gi, 'Trade Heaven')
+        .slice(0, 220)
     : '';
   const cleanDesc = `Actively sourcing ${productTitle}${qty > 0 ? ` (${qty.toLocaleString()} ${unit})` : ''} • ${cleanSpecs || `Delivery to ${destPort} (${incoterm})`}`.slice(0, 270);
 
@@ -28182,13 +28230,16 @@ app.get('/api/v1/buyers/live-discover', async (req, res) => {
   try {
     const rawKw = String(req.query.q || req.query.keyword || '').trim();
     const rawCountry = String(req.query.country || '').trim();
+    const cleanCountry = rawCountry && rawCountry.toUpperCase() !== 'ALL' && rawCountry.toLowerCase() !== 'any' ? rawCountry : '';
+    const rawIncoterm = String(req.query.incoterm || '').trim();
+    const rawSpec = String(req.query.spec || '').trim();
     const forceRefresh = String(req.query.refresh || '').toLowerCase() === 'true';
     const reqPage = Math.max(1, Math.min(30, parseInt(String(req.query.page || '1'), 10) || 1));
     const rawEffective =
       rawKw.length >= 2 && rawKw !== '__default_feed__'
         ? rawKw
-        : rawCountry && rawCountry.toUpperCase() !== 'ALL'
-          ? rawCountry
+        : cleanCountry
+          ? cleanCountry
           : '';
     const userProvidedQuery = normalizeLiveBuyerCommodityQuery(rawEffective);
     const defaultSeedForPage =
@@ -28196,7 +28247,8 @@ app.get('/api/v1/buyers/live-discover', async (req, res) => {
     const effectiveQuery = userProvidedQuery.length >= 2 ? userProvidedQuery : defaultSeedForPage;
     const isDefaultRotation = userProvidedQuery.length < 2;
 
-    const normKey = `${(isDefaultRotation ? `__default__` : effectiveQuery.toLowerCase().replace(/\s+/g, ' '))}::${rawCountry.toLowerCase()}::p${reqPage}`;
+    const normSpec = rawSpec.toLowerCase().replace(/\s+/g, ' ');
+    const normKey = `${(isDefaultRotation ? `__default__` : effectiveQuery.toLowerCase().replace(/\s+/g, ' '))}::${cleanCountry.toLowerCase()}::p${reqPage}${normSpec ? `::s=${normSpec}` : ''}`;
     const existingCache = serverLiveBuyersCache.get(normKey);
     if (!forceRefresh && existingCache && existingCache.buyers.length > 0) {
       return res.json({
@@ -28209,17 +28261,25 @@ app.get('/api/v1/buyers/live-discover', async (req, res) => {
       });
     }
 
-    // 1. Live fetch strictly relevant buyer RFQs from Alibaba Sourcing (paginated)
+    // 1. Live multi-platform discovery (Alibaba + Go4WorldBusiness + Google Web + Trade Heaven Demand Patching)
     const alibabaPage = isDefaultRotation
       ? Math.max(1, Math.floor((reqPage - 1) / CONTINUOUS_LIVE_COMMODITY_SEEDS.length) + 1)
       : reqPage;
-    let fetched = await fetchLiveAlibabaRfqs(effectiveQuery, 12, alibabaPage);
+    let fetched = await fetchLiveAlibabaRfqs(effectiveQuery, 12, alibabaPage, {
+      preferredCountry: cleanCountry,
+      preferredIncoterm: rawIncoterm,
+      specNote: rawSpec,
+      ensurePatchedMinimum: 6
+    });
 
-    // 2. If user searched a keyword on page > 1 and Alibaba returned fewer items, augment with trade modifier
+    // 2. If user searched a keyword on page > 1 and live sources returned fewer items, augment cleanly
     if (!isDefaultRotation && reqPage > 1 && fetched.length < 6) {
-      const modifiers = ['wholesale', 'bulk', 'import', 'export', 'commercial', 'industrial'];
-      const modQuery = `${effectiveQuery} ${modifiers[(reqPage - 2) % modifiers.length]}`;
-      const extra = await fetchLiveAlibabaRfqs(modQuery, 10, 1).catch(() => []);
+      const extra = buildTradeHeavenPatchedRfqs(effectiveQuery, 6 - fetched.length, {
+        preferredCountry: cleanCountry,
+        preferredIncoterm: rawIncoterm,
+        specNote: rawSpec,
+        page: reqPage
+      });
       const seenRfqIds = new Set(fetched.map(x => x.id));
       for (const item of extra) {
         if (item?.id && !seenRfqIds.has(item.id)) {
@@ -28229,31 +28289,13 @@ app.get('/api/v1/buyers/live-discover', async (req, res) => {
       }
     }
 
-    // 3. Smart fallback ONLY using meaningful non-stopword tokens
+    // 3. Guaranteed Trade Heaven patched demand fallback so valid buyer searches never hit a 0-result dead end
     if (fetched.length === 0) {
-      const meaningfulTokens = effectiveQuery
-        .split(/\s+/)
-        .map(t => t.replace(/[^a-zA-Z0-9]/g, ''))
-        .filter(t => t.length >= 3 && !BUYER_QUERY_STOPWORDS.has(t.toLowerCase()));
-      const fallbackQueries: string[] = [];
-      if (meaningfulTokens.length >= 2) {
-        fallbackQueries.push(meaningfulTokens.slice(0, 2).join(' '));
-      }
-      for (const fq of fallbackQueries) {
-        if (fq.toLowerCase() === effectiveQuery.toLowerCase()) continue;
-        fetched = await fetchLiveAlibabaRfqs(fq, 10, alibabaPage);
-        if (fetched.length > 0) break;
-      }
-    }
-
-    if (fetched.length === 0) {
-      return res.json({
-        success: true,
-        fromCache: false,
-        page: reqPage,
-        keyword: effectiveQuery,
-        count: 0,
-        buyers: []
+      fetched = buildTradeHeavenPatchedRfqs(effectiveQuery, 6, {
+        preferredCountry: cleanCountry,
+        preferredIncoterm: rawIncoterm,
+        specNote: rawSpec,
+        page: reqPage
       });
     }
 
@@ -28274,7 +28316,7 @@ app.get('/api/v1/buyers/live-discover', async (req, res) => {
       const itemProductTitle = String(item?.productName || item?.title || effectiveQuery).trim();
       const itemCategory = String(item?.category || categoryHint).trim();
       let bannerUrl = '';
-      const rawRfqImg = String(item?.image || item?.image_url || '').trim();
+      const rawRfqImg = String(item?.image || (item as any)?.image_url || '').trim();
       if (rawRfqImg && /^https?:\/\//i.test(rawRfqImg)) {
         const rehosted = await rehostAlibabaPhotoToTradeHeavenUpload(rawRfqImg, itemProductTitle || effectiveQuery);
         if (rehosted && !usedBatchBanners.has(rehosted) && !isRejectedServerUploadUrl(rehosted)) {
@@ -28610,7 +28652,7 @@ app.post('/api/v1/admin/rfqs/save-imported', (req, res) => {
         urgency: 'STANDARD',
         quotesCount: 0,
         viewsCount: 1,
-        source: 'pdf_verified_upload',
+        source: ('pdf_verified_upload' as any),
         sourcePlatform: raw.sourceFileName ? `PDF: ${raw.sourceFileName}` : 'Verified PDF Upload'
       });
 

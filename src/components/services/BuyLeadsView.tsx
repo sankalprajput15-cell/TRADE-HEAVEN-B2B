@@ -400,9 +400,13 @@ export const BuyLeadsView: React.FC<Props> = ({
     };
   }, [loadLiveRfqs]);
 
-  // Smart Self-Populating RFQ Demand Check (Database-first -> Live Trade Search if < 3 matches or uncovered search results)
+  // Smart Self-Populating RFQ Demand Check (Database-first -> Live Multi-Platform Trade Heaven Patching)
   const triggerMarketDemandSearch = useCallback(
-    async (rawKeyword: string, forceScan: boolean = false) => {
+    async (
+      rawKeyword: string,
+      forceScan: boolean = false,
+      opts?: { country?: string; incoterm?: string; specNote?: string }
+    ) => {
       const trimmed = sanitizeSearchKeyword(rawKeyword);
       const norm = trimmed.toLowerCase();
       if (!trimmed || trimmed.length < 2) {
@@ -411,7 +415,21 @@ export const BuyLeadsView: React.FC<Props> = ({
         return;
       }
 
-      const tokens = norm.split(/\s+/).filter(Boolean);
+      const targetCountry =
+        opts?.country !== undefined
+          ? opts.country
+          : selectedCountry !== 'ALL'
+            ? selectedCountry
+            : '';
+      const targetIncoterm =
+        opts?.incoterm !== undefined
+          ? opts.incoterm
+          : selectedIncoterm !== 'ALL'
+            ? selectedIncoterm
+            : '';
+      const targetSpec = opts?.specNote || '';
+
+      const tokens = norm.split(/[\s\-_/]+/).filter(Boolean);
       const matchingCatalogTitles = (productsRef.current || [])
         .filter(p => {
           if (!p) return false;
@@ -422,8 +440,15 @@ export const BuyLeadsView: React.FC<Props> = ({
         .map(p => String(p.title || '').trim())
         .filter(Boolean);
 
-      const localMatchCount = rfqsRef.current.filter(r => matchesRfqKeywordClient(r, trimmed)).length;
-      if (!forceScan && localMatchCount < 3 && matchingCatalogTitles.length === 0 && scannedKeywordsRef.current.has(norm)) {
+      const scanCacheKey = `${norm}::${targetCountry.toLowerCase()}::${targetIncoterm.toLowerCase()}`;
+      const localMatchCount = rfqsRef.current.filter(r => {
+        if (!matchesRfqKeywordClient(r, trimmed)) return false;
+        if (targetCountry && targetCountry !== 'ALL' && !String(r.buyerCountry || '').toLowerCase().includes(targetCountry.toLowerCase())) {
+          return false;
+        }
+        return true;
+      }).length;
+      if (!forceScan && localMatchCount < 3 && matchingCatalogTitles.length === 0 && scannedKeywordsRef.current.has(scanCacheKey)) {
         return;
       }
 
@@ -435,12 +460,15 @@ export const BuyLeadsView: React.FC<Props> = ({
       }
 
       try {
-        scannedKeywordsRef.current.add(norm);
+        scannedKeywordsRef.current.add(scanCacheKey);
         const result = await checkAndDiscoverRfqsForKeyword({
           keyword: trimmed,
           searchResults: matchingCatalogTitles,
           currentRfqs: rfqsRef.current,
-          currentUser
+          currentUser,
+          country: targetCountry && targetCountry !== 'ALL' ? targetCountry : undefined,
+          incoterm: targetIncoterm && targetIncoterm !== 'ALL' ? targetIncoterm : undefined,
+          specNote: targetSpec || undefined
         });
 
         if (activeScanTokenRef.current !== scanToken) return;
@@ -466,7 +494,7 @@ export const BuyLeadsView: React.FC<Props> = ({
         }
       }
     },
-    [currentUser]
+    [currentUser, selectedCountry, selectedIncoterm]
   );
 
   useEffect(() => {
@@ -477,18 +505,40 @@ export const BuyLeadsView: React.FC<Props> = ({
       return;
     }
 
-    const localMatchCount = rfqsRef.current.filter(r => matchesRfqKeywordClient(r, trimmed)).length;
+    const activeSpec = [
+      ...(activeClarification?.gradeSpecs || []),
+      activeClarification?.customNote || ''
+    ]
+      .filter(Boolean)
+      .join(', ')
+      .trim();
+
+    const localMatchCount = rfqsRef.current.filter(r => {
+      if (!matchesRfqKeywordClient(r, trimmed)) return false;
+      if (selectedCountry !== 'ALL' && !String(r.buyerCountry || '').toLowerCase().includes(selectedCountry.toLowerCase())) {
+        return false;
+      }
+      return true;
+    }).length;
     if (localMatchCount >= 3) {
-      void triggerMarketDemandSearch(trimmed, false);
+      void triggerMarketDemandSearch(trimmed, false, {
+        country: selectedCountry !== 'ALL' ? selectedCountry : undefined,
+        incoterm: selectedIncoterm !== 'ALL' ? selectedIncoterm : undefined,
+        specNote: activeSpec || undefined
+      });
       return;
     }
 
     const timer = setTimeout(() => {
-      void triggerMarketDemandSearch(trimmed, false);
+      void triggerMarketDemandSearch(trimmed, false, {
+        country: selectedCountry !== 'ALL' ? selectedCountry : undefined,
+        incoterm: selectedIncoterm !== 'ALL' ? selectedIncoterm : undefined,
+        specNote: activeSpec || undefined
+      });
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [searchTerm, activeClarification, triggerMarketDemandSearch]);
+  }, [searchTerm, activeClarification, selectedCountry, selectedIncoterm, triggerMarketDemandSearch]);
 
   // Dynamic Category Counts
   const categoryCounts = useMemo(() => {
@@ -580,7 +630,8 @@ export const BuyLeadsView: React.FC<Props> = ({
 
     // Country filter
     if (selectedCountry !== 'ALL') {
-      list = list.filter(r => (r.buyerCountry || '').trim().toLowerCase() === selectedCountry.trim().toLowerCase());
+      const targetCountryLower = selectedCountry.trim().toLowerCase();
+      list = list.filter(r => (r.buyerCountry || '').trim().toLowerCase().includes(targetCountryLower));
     }
 
     // Budget range filter
@@ -736,13 +787,24 @@ export const BuyLeadsView: React.FC<Props> = ({
 
   const handleApplyBuyLeadClarification = (selection: ProductClarificationSelection) => {
     const cleanedRefined = sanitizeSearchKeyword(selection.refinedQuery);
+    const nextCountry =
+      selection.originCountry && selection.originCountry !== 'Any' ? selection.originCountry : 'ALL';
+    const nextIncoterm = selection.incoterm || 'ALL';
+    const specSummary = [...(selection.gradeSpecs || []), selection.customNote || '']
+      .filter(Boolean)
+      .join(', ')
+      .trim();
     setActiveClarification(selection);
     setDraftSearchTerm(cleanedRefined);
     setSearchTerm(cleanedRefined);
-    setSelectedCountry(selection.originCountry && selection.originCountry !== 'Any' ? selection.originCountry : 'ALL');
-    setSelectedIncoterm(selection.incoterm || 'ALL');
+    setSelectedCountry(nextCountry);
+    setSelectedIncoterm(nextIncoterm);
     setCurrentPage(1);
-    void triggerMarketDemandSearch(cleanedRefined, true);
+    void triggerMarketDemandSearch(cleanedRefined, true, {
+      country: nextCountry !== 'ALL' ? nextCountry : undefined,
+      incoterm: nextIncoterm !== 'ALL' ? nextIncoterm : undefined,
+      specNote: specSummary || undefined
+    });
   };
 
   const handleResetBuyLeadClarification = () => {

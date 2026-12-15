@@ -433,7 +433,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                 resolveUniquePageAwareProductImage(
                   {
                     id: prevComp.id,
-                    title: prevMedia.productTitle || prevComp.businessType,
+                    title: prevMedia.productOfSupplyTitle || prevComp.businessType,
                     companyName: prevComp.companyName,
                     category: prevComp.businessType,
                     description: prevComp.description,
@@ -470,7 +470,7 @@ export const SuppliersDirectoryView: React.FC<Props> = ({
                   : resolveUniquePageAwareProductImage(
                       {
                         id: company.id,
-                        title: supplierMedia.productTitle || categoryLabel,
+                        title: supplierMedia.productOfSupplyTitle || categoryLabel,
                         companyName: company.companyName,
                         category: categoryLabel,
                         description: company.description,

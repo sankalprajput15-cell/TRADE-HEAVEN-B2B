@@ -418,7 +418,8 @@ export const apiClient = {
    */
   async discoverMarketDemandRfqs(
     keyword: string,
-    searchResults?: string[]
+    searchResults?: string[],
+    options?: { country?: string; incoterm?: string; specNote?: string }
   ): Promise<{
     success: boolean;
     fromCache?: boolean;
@@ -449,7 +450,10 @@ export const apiClient = {
         },
         body: JSON.stringify({
           keyword: q,
-          ...(cleanResults.length > 0 ? { searchResults: cleanResults } : {})
+          ...(cleanResults.length > 0 ? { searchResults: cleanResults } : {}),
+          ...(options?.country && options.country !== 'ALL' && options.country !== 'Any' ? { country: options.country } : {}),
+          ...(options?.incoterm && options.incoterm !== 'ALL' && options.incoterm !== 'Any' ? { incoterm: options.incoterm } : {}),
+          ...(options?.specNote ? { specNote: options.specNote } : {})
         })
       });
       if (!res.ok) {

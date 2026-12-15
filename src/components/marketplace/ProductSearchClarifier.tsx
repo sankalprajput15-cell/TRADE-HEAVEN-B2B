@@ -7,8 +7,10 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Info
 } from 'lucide-react';
+import { resolveRealisticB2bMoq } from '../../utils/b2bTradeSanitizer';
 
 export interface ProductClarificationSelection {
   baseQuery: string;
@@ -25,11 +27,13 @@ interface VarietyOption {
   label: string;
   subtitle: string;
   queryValue: string;
+  unitHint?: string;
   sectorHint?: string;
 }
 
 interface ClarificationBlueprint {
   domainLabel: string;
+  reason: string;
   isAgro: boolean;
   varieties: VarietyOption[];
   gradeOptions: string[];
@@ -40,7 +44,12 @@ function titleCaseClean(input: string): string {
     .trim()
     .split(/\s+/)
     .filter(Boolean)
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .map(w =>
+      w
+        .split('-')
+        .map(part => (part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ''))
+        .join('-')
+    )
     .join(' ');
 }
 
@@ -110,6 +119,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:potato|potatoes|aloo|sweet\s*potato(?:es)?|fries)\b/i.test(lower)) {
     return {
       domainLabel: 'Fresh & Processed Potatoes',
+      reason: `Why we ask: "${display}" can refer to Fresh Crop (Metric Tons), Frozen Fries (Metric Tons), Potato Starch, or Industrial Peeling Machinery (Units). Confirming your exact form prevents wrong images, wrong order units, and irrelevant results.`,
       isAgro: true,
       gradeOptions: agroGrades,
       varieties: [
@@ -118,6 +128,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Fresh Table Potatoes',
           subtitle: 'Washed / unwashed export crop (45mm+)',
           queryValue: 'Fresh Potatoes',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -125,6 +136,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Fresh Sweet Potatoes',
           subtitle: 'Orange / purple / white bulk wholesale',
           queryValue: 'Sweet Potatoes',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -132,6 +144,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'IQF Frozen Cut Potatoes / Fries',
           subtitle: 'Pre-fried French fries, cubes, wedges',
           queryValue: 'Frozen Potato',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -139,6 +152,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Dehydrated Potato Flakes / Starch',
           subtitle: 'Food-grade powder, granules & starch',
           queryValue: 'Potato Flakes',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -146,6 +160,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Certified Seed Potatoes',
           subtitle: 'High-yield planting seed tubers',
           queryValue: 'Seed Potato',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -153,16 +168,18 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Potato Processing / Peeling Machine',
           subtitle: 'Industrial washer, peeler, slicer or fryer line',
           queryValue: 'Potato Machine',
+          unitHint: 'Units',
           sectorHint: 'Industrial Machinery & Equipment'
         }
       ]
     };
   }
 
-  // 2. Oils (disambiguates edible vs lubricant vs crude petroleum)
+  // 2. Oils (disambiguates edible vs lubricant vs crude petroleum & accurate Liters / Barrels / MT units)
   if (/\boil\b/i.test(lower) || /\b(?:sunflower|palm|olive|coconut|soybean|canola|mustard|sesame)\s*oil\b/i.test(lower)) {
     return {
-      domainLabel: 'Edible vs Industrial Oils',
+      domainLabel: 'Edible, Lubricant & Petroleum Oils',
+      reason: `Why we ask: "${display}" trades in completely different units — Edible & Engine Oils trade in Liters/Drums, Bulk Refinery Oils in Metric Tons, Crude Petroleum in Barrels, and Oil Presses in Units. Choosing below locks in the right unit and matching Trade Heaven records.`,
       isAgro: !/\b(?:crude|fuel|base|lubricant|hydraulic|engine|motor)\b/i.test(lower),
       gradeOptions: /\b(?:crude|fuel|base|lubricant|hydraulic|engine|motor)\b/i.test(lower)
         ? industrialGrades
@@ -171,10 +188,11 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
         {
           id: 'refined-edible-oil',
           label: 'Refined Edible Cooking Oil (RBD)',
-          subtitle: 'Sunflower, palm, soybean in PET / flexitank',
-          queryValue: /sunflower|palm|olive|coconut|soybean|canola/i.test(lower)
+          subtitle: 'Sunflower, palm, soybean in PET / jerrycan',
+          queryValue: /sunflower|palm|olive|coconut|soybean|canola|mustard/i.test(lower)
             ? `Refined ${display}`
             : 'Refined Sunflower Oil',
+          unitHint: 'Liters',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
@@ -182,27 +200,31 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Extra Virgin / Cold-Pressed Oil',
           subtitle: 'Olive, coconut, avocado & specialty food oil',
           queryValue: 'Extra Virgin Olive Oil',
+          unitHint: 'Liters',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
           id: 'crude-veg-oil',
-          label: 'Crude Vegetable Oil (Bulk)',
+          label: 'Crude Vegetable Oil (Bulk Flexitank)',
           subtitle: 'Unrefined agro oil for refineries',
-          queryValue: 'Crude Sunflower Oil',
+          queryValue: 'Crude Sunflower Oil Bulk Flexitank',
+          unitHint: 'Metric Tons',
           sectorHint: 'Agriculture & Food Commodities'
         },
         {
           id: 'lubricant-base-oil',
-          label: 'Industrial Lubricant / Base Oil',
-          subtitle: 'SN150 / SN500, engine & hydraulic oil',
-          queryValue: 'Base Oil Lubricant',
+          label: 'Engine Oil / Industrial Lubricant',
+          subtitle: '5W-30 / 15W-40, hydraulic & gear lubricants',
+          queryValue: 'Engine Oil Lubricant',
+          unitHint: 'Liters',
           sectorHint: 'Energy, Fuel & Petrochemicals'
         },
         {
           id: 'crude-fuel-oil',
           label: 'Crude Petroleum / Fuel Oil',
-          subtitle: 'EN590, Mazut, D6 & refinery grades',
-          queryValue: 'Crude Petroleum Oil',
+          subtitle: 'Brent, ESPO, BLCO & refinery crude contracts',
+          queryValue: 'Crude Oil',
+          unitHint: 'Barrels',
           sectorHint: 'Energy, Fuel & Petrochemicals'
         },
         {
@@ -210,6 +232,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           label: 'Oil Press / Refining Machine',
           subtitle: 'Cold press expeller & refinery plant',
           queryValue: 'Oil Press Machine',
+          unitHint: 'Units',
           sectorHint: 'Industrial Machinery & Equipment'
         }
       ]
@@ -224,6 +247,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   ) {
     return {
       domainLabel: `Fresh & Processed ${display}`,
+      reason: `Why we ask: "${display}" can be traded as fresh crop, IQF frozen, dehydrated powder (Metric Tons), or processing equipment (Units). Selecting the exact form ensures accurate pricing, units, and Trade Heaven matches.`,
       isAgro: true,
       gradeOptions: agroGrades,
       varieties: [
@@ -275,6 +299,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   ) {
     return {
       domainLabel: `Bulk Agro & Food — ${display}`,
+      reason: `Why we ask: Bulk agro commodities trade in Metric Tons (or KG for high-value spices), whereas retail packs trade in Cartons and mills in Units. Picking your exact specification ensures accurate units and live demand.`,
       isAgro: true,
       gradeOptions: agroGrades,
       varieties: [
@@ -282,7 +307,8 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           id: 'export-grade-bulk',
           label: `Export Grade A Bulk ${display}`,
           subtitle: 'Direct mill / exporter wholesale lots',
-          queryValue: `${display} Bulk`
+          queryValue: display,
+          unitHint: 'Metric Tons'
         },
         {
           id: 'raw-unprocessed',
@@ -316,6 +342,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:diesel|en590|jet\s*a1|jp54|fuel|crude|petroleum|coal|bitumen|lng|lpg|mazut)\b/i.test(lower)) {
     return {
       domainLabel: 'Refined Fuels & Energy Contracts',
+      reason: `Why we ask: Energy contracts use different trade units — Crude Oil & Jet A1 trade in Barrels, while EN590 Diesel, Coal, Bitumen & LNG trade in Metric Tons. Confirming your exact fuel grade locks in accurate Trade Heaven volumes and pricing.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -323,31 +350,90 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           id: 'en590-10ppm',
           label: 'EN590 10ppm ULSD Diesel',
           subtitle: 'SGS verified FOB Rotterdam / Fujairah / CIF',
-          queryValue: 'EN590 10ppm Diesel'
+          queryValue: 'EN590 10ppm Diesel',
+          unitHint: 'Metric Tons'
         },
         {
           id: 'jet-a1',
           label: 'Jet A1 Aviation Turbine Fuel',
           subtitle: 'Colonial grade / DEF STAN 91-91 bulk',
-          queryValue: 'Jet A1 Aviation Fuel'
+          queryValue: 'Jet A1 Aviation Fuel',
+          unitHint: 'Barrels'
+        },
+        {
+          id: 'crude-oil',
+          label: 'Crude Oil (ESPO / Brent / BLCO)',
+          subtitle: 'Refinery crude contracts in barrels',
+          queryValue: 'Crude Oil',
+          unitHint: 'Barrels'
         },
         {
           id: 'thermal-coking-coal',
           label: 'Thermal / Metallurgical Coking Coal',
           subtitle: 'Bulk vessel lots, GAR 5500–6500 kcal',
-          queryValue: 'Coking Coal'
+          queryValue: 'Coking Coal',
+          unitHint: 'Metric Tons'
         },
         {
           id: 'bitumen-asphalt',
           label: 'Bitumen 60/70 & 80/100',
           subtitle: 'Steel drums, jumbo bags or bulk tanker',
-          queryValue: 'Bitumen 60/70'
+          queryValue: 'Bitumen 60/70',
+          unitHint: 'Metric Tons'
         },
         {
           id: 'lng-lpg',
           label: 'LNG / LPG Bulk Supply',
           subtitle: 'Propane / butane mix, vessel or ISO tank',
-          queryValue: 'LPG LNG Gas'
+          queryValue: 'LPG LNG Gas',
+          unitHint: 'Metric Tons'
+        }
+      ]
+    };
+  }
+
+  // 5b. Ferroalloys, Manganese, Silicon, Chrome & Metallurgical Minerals
+  if (/\b(?:ferro[\s-]*silico|silico[\s-]*manganese|ferro[\s-]*manganese|ferro[\s-]*silicon|ferro[\s-]*chrome|ferro[\s-]*alloy|manganese|chromite|bauxite|ilmenite|rutile|zircon|fluorspar|alumina|silicon\s*metal)\b/i.test(lower)) {
+    return {
+      domainLabel: `Ferroalloys & Minerals — ${display}`,
+      reason: `Why we ask: Metallurgical alloys like ${display} are priced per Metric Ton based on lump size (10–50mm / 10–100mm), chemical grade (e.g. 65/17 or 60/14), and carbon content. Selecting your exact spec lets Trade Heaven pull matching global steelmill buyers & suppliers.`,
+      isAgro: false,
+      gradeOptions: [
+        '10–50mm / 10–100mm Lumps',
+        '1 MT Jumbo FIBC Bags',
+        'SGS / MTC Lab Analysis',
+        '20ft / 40ft FCL Bulk',
+        'Spot / Ready Stock',
+        'Annual Steelmill Contract'
+      ],
+      varieties: [
+        {
+          id: 'standard-lumps',
+          label: `${display} — Standard Lumps (10–50mm / 10–100mm)`,
+          subtitle: 'Steelmaking grade bulk export in 1 MT jumbo bags',
+          queryValue: display,
+          unitHint: 'Metric Tons'
+        },
+        {
+          id: 'high-grade-alloy',
+          label: `${display} — High-Purity / Low-Carbon Grade`,
+          subtitle: 'Low phosphorus/sulfur refined alloy specification',
+          queryValue: `${display} Low Carbon`,
+          unitHint: 'Metric Tons'
+        },
+        {
+          id: 'fines-briquettes',
+          label: `${display} — Fines, Granules or Briquettes`,
+          subtitle: '0–10mm screened fines, powder or furnace briquettes',
+          queryValue: `${display} Briquettes`,
+          unitHint: 'Metric Tons'
+        },
+        {
+          id: 'raw-ore',
+          label: `${display} — Raw Mineral / Ore Feedstock`,
+          subtitle: 'Bulk vessel / container smelting ore supply',
+          queryValue: `${display} Ore`,
+          unitHint: 'Metric Tons'
         }
       ]
     };
@@ -357,6 +443,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:copper|steel|stainless|aluminum|aluminium|iron|metal|scrap|cathode|rebar|coil|brass|zinc|nickel|titanium|alloy)\b/i.test(lower)) {
     return {
       domainLabel: `Industrial Metals — ${display}`,
+      reason: `Why we ask: Industrial metals trade in Metric Tons for cathodes, coils, pipes, and scrap, while CNC/forming machinery trades in Units. Choosing the exact form ensures accurate tonnage quotes and matched Trade Heaven buyers.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -398,6 +485,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:solar|battery|lithium|inverter|panel|led|pcb|semiconductor|electronic|cable|wire|sensor)\b/i.test(lower)) {
     return {
       domainLabel: `Clean Energy & Electronics — ${display}`,
+      reason: `Why we ask: Solar panels and electronic components trade in Pieces, while inverters and battery systems trade in Units. Picking your exact hardware type guarantees accurate unit pricing and relevant Trade Heaven listings.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -405,25 +493,29 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           id: 'solar-panels',
           label: 'Tier-1 Monocrystalline Solar Panels',
           subtitle: '550W–700W N-Type bifacial PV modules',
-          queryValue: 'Solar Panel'
+          queryValue: 'Solar Panel',
+          unitHint: 'Pieces'
         },
         {
           id: 'lithium-ess',
           label: 'LiFePO4 / Lithium ESS Battery Packs',
           subtitle: '48V rack, wall-mount & commercial BESS',
-          queryValue: 'Lithium Battery'
+          queryValue: 'Lithium Battery',
+          unitHint: 'Units'
         },
         {
           id: 'inverters',
           label: 'Hybrid & Grid-Tie Solar Inverters',
           subtitle: '5kW–100kW three-phase MPPT inverters',
-          queryValue: 'Solar Inverter'
+          queryValue: 'Solar Inverter',
+          unitHint: 'Units'
         },
         {
           id: 'oem-components',
           label: `OEM ${display} Components / Hardware`,
           subtitle: 'Direct factory electronics & assemblies',
-          queryValue: `${display} Wholesale`
+          queryValue: display,
+          unitHint: 'Pieces'
         }
       ]
     };
@@ -433,6 +525,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:leather|cotton|fabric|textile|apparel|garment|yarn|belt|denim|shoe|footwear|clothing|shirt|jacket)\b/i.test(lower)) {
     return {
       domainLabel: `Textiles, Apparel & Leather — ${display}`,
+      reason: `Why we ask: Finished garments trade in Pieces, footwear in Pairs, fabric in Rolls/Meters, and sewing machinery in Units. Confirming below ensures Trade Heaven shows the right order unit and verified matches.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -440,25 +533,29 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           id: 'raw-fabric-hides',
           label: `Raw ${display} Rolls / Hides`,
           subtitle: 'Bulk mill rolls, full-grain hides or greige',
-          queryValue: `${display} Fabric`
+          queryValue: `${display} Fabric`,
+          unitHint: 'Rolls'
         },
         {
           id: 'finished-oem',
           label: `Finished OEM ${display} (Private Label)`,
           subtitle: 'Custom logo, sizing & retail packaging',
-          queryValue: `Custom ${display}`
+          queryValue: display,
+          unitHint: 'Pieces'
         },
         {
           id: 'yarn-thread',
           label: 'Spun Yarn / Thread / Trims',
           subtitle: 'Combed cotton, polyester & industrial cones',
-          queryValue: `${display} Yarn`
+          queryValue: `${display} Yarn`,
+          unitHint: 'Metric Tons'
         },
         {
           id: 'textile-machine',
           label: `${display} Sewing / Weaving Machinery`,
           subtitle: 'Industrial loom, cutter or stitching machine',
-          queryValue: `${display} Machine`
+          queryValue: `${display} Machine`,
+          unitHint: 'Units'
         }
       ]
     };
@@ -468,6 +565,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:chemical|polymer|resin|hdpe|ldpe|pvc|pp|urea|fertilizer|plastic|acid|caustic|solvent)\b/i.test(lower)) {
     return {
       domainLabel: `Chemicals & Polymers — ${display}`,
+      reason: `Why we ask: Dry resins and fertilizers trade in Metric Tons, whereas liquid acids and solvents trade in Liters or Drums. Selecting your exact form ensures realistic Trade Heaven order units and specifications.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -503,6 +601,7 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
   if (/\b(?:machine|machinery|cnc|excavator|loader|crane|generator|genset|pump|tractor|forklift|compressor)\b/i.test(lower)) {
     return {
       domainLabel: `Industrial Machinery — ${display}`,
+      reason: `Why we ask: Complete machinery trades in Units, turnkey production lines in Sets, and replacement spare parts in Pieces. Choosing below helps Trade Heaven match exact equipment buyers & factories.`,
       isAgro: false,
       gradeOptions: industrialGrades,
       varieties: [
@@ -510,53 +609,62 @@ function buildClarificationBlueprint(rawQuery: string): ClarificationBlueprint {
           id: 'new-oem-machine',
           label: `New Factory OEM ${display}`,
           subtitle: 'CE / ISO certified commercial equipment',
-          queryValue: `Commercial ${display}`
+          queryValue: display,
+          unitHint: 'Units'
         },
         {
           id: 'turnkey-line',
           label: `Complete ${display} Production Line`,
           subtitle: 'Automated turnkey plant with installation',
-          queryValue: `${display} Line`
+          queryValue: `${display} Line`,
+          unitHint: 'Sets'
         },
         {
           id: 'spare-parts',
           label: `${display} Spare Parts & Attachments`,
           subtitle: 'OEM replacement parts & wear components',
-          queryValue: `${display} Parts`
+          queryValue: `${display} Parts`,
+          unitHint: 'Pieces'
         }
       ]
     };
   }
 
-  // 11. Universal Smart B2B Selector (works for ANY searched keyword)
+  // 11. Universal Smart B2B Selector (works for ANY searched keyword — auto-infers realistic B2B trade unit!)
+  const inferredUnit = resolveRealisticB2bMoq({ title: display, productName: display }).unit;
   return {
     domainLabel: `Specify Exact "${display}"`,
+    reason: `Why we ask: Confirming whether you need bulk commercial ${display} (traded in ${inferredUnit}), OEM/custom specifications, or processing machinery (Units) ensures Trade Heaven fetches exact global matches with the right order units and pricing.`,
     isAgro: false,
     gradeOptions: industrialGrades,
     varieties: [
       {
-        id: 'raw-bulk',
-        label: `Raw / Fresh Bulk ${display}`,
-        subtitle: 'Unprocessed bulk wholesale commodity lots',
-        queryValue: `Raw ${display}`
+        id: 'finished-export',
+        label: `Commercial / Export Grade ${display}`,
+        subtitle: `Standard verified bulk supply (measured in ${inferredUnit})`,
+        queryValue: display,
+        unitHint: inferredUnit
       },
       {
-        id: 'finished-export',
-        label: `Finished Export Grade ${display}`,
-        subtitle: 'Ready-to-ship commercial specification',
-        queryValue: `${display} Wholesale`
+        id: 'raw-bulk',
+        label: `Raw / Unprocessed Bulk ${display}`,
+        subtitle: `Primary bulk feedstock & mill supply (${inferredUnit})`,
+        queryValue: display,
+        unitHint: inferredUnit
       },
       {
         id: 'oem-private-label',
-        label: `OEM / Private Label ${display}`,
-        subtitle: 'Custom branding & wholesale packaging',
-        queryValue: `Custom ${display}`
+        label: `OEM / Custom Specification ${display}`,
+        subtitle: `Custom grading, labeling & packaging (${inferredUnit})`,
+        queryValue: display,
+        unitHint: inferredUnit
       },
       {
         id: 'processing-machine',
         label: `${display} Processing / Production Machine`,
         subtitle: 'Industrial equipment for making or packing this product',
-        queryValue: `${display} Machine`
+        queryValue: `${display} Machine`,
+        unitHint: 'Units'
       }
     ]
   };
@@ -667,33 +775,26 @@ export const ProductSearchClarifier: React.FC<ProductSearchClarifierProps> = ({
     );
   };
 
-  const handleApply = (overrideVariety?: VarietyOption) => {
+  const handleApply = (overrideVariety?: VarietyOption, allowDirectBypass = false) => {
     const chosenVariety =
       overrideVariety || blueprint.varieties.find(v => v.id === selectedVarietyId);
 
-    if (!chosenVariety && !customNote.trim()) {
+    if (!chosenVariety && !customNote.trim() && !allowDirectBypass) {
       setValidationMsg(
-        'Please select one product type above (or enter a specific detail) so we only display exact verified results.'
+        'Please pick a product type above (or click "Search Directly") so Trade Heaven can match accurate units and verified global results.'
       );
       return;
     }
 
     setValidationMsg('');
-    const queryParts: string[] = [];
-    if (chosenVariety) {
-      queryParts.push(chosenVariety.queryValue);
-    } else {
-      queryParts.push(baseQuery);
-    }
-    if (customNote.trim()) {
-      queryParts.push(customNote.trim());
-    }
-
-    const refinedQuery = queryParts.join(' ').replace(/\s+/g, ' ').trim();
+    const baseClean = chosenVariety ? chosenVariety.queryValue : baseQuery;
+    const refinedQuery = baseClean.replace(/\s+/g, ' ').trim();
     const selection: ProductClarificationSelection = {
       baseQuery,
       refinedQuery,
-      varietyLabel: chosenVariety?.label || `${titleCaseClean(baseQuery)} — ${customNote.trim()}`,
+      varietyLabel:
+        chosenVariety?.label ||
+        (customNote.trim() ? `${titleCaseClean(baseQuery)} — ${customNote.trim()}` : titleCaseClean(baseQuery)),
       gradeSpecs: selectedGrades,
       originCountry: selectedOrigin,
       incoterm: selectedTerm,
@@ -797,6 +898,12 @@ export const ProductSearchClarifier: React.FC<ProductSearchClarifierProps> = ({
         )}
       </div>
 
+      {/* Clear Reason Banner explaining WHY Trade Heaven asks for these details */}
+      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-blue-50/80 border border-blue-200/80 text-xs text-blue-950 leading-relaxed">
+        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+        <p className="font-medium">{blueprint.reason}</p>
+      </div>
+
       {/* Step 1: Exact Product Variety / Type */}
       <div className="space-y-2">
         <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
@@ -805,6 +912,7 @@ export const ProductSearchClarifier: React.FC<ProductSearchClarifierProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {blueprint.varieties.map(opt => {
             const isSelected = selectedVarietyId === opt.id;
+            const optUnit = opt.unitHint || resolveRealisticB2bMoq({ title: opt.queryValue, productName: opt.queryValue }).unit;
             return (
               <button
                 key={opt.id}
@@ -825,6 +933,9 @@ export const ProductSearchClarifier: React.FC<ProductSearchClarifierProps> = ({
                   </div>
                   <div className={`text-[11px] mt-0.5 leading-tight ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
                     {opt.subtitle}
+                  </div>
+                  <div className={`text-[10px] font-mono font-bold mt-1.5 ${isSelected ? 'text-blue-100' : 'text-blue-700'}`}>
+                    Trade Unit: {optUnit}
                   </div>
                 </div>
                 <div
@@ -949,26 +1060,18 @@ export const ProductSearchClarifier: React.FC<ProductSearchClarifierProps> = ({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <div className="text-[11px] text-slate-500">
           {selectedVarietyId
-            ? `Ready to load exact verified results for "${
+            ? `Ready to fetch live & verified Trade Heaven results for "${
                 blueprint.varieties.find(v => v.id === selectedVarietyId)?.label
               }".`
-            : 'Select a product type above before results are shown so we never display unrelated matches.'}
+            : 'Pick an option above for exact units & specs, or click "Search Directly" to fetch global Trade Heaven matches immediately.'}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setSelectedVarietyId('');
-              setSelectedGrades([]);
-              setSelectedOrigin('Any');
-              setSelectedTerm('ALL');
-              setCustomNote('');
-              setValidationMsg('');
-              if (activeSelection) onResetClarification();
-            }}
-            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+            onClick={() => handleApply(undefined, true)}
+            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors cursor-pointer"
           >
-            Reset
+            Search Directly
           </button>
           <button
             type="button"

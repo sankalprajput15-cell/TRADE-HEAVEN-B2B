@@ -225,12 +225,19 @@ export const BuyersDirectoryView: React.FC<Props> = ({
   const activeQueryKey = `${cleanSearch.toLowerCase().replace(/\s+/g, ' ')}::${cleanCountryFilter.toLowerCase()}`;
 
   const filtered = React.useMemo(() => {
+    const BUYER_FILLER_TOKENS = new Set([
+      'wholesale', 'bulk', 'export', 'grade', 'finished', 'custom', 'standard',
+      'commercial', 'industrial', 'factory', 'direct', 'supplier', 'suppliers',
+      'buyer', 'buyers', 'import', 'importers', 'oem', 'odm', 'supply', 'stock'
+    ]);
     const searchLower = cleanSearch.toLowerCase();
     const searchCompact = searchLower.replace(/[^a-z0-9]/g, '');
-    const searchTokens = searchLower
-      .split(/\s+/)
+    const rawTokens = searchLower
+      .split(/[\s\-_/]+/)
       .map(t => t.replace(/[^a-z0-9]/g, ''))
       .filter(t => t.length >= 2);
+    const meaningfulTokens = rawTokens.filter(t => !BUYER_FILLER_TOKENS.has(t));
+    const searchTokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
 
     const combinedPool = new Map<string, DetailedBuyerProfile>();
     for (const b of buyers) {
@@ -299,15 +306,22 @@ export const BuyersDirectoryView: React.FC<Props> = ({
 
   // Automatically fetch live open-source buyer demand (with instant 0ms local + server cache for repeats)
   const triggerLiveOpenSourceBuyerDiscovery = React.useCallback(
-    async (queryStr: string, countryStr: string, force = false, pageNum = 1) => {
+    async (queryStr: string, countryStr: string, force = false, pageNum = 1, specNote?: string) => {
       const cleanQ = queryStr.trim();
       const cleanC = countryStr !== 'ALL' ? countryStr.trim() : '';
+      const cleanSpec = String(specNote || '').trim();
       const effectiveQuery = cleanQ.length >= 2 ? cleanQ : cleanC;
       const qKey = `${cleanQ.toLowerCase().replace(/\s+/g, ' ')}::${cleanC.toLowerCase()}`;
 
-      // 1. Instant 0ms localStorage cache hit when repeating a previous search/page
+      // 1. Instant 0ms localStorage cache hit when repeating a previous search/page (including spec-refined searches)
       if (!force) {
-        const instantCached = api.getCachedLiveBuyersForQuery(effectiveQuery, cleanC || undefined, currentUser, pageNum);
+        const instantCached = api.getCachedLiveBuyersForQuery(
+          effectiveQuery,
+          cleanC || undefined,
+          currentUser,
+          pageNum,
+          cleanSpec || undefined
+        );
         if (instantCached && instantCached.length > 0) {
           if (effectiveQuery.length >= 2) {
             setLiveMatchedBuyers(prev => {
@@ -333,7 +347,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
           cleanC || undefined,
           currentUser,
           force,
-          pageNum
+          pageNum,
+          cleanSpec || undefined
         );
         if (seq !== fetchSeqRef.current) return;
         if (effectiveQuery.length >= 2) {
@@ -367,6 +382,14 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       return;
     }
     const effectiveQuery = cleanSearch.length >= 2 ? cleanSearch : cleanCountryFilter;
+    const activeSpecNote = [
+      ...(activeClarification?.gradeSpecs || []),
+      activeClarification?.customNote || ''
+    ]
+      .filter(Boolean)
+      .join(', ')
+      .trim();
+
     if (effectiveQuery.length < 2) {
       setLiveMatchedBuyers([]);
       setCompletedQueryKey('');
@@ -375,7 +398,8 @@ export const BuyersDirectoryView: React.FC<Props> = ({
         effectiveQuery,
         cleanCountryFilter || undefined,
         currentUser,
-        1
+        1,
+        activeSpecNote || undefined
       );
       if (instantCached && instantCached.length > 0) {
         setLiveMatchedBuyers(instantCached);
@@ -386,9 +410,10 @@ export const BuyersDirectoryView: React.FC<Props> = ({
       }
     }
 
+    const delayMs = activeClarification ? 0 : 180;
     const timer = setTimeout(() => {
-      void triggerLiveOpenSourceBuyerDiscovery(cleanSearch, selectedCountry, false, 1);
-    }, 220);
+      void triggerLiveOpenSourceBuyerDiscovery(cleanSearch, selectedCountry, false, 1, activeSpecNote || undefined);
+    }, delayMs);
 
     return () => clearTimeout(timer);
   }, [cleanSearch, activeClarification, cleanCountryFilter, selectedCountry, activeQueryKey, currentUser, mergeBuyersIntoState, triggerLiveOpenSourceBuyerDiscovery]);
@@ -623,7 +648,6 @@ export const BuyersDirectoryView: React.FC<Props> = ({
             setSearchTerm(nextQuery);
             setSelectedCountry(nextCountry);
             setCurrentPage(1);
-            void triggerLiveOpenSourceBuyerDiscovery(nextQuery, nextCountry, false, 1);
           }}
           onResetClarification={() => {
             const base = activeClarification?.baseQuery?.trim() || '';
