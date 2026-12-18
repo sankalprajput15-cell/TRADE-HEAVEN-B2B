@@ -43,7 +43,7 @@ export default defineConfig(() => {
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: false,
       allowedHosts: true,
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
@@ -53,7 +53,7 @@ export default defineConfig(() => {
           '**/public/assets/uploads/**',
           '**/public/assets/client-uploads/**',
           '**/public/data/**',
-          '**/src/data/*.json',8
+          '**/src/data/*.json',
           '**/public/sitemap.xml',
           '**/*.log',
         ],
