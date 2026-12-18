@@ -23,7 +23,8 @@ jobs:
       - name: Install Dependencies & Build
         run: |
           npm install --legacy-peer-deps
-          ESBUILD_WORKERS=1 NODE_OPTIONS=--max-old-space-size=8192 npm run build -- --sourcemap=false
+          npm install --no-save --legacy-peer-deps tailwindcss @tailwindcss/vite
+          ESBUILD_WORKERS=1 npm run build -- --sourcemap=false
 
       - name: Copy Server Config Files to Dist
         run: |
