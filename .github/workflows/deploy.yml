@@ -22,8 +22,8 @@ jobs:
 
       - name: Install Dependencies & Build
         run: |
-          npm ci || npm install
-          npm run build
+          npm install --legacy-peer-deps
+          NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
       - name: Copy Server Config Files to Dist
         run: |
