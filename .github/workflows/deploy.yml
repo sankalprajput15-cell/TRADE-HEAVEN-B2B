@@ -1,3 +1,4 @@
+यह रहा पूरा कोड। इसे कॉपी करके फ़ाइल में रिप्लेस करें और कमिट कर दें:
 name: Deploy Website to BigRock via FTPS
 
 on:
@@ -23,7 +24,7 @@ jobs:
       - name: Install Dependencies & Build
         run: |
           npm install --legacy-peer-deps
-          ESBUILD_WORKERS=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build
+          ESBUILD_WORKERS=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build --sourcemap=false
 
       - name: Copy Server Config Files to Dist
         run: |
