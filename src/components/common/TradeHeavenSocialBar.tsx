@@ -1,57 +1,73 @@
-{
-  "name": "react-example",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "tsx server.ts",
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
-    "start": "tsx server.ts",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+import React from 'react';
+import {
+  Instagram,
+  Youtube,
+  Send,
+  MessageCircle,
+  Twitter,
+} from 'lucide-react';
+
+export interface TradeHeavenSocialBarProps {
+  className?: string;
+}
+
+const SOCIAL_LINKS = [
+  {
+    name: 'WhatsApp',
+    href: 'https://wa.me/your-number',
+    icon: MessageCircle,
+    hoverColor: 'hover:text-emerald-400 hover:border-emerald-400/50',
   },
-  "dependencies": {
-    "@google/genai": "^3.3.0",
-    "@tailwindcss/typography": "^0.5.14",
-    "@types/d3": "^7.4.3",
-    "@types/multer": "^1.4.11",
-    "@types/qrcode": "^1.5.6",
-    "@types/recharts": "^1.8.29",
-    "@types/topojson-client": "^3.1.5",
-    "@types/ws": "^8.18.2",
-    "basic-ftp": "^6.2.6",
-    "d3": "^7.9.2",
-    "dotenv": "^17.2.3",
-    "express": "^4.21.2",
-    "jspdf": "^2.5.2",
-    "jspdf-autotable": "^3.8.4",
-    "lucide-react": "^0.469.0",
-    "motion": "^12.4.6",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.9.16",
-    "qrcode": "^1.5.4",
-    "qrcode.react": "^4.1.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-helmet-async": "^2.0.5",
-    "recharts": "^2.15.0",
-    "topojson-client": "^3.1.0",
-    "vite": "^6.0.7",
-    "ws": "^8.18.0"
+  {
+    name: 'Telegram',
+    href: 'https://t.me/your-channel',
+    icon: Send,
+    hoverColor: 'hover:text-sky-400 hover:border-sky-400/50',
   },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.1.0",
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.10.2",
-    "@types/nodemailer": "^6.4.17",
-    "@types/react": "^19.0.2",
-    "@types/react-dom": "^19.0.2",
-    "autoprefixer": "^10.4.20",
-    "esbuild": "^0.24.0",
-    "sharp": "^0.33.5",
-    "tailwindcss": "^4.1.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
-  }
-      }
+  {
+    name: 'Instagram',
+    href: 'https://instagram.com/your-handle',
+    icon: Instagram,
+    hoverColor: 'hover:text-pink-400 hover:border-pink-400/50',
+  },
+  {
+    name: 'YouTube',
+    href: 'https://youtube.com/@your-channel',
+    icon: Youtube,
+    hoverColor: 'hover:text-red-500 hover:border-red-500/50',
+  },
+  {
+    name: 'X (Twitter)',
+    href: 'https://x.com/your-handle',
+    icon: Twitter,
+    hoverColor: 'hover:text-blue-400 hover:border-blue-400/50',
+  },
+];
+
+export const TradeHeavenSocialBar: React.FC<TradeHeavenSocialBarProps> = ({
+  className = '',
+}) => {
+  return (
+    <nav
+      aria-label="TradeHeaven Social Links"
+      className={`flex flex-wrap items-center justify-center gap-3 py-3 ${className}`}
+    >
+      {SOCIAL_LINKS.map(({ name, href, icon: Icon, hoverColor }) => (
+        <a
+          key={name}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={name}
+          title={name}
+          className={`flex items-center gap-2 rounded-full border border-neutral-700/60 bg-neutral-900/80 px-3.5 py-2 text-sm font-medium text-neutral-300 transition-all duration-200 hover:-translate-y-0.5 ${hoverColor}`}
+        >
+          <Icon className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{name}</span>
+        </a>
+      ))}
+    </nav>
+  );
+};
+
+export default TradeHeavenSocialBar;
