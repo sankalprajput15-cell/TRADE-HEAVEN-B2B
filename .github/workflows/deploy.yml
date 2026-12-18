@@ -1,4 +1,3 @@
-यह रहा पूरा कोड। इसे कॉपी करके फ़ाइल में रिप्लेस करें और कमिट कर दें:
 name: Deploy Website to BigRock via FTPS
 
 on:
