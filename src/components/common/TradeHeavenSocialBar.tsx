@@ -1,17 +1,39 @@
 import React from 'react';
 import { 
-  Linkedin, 
-  Youtube, 
-  Instagram, 
-  Facebook, 
-  Globe2, 
-  Star, 
   ShieldCheck, 
   ExternalLink,
-  Users,
   Award,
   MessageCircle
 } from 'lucide-react';
+
+const LinkedinIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+    <rect width="4" height="12" x="2" y="9" />
+    <circle cx="4" cy="4" r="2" />
+  </svg>
+);
+
+const YoutubeIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
+    <path d="m10 15 5-3-5-3z" />
+  </svg>
+);
+
+const InstagramIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+  </svg>
+);
+
+const FacebookIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+  </svg>
+);
 
 export const OFFICIAL_WHATSAPP_DATA = {
   phone: '+91 8532934479',
@@ -34,7 +56,7 @@ export const SOCIAL_LINKS = [
     name: 'LinkedIn',
     handle: 'trade-heaven',
     url: 'https://www.linkedin.com/in/trade-heaven-957bb633a/',
-    icon: Linkedin,
+    icon: LinkedinIcon,
     color: 'hover:bg-[#0A66C2] hover:text-white border-[#0A66C2]/20 hover:border-[#0A66C2]',
     tag: 'B2B Network',
     badge: 'Connect'
@@ -43,7 +65,7 @@ export const SOCIAL_LINKS = [
     name: 'YouTube',
     handle: '@tradeheaven-ce1eo',
     url: 'https://www.youtube.com/@tradeheaven-ce1eo',
-    icon: Youtube,
+    icon: YoutubeIcon,
     color: 'hover:bg-[#FF0000] hover:text-white border-[#FF0000]/20 hover:border-[#FF0000]',
     tag: 'Trade Guides & Showcases',
     badge: 'Subscribe'
@@ -52,7 +74,7 @@ export const SOCIAL_LINKS = [
     name: 'Instagram',
     handle: '@tradeheavenb2b',
     url: 'https://www.instagram.com/tradeheavenb2b/',
-    icon: Instagram,
+    icon: InstagramIcon,
     color: 'hover:bg-gradient-to-r hover:from-[#833AB4] hover:via-[#FD1D1D] hover:to-[#F77737] hover:text-white border-pink-500/20 hover:border-pink-500',
     tag: 'Daily Buy Leads & Expo',
     badge: 'Follow'
@@ -61,7 +83,7 @@ export const SOCIAL_LINKS = [
     name: 'Facebook',
     handle: 'Trade Heaven Official',
     url: 'https://www.facebook.com/profile.php?id=61569916454663&rdid=FOWfZ4cMTXhlv7x3&share_url=https://www.facebook.com/share/LUbcjNrkSFJmED5i/#',
-    icon: Facebook,
+    icon: FacebookIcon,
     color: 'hover:bg-[#1877F2] hover:text-white border-[#1877F2]/20 hover:border-[#1877F2]',
     tag: 'Global Importers Group',
     badge: 'Join'
@@ -202,5 +224,3 @@ export const TradeHeavenSocialBar: React.FC<Props> = ({
     </div>
   );
 };
-
-export const OFFICIAL_WATSAPP_DATA = OFFICIAL_WHATSAPP_DATA;
